@@ -862,11 +862,13 @@ it("does not announce a successful list refresh before a failed response", async
     .mockReturnValueOnce(new Promise<LocalOnboardingAccountPage>((_, reject) => { failRead = reject; }));
   render(<AppProviders><LocalOnboardingPage /></AppProviders>);
   await screen.findByText("共 0 条");
-  fireEvent.click(screen.getByRole("button", { name: /刷\s*新/ }));
-  await act(async () => {});
+  const refresh = screen.getByRole("button", { name: /刷\s*新/ });
+  await waitFor(() => expect(refresh).not.toHaveClass("ant-btn-loading"));
+  fireEvent.click(refresh);
+  await waitFor(() => expect(hrApi.localOnboardingAccountsPage).toHaveBeenCalledTimes(2));
   expect(screen.queryByText("入职清单已刷新")).not.toBeInTheDocument();
   await act(async () => { failRead(new Error("清单请求失败")); });
-  expect(screen.getByText("无法读取入职清单")).toBeInTheDocument();
+  expect(await screen.findByText("无法读取入职清单")).toBeInTheDocument();
   expect(screen.queryByText("入职清单已刷新")).not.toBeInTheDocument();
 });
 

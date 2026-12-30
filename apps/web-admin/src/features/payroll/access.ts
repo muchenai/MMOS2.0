@@ -1,7 +1,50 @@
+import { financeAllowed } from '../../shared/finance/fieldAccess';
 import type { Capabilities } from '../projects/api';
 
 function hasOp(capabilities: Capabilities | null | undefined, code: string): boolean {
   return capabilities?.operations?.[code] === true;
+}
+
+export function canViewCostGradeStandards(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_cost_grade_standards')
+    || hasOp(capabilities, 'payroll.manage_cost_grade_standards');
+}
+
+export function canManageCostGradeStandards(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.manage_cost_grade_standards');
+}
+
+export function canViewCostGradeMappings(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.view_cost_grade_mappings')
+    || hasOp(capabilities, 'payroll.manage_cost_grade_standards');
+}
+
+export function canPublishCostGradeReevaluation(capabilities: Capabilities | null | undefined): boolean {
+  return hasOp(capabilities, 'payroll.publish_cost_grade_reevaluation');
+}
+
+export function canMaintainCostGradeRates(capabilities: Capabilities | null | undefined): boolean {
+  return financeAllowed(capabilities) && hasOp(capabilities, 'payroll.maintain_cost_grade_rates');
+}
+
+export function canRetryPositionCostRecalculation(capabilities: Capabilities | null | undefined): boolean {
+  return financeAllowed(capabilities) && (
+    capabilities?.position_costs?.retry_position_cost_recalculation === true
+    || hasOp(capabilities, 'payroll.retry_position_cost_recalculation')
+  );
+}
+
+export function canViewLegacyPositionCosts(capabilities: Capabilities | null | undefined): boolean {
+  return financeAllowed(capabilities) && (
+    capabilities?.position_costs?.view_position_costs === true
+    || capabilities?.position_costs?.view_current_position_cost_summary === true
+  );
+}
+
+export function canOpenCostGradeCenter(capabilities: Capabilities | null | undefined): boolean {
+  return canViewLegacyPositionCosts(capabilities)
+    || canViewCostGradeStandards(capabilities)
+    || canViewCostGradeMappings(capabilities);
 }
 
 export function canViewPayrollEntities(capabilities: Capabilities | null | undefined): boolean {

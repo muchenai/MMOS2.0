@@ -40,8 +40,7 @@ def test_minimal_company_http_create_does_not_require_optional_field_edit_grants
 
     actor, person = create_ready_actor(settings)
     activate_granular_permissions()
-    for code in ("annotation.create_customer", "iam.access_finance"):
-        grant_operation(person, code)
+    grant_operation(person, "annotation.create_customer")
     for field in ("customer_name", "customer_full_name", "taxpayer_id"):
         for action in ("view", "edit"):
             grant_operation(person, f"iam.fin_customer_{field}_{action}")

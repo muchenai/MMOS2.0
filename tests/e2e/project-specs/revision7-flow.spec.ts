@@ -90,19 +90,34 @@ async function candidate(a: Awaited<ReturnType<typeof actors>>, title: string, s
   expect(trial).toBeTruthy();
   return { id: project.project_id as number, customerId: customer.customer_id as number, trial };
 }
+async function passTrial(a: Awaited<ReturnType<typeof actors>>, id: number) {
+  const trial = await read(a.pm, `projects/${id}/trial`);
+  expect(trial.can_record_result).toBe(false);
+  expect(trial.can_record_failure).toBe(false);
+  await write(a.pm, `projects/${id}/output-config`, {
+    version: 0, table_url: identities.output_collection_project.table_url,
+  }, 200, "PUT");
+  const path = `trials/${trial.trial_id}/result`;
+  const body = { version: trial.version, result: "SUCCESS" };
+  await write(a.pm, path, body, 403);
+  await write(a.pmo, path, body);
+}
 async function priceApi(a: Awaited<ReturnType<typeof actors>>, id: number) {
-  const trials = await read(a.pm, "trials?limit=100");
-  const trial = trials.items.find((row: { project_id: number }) => row.project_id === id);
-  await write(a.pm, `trials/${trial.trial_id}/result`, { version: trial.version, result: "SUCCESS" });
+  await passTrial(a, id);
   const quote = await write(a.pmo, "quotations", { project_id: id, pricing_method: "计件", unit_price: "2.500000", submit: true, idempotency_key: randomUUID() });
   expect(quote.status).toBe("SUCCEEDED");
-  expect(quote.project_status).toBe("WAITING_START");
+  await expect.poll(async () => (await read(a.pm, `projects/${id}/startup`)).project_status).toBe("OPERATING");
   return quote;
 }
 async function linksApi(pm: BrowserContext, id: number) {
   const state = await read(pm, `projects/${id}/startup`);
+  expect(state.missing_conditions).not.toContain("MANAGEMENT");
   await write(pm, `projects/${id}/startup/links`, { kind: "MANAGEMENT", url: "https://example.com/synthetic-management", version: state.project_version, idempotency_key: randomUUID() });
-  await write(pm, `projects/${id}/output-config`, { version: 0, table_url: identities.output_collection_project.table_url }, 200, "PUT");
+}
+async function managementTodos(pm: BrowserContext, id: number) {
+  const work = await read(pm, "project-work-items?pending_startup=true&limit=100");
+  return work.items.filter((item: { project_id: number; kind: string }) =>
+    item.project_id === id && item.kind === "STARTUP_MANAGEMENT");
 }
 async function upload(context: BrowserContext, id: number) {
   const csrf = (await context.cookies()).find(cookie => cookie.name === "erp_csrftoken")!;
@@ -117,35 +132,33 @@ for (const signing of [false, true]) {
     try {
       await grant(a.admin, "pmo", ["bypass_quotation_review"]);
       const item = await candidate(a, `R7启动-${signing}-${Date.now()}`, signing, undefined, true);
-      await write(a.pm, `trials/${item.trial.trial_id}/result`, { version: item.trial.version, result: "SUCCESS" });
+      await passTrial(a, item.id);
       const quotePage = await a.pmo.newPage();
       await quotePage.goto(`/quotations/${item.id}/edit`);
       await quotePage.getByLabel("计价方式", { exact: true }).click();
       await quotePage.locator(".ant-select-dropdown:visible .ant-select-item-option-content").getByText("计件", { exact: true }).click();
       await quotePage.getByLabel("单价", { exact: true }).fill("2.500000");
       const quote = await clickPost(quotePage, "quotations", "提交项目报价");
-      expect(quote.status).toBe("SUCCEEDED"); expect(quote.project_status).toBe("WAITING_START");
+      expect(quote.status).toBe("SUCCEEDED");
       expect(quote.signing_file_id).toBeNull();
-      const page = await a.pm.newPage(); await page.goto(`/projects/${item.id}`);
-      await page.getByRole("tab", { name: "文档与附件", exact: true }).focus();
-      await page.keyboard.press("Enter");
-      await page.getByRole("button", { name: "维护文档", exact: true }).click();
+      const startup = `projects/${item.id}/startup`;
+      await expect.poll(async () => (await read(a.pm, startup)).project_status).toBe("OPERATING");
+      const started = await read(a.pm, startup);
+      expect(started.missing_conditions).toEqual([]);
+      expect(started.first_started_at).toBeTruthy();
+      const todos = await managementTodos(a.pm, item.id);
+      expect(todos).toHaveLength(1);
+      expect(todos[0].target_url).toBe(`/projects/${item.id}/startup/MANAGEMENT`);
+      const page = await a.pm.newPage();
+      await page.goto(todos[0].target_url);
       await page.getByLabel("项目管理文档链接", { exact: true }).fill("https://example.com/synthetic-management");
-      const first = await clickPost(page, `projects/${item.id}/startup/links`, "保存管理文档");
-      expect(first.project_status).toBe("WAITING_START");
-      await page.reload();
-      await page.getByRole("tab", { name: "文档与附件", exact: true }).focus();
-      await page.keyboard.press("Enter");
-      await page.getByRole("button", { name: "维护文档", exact: true }).click();
-      await expect(page.getByLabel("项目管理文档链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
-      await page.getByLabel("飞书产出表格链接", { exact: true }).fill(identities.output_collection_project.table_url);
-      await expect(page.getByLabel("项目管理文档链接", { exact: true })).toHaveValue("https://example.com/synthetic-management");
-      const saved = page.waitForResponse(response => response.request().method() === "PUT" && response.url().endsWith(`/projects/${item.id}/output-config`));
-      await page.getByRole("button", { name: "保存产出配置", exact: true }).click();
-      expect((await saved).status()).toBe(200);
-      const second = await read(a.pm, `projects/${item.id}/startup`);
-      expect(second.project_status).toBe("OPERATING");
-      expect(second.missing_conditions).not.toContain("SIGNING");
+      const saved = await clickPost(page, `${startup}/documents`, "保存资料");
+      expect(saved.project_status).toBe("OPERATING");
+      expect(saved.first_started_at).toBe(started.first_started_at);
+      expect(saved.management_document_url).toBe("https://example.com/synthetic-management");
+      expect(saved.links.OUTPUT).toEqual(started.links.OUTPUT);
+      expect(await managementTodos(a.pm, item.id)).toHaveLength(0);
+      await page.goto(`/projects/${item.id}`);
       if (signing) {
         await grant(a.admin, "pmo", ["manage_project_signing"]);
         expect((await read(a.pm, `projects/${item.id}/signing`)).state).toBe("PENDING");
@@ -232,25 +245,44 @@ for (const external of [true, false]) {
         version: 0,
         table_url: identities.output_collection_project.table_url,
       }, 200, "PUT");
-      const page = await a.pm.newPage();
+      const pmPage = await a.pm.newPage();
+      await pmPage.goto(`/trials/${item.id}`);
+      await expect(pmPage.getByRole("region", { name: "试标概况" })).toBeVisible();
+      await expect(pmPage.getByRole("button", { name: /试标失败|试标成功/ })).toHaveCount(0);
+      const page = await a.pmo.newPage();
       await page.goto(`/trials/${item.id}`);
       await page.getByRole("button", { name: "试标失败", exact: true }).click();
       await page.getByRole("combobox", { name: "试标失败原因" }).click();
       await page.locator(".ant-select-dropdown:visible").getByText(
         external ? "客户取消需求" : "质量未达标", { exact: true },
       ).click();
+      if (external) {
+        await page.getByLabel("佐证说明").fill("客户书面通知");
+        await page.getByLabel("佐证链接").fill("https://example.com/notice");
+      }
       const failed = await clickPost(page, `trials/${item.trial.trial_id}/result`, "登记失败");
       if (external) {
         expect(failed.status).toBe("FAILED");
         expect(failed.project_status).toBe("ENDED");
         await expect(page.getByText("试标失败已结束", { exact: true })).toBeVisible();
+        const details = page.getByRole("region", { name: "试标资料" });
+        await expect(details.getByText("客户取消需求", { exact: true })).toBeVisible();
+        await expect(details.getByText("客户侧", { exact: true })).toBeVisible();
+        await expect(details.getByText("客户书面通知", { exact: true })).toBeVisible();
+        await expect(details.getByRole("link", { name: "查看佐证" })).toHaveAttribute("href", "https://example.com/notice");
         await expect(page.getByRole("button", { name: /确认外因|补证重提|撤回登记|补交复盘/ })).toHaveCount(0);
       } else {
         expect(failed.status).toBe("RETROSPECTIVE");
-        await page.getByRole("button", { name: "补交复盘", exact: true }).click();
-        const dialog = page.getByRole("dialog");
+        expect(failed.can_complete_retrospective).toBe(false);
+        await pmPage.reload();
+        await pmPage.getByRole("button", { name: "补交复盘", exact: true }).click();
+        const dialog = pmPage.getByRole("dialog");
+        await dialog.getByLabel("复盘资料链接").fill("https://example.com/bad link");
+        await dialog.getByRole("button", { name: "补交复盘", exact: true }).click();
+        await expect(dialog.getByText("请输入有效的 HTTP(S) 链接")).toBeVisible();
+        expect((await read(a.pm, `projects/${item.id}`)).status).toBe("RETROSPECTIVE");
         await dialog.getByLabel("复盘资料链接").fill("https://example.com/synthetic-retrospective");
-        const response = page.waitForResponse(r => r.request().method() === "POST"
+        const response = pmPage.waitForResponse(r => r.request().method() === "POST"
           && new URL(r.url()).pathname === `${base}trials/${item.trial.trial_id}/retrospective/complete`);
         await dialog.getByRole("button", { name: "补交复盘", exact: true }).click();
         expect((await response).status()).toBe(200);
@@ -261,6 +293,46 @@ for (const external of [true, false]) {
     } finally { await a.close(); }
   });
 }
+
+test("manual closure during trial permits a supplemental quote and batch acceptance without restarting", async ({ browser }) => {
+  const a = await actors(browser);
+  try {
+    await grant(a.admin, "pmo", ["close_project_manually"]);
+    const name = `R7补充验收-${Date.now()}`;
+    const { id } = await candidate(a, name);
+    const page = await a.pmo.newPage();
+    await page.goto(`/projects/${id}`);
+    await page.getByRole("button", { name: "更多操作" }).click();
+    await page.getByRole("menuitem", { name: "项目结束" }).click();
+    await page.getByLabel("结束原因", { exact: true }).fill("客户仅接受已交付样本");
+    const closed = await clickPost(page, `projects/${id}/manual-close`, "确认结束");
+    await expect(page.getByRole("button", { name: "补充报价" })).toBeVisible();
+    const payload = { project_id: id, amount: "100.00", tax_basis: "EXCLUSIVE", is_final: true,
+      period_start: "2026-10-01", period_end: "2026-10-08", quantity_description: "1200.5",
+      idempotency_key: randomUUID() };
+    await write(a.pm, "acceptances", payload, 409);
+    const context = await read(a.pmo, `projects/${id}/quotation-context`);
+    await write(a.pmo, "quotations", { project_id: id, manual_closure_id: context.source.manual_closure_id,
+      pricing_method: "计件", unit_price: "2.50", submit: true, idempotency_key: randomUUID() });
+    const draft = await write(a.pm, "acceptances", { ...payload, evidence_file_id: await upload(a.pm, id) });
+    await write(a.pm, `acceptances/${draft.acceptance_id}/submit`, { version: draft.version });
+    await page.goto("/acceptances");
+    await page.getByRole("searchbox", { name: "搜索验收" }).fill(name);
+    await page.getByRole("searchbox", { name: "搜索验收" }).press("Enter");
+    await page.getByRole("row").filter({ hasText: name }).getByRole("checkbox").check();
+    await page.getByRole("button", { name: "批量通过", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "批量通过验收" });
+    await expect(dialog.getByText(/数据量 1200.5/)).toBeVisible();
+    await expect(dialog.getByText(/将结束/)).toHaveCount(0);
+    const result = await clickPost(page, "acceptances/batch-approve", "确认通过（1）");
+    expect(result.success_count).toBe(1);
+    expect(result.closed_projects).toEqual([]);
+    const current = await read(a.pmo, `projects/${id}`);
+    expect(current.status).toBe("CLOSED");
+    expect(current.manual_closure).toEqual(closed.closure);
+    expect((await read(a.pm, `projects/${id}/trial`)).result).toBeFalsy();
+  } finally { await a.close(); }
+});
 
 test("PMO groups two projects; final closes immediately and finance posts one exact invoice", async ({ browser }, info) => {
   const a = await actors(browser); let finance: BrowserContext | undefined;

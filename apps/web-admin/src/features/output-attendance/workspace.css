@@ -52,6 +52,10 @@
 }
 .oa-work-card .ant-table-tbody > tr > td {
   border-bottom-color: var(--mmos-divider);
+  vertical-align: middle;
+}
+.oa-row-actions {
+  white-space: nowrap;
 }
 .oa-work-card .ant-pagination {
   padding: 0 16px;

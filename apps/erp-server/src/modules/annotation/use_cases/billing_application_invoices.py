@@ -111,7 +111,6 @@ def _create(actor, data, *, prepared):
     from .billing_application_company import confirmed_values
     from .billing_applications import sync_application_completion
     from .settlements import _actor, _audit, _hash, _invoice_write_result, _replay
-    from .stage_invoice_lifecycle import sync_stage_invoice_status
 
     actor = _actor(actor)
     payload = _payload(data)
@@ -182,8 +181,6 @@ def _create(actor, data, *, prepared):
         sync_billing_completion(member.batch)
     sync_application_completion(application)
     _audit(actor, invoice, "settlement.invoice_created")
-    for project_id in sorted({member.batch.project_id for member in members}):
-        sync_stage_invoice_status(actor, project_id)
     return _invoice_write_result(actor, invoice, finance_context=context)
 
 
@@ -192,12 +189,14 @@ def reverse_billing_application_invoice(actor, invoice_id, data):
     from .acceptance_billing import _reopen_zero_request, sync_billing_completion
     from .billing_applications import lock_application, return_after_invoice_reversal
     from .settlements import _invoice_write_result, _reverse_document
-    from .stage_invoice_lifecycle import sync_stage_invoice_status
 
     lock_structure_mutation()
     pointer = get_object_or_404(SettlementInvoice, pk=invoice_id, billing_application__isnull=False)
     application, members = lock_application(
-        actor, pointer.billing_application_id, operation="annotation.reverse_settlement_invoice"
+        actor,
+        pointer.billing_application_id,
+        operation="annotation.reverse_settlement_invoice",
+        ledger=True,
     )
     require_payload(
         actor,
@@ -222,6 +221,4 @@ def reverse_billing_application_invoice(actor, invoice_id, data):
             )
         sync_billing_completion(member.batch)
     return_after_invoice_reversal(actor, application)
-    for project_id in sorted({member.batch.project_id for member in members}):
-        sync_stage_invoice_status(actor, project_id)
     return _invoice_write_result(actor, invoice)

@@ -323,7 +323,8 @@ def test_output_only_permission_does_not_grant_management_write(source, settings
         actor, project.pk, payload(project, management_url=None)
     )
     assert result["management_document_url"] == ""
-    assert "MANAGEMENT" in result["missing_conditions"]
+    assert "MANAGEMENT" not in result["missing_conditions"]
+    assert result["project_status"] == "OPERATING"
     assert result["links"]["OUTPUT"]["validated"] is True
 
 
@@ -351,3 +352,142 @@ def test_management_only_permission_does_not_grant_output_write(source, settings
     assert result["can_manage_output"] is False
     assert "OUTPUT" in result["missing_conditions"]
     assert not ProjectOutputConfiguration.objects.filter(project=project).exists()
+
+
+@pytest.mark.parametrize("role", ["PA", "QA"])
+def test_project_delegation_limits_link_only_save_and_closes_one_pm_todo(settings, role, source):
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+    from tests.test_rev7_startup import submit
+
+    from modules.annotation.models import ProjectWorkItem
+
+    pm_actor, _, project = waiting_project()
+    assert submit(pm_actor, project, "OUTPUT")["project_status"] == "OPERATING"
+    project.refresh_from_db()
+    task = ProjectWorkItem.objects.get(project=project, kind="STARTUP_MANAGEMENT")
+    assert task.status == "OPEN"
+    actor, person = create_ready_actor(settings, suffix="document-" + role)
+    owner, pm = create_ready_actor(settings, suffix="document-owner")
+    project.pm = pm
+    project.save(update_fields=["pm"])
+    row = project.role_assignments.create(role=role, person=person)
+    activate_granular_permissions()
+    grant_operation(pm, "annotation.view_project", "self")
+    grant_operation(pm, "annotation.edit_project_basics", "self")
+    grant_operation(pm, "annotation.delegate_project_member_management_link", "self")
+    if role == "QA":
+        with pytest.raises(PermissionDenied):
+            services.submit_project_startup_documents(
+                actor, project.pk, payload(project, output=None)
+            )
+        row.permission_overrides = {"management_link": True}
+        row.save(update_fields=["permission_overrides"])
+    startup = services.project_startup(actor, project.pk)
+    assert startup["can_submit_management"] and not startup["can_manage_output"]
+    assert "OUTPUT" not in startup["links"] and not startup["latest_attendance_url"]
+    assert services.pending_startup_count(owner) == 1
+    assert services.pending_startup_count(actor) == 0
+    source.reset_mock()
+    with pytest.raises(PermissionDenied):
+        services.submit_project_startup_documents(actor, project.pk, payload(project))
+    source.assert_not_called()
+    with pytest.raises(HttpError, match="请填写有效管理文档链接"):
+        services.submit_project_startup_documents(
+            actor, project.pk, payload(project, output=None, management_url="not a URL")
+        )
+    task.refresh_from_db()
+    assert task.status == "OPEN"
+    assert not ProjectStartupLink.objects.filter(project=project, kind="MANAGEMENT").exists()
+    data = payload(project, output=None)
+    result = services.submit_project_startup_documents(actor, project.pk, data)
+    task.refresh_from_db()
+    assert task.status == "DONE" and task.completed_at
+    assert services.pending_startup_count(owner) == 0
+    assert result["links"]["MANAGEMENT"]["submitted_by_id"] == actor.pk
+    assert result["project_status"] == "OPERATING"
+    assert "OUTPUT" not in result["links"]
+    row.delete()
+    with pytest.raises(PermissionDenied):
+        services.submit_project_startup_documents(actor, project.pk, data)
+
+
+def test_output_only_qa_cannot_mix_or_reveal_management_link(settings, source):
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+    from tests.test_rev7_startup import submit
+
+    original, _, project = waiting_project()
+    submit(original, project, "MANAGEMENT")
+    project.refresh_from_db()
+    actor, person = create_ready_actor(settings, suffix="source-qa")
+    _, pm = create_ready_actor(settings, suffix="source-pm")
+    project.pm = pm
+    project.save(update_fields=["pm"])
+    project.role_assignments.create(
+        role="QA", person=person, permission_overrides={"output_config": True}
+    )
+    activate_granular_permissions()
+    grant_operation(pm, "annotation.delegate_project_member_output_config", "self")
+    with pytest.raises(PermissionDenied):
+        services.submit_project_startup_documents(actor, project.pk, payload(project))
+    source.assert_not_called()
+    result = services.submit_project_startup_documents(
+        actor, project.pk, payload(project, management_url=None)
+    )
+    assert result["links"]["OUTPUT"]["validated"] and not result["can_submit_management"]
+    assert "MANAGEMENT" not in result["links"] and not result["management_document_url"]
+    assert result["project_status"] == "OPERATING"
+    project.refresh_from_db()
+    assert project.management_document_url == "https://example.com/management"
+
+
+def test_removed_member_cannot_publish_link_or_source_after_external_validation(settings, source):
+    from tests.granular_helpers import (
+        activate_granular_permissions,
+        create_ready_actor,
+        grant_operation,
+    )
+
+    from modules.annotation.models import Customer, Project, ProjectWorkItem
+
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="losing-editor")
+    _, pm = create_ready_actor(settings, suffix="doc-pm")
+    for key in ("management_link", "output_config"):
+        grant_operation(pm, "annotation.delegate_project_member_" + key, "self")
+    project = Project.objects.create(
+        project_name="撤回资料授权",
+        project_code="DOC-REVOKED",
+        pm=pm,
+        customer=Customer.objects.create(customer_name="资料授权客户"),
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+        flow_revision=7,
+        status="OPERATING",
+    )
+    membership = project.role_assignments.create(role="PA", person=person)
+    services.evaluate_project_startup(project.pk)
+
+    def revoke(*args, **kwargs):
+        membership.delete()
+        return ProjectTableSnapshot(OUTPUT_COLUMNS, (), True, "SCHEMA", ())
+
+    source.side_effect = revoke
+    with pytest.raises(PermissionDenied):
+        services.submit_project_startup_documents(actor, project.pk, payload(project))
+    source.assert_called_once()
+    project.refresh_from_db()
+    assert not project.management_document_url
+    assert not ProjectStartupLink.objects.filter(project=project).exists()
+    assert not ProjectOutputConfiguration.objects.filter(
+        project=project, source_status="CONFIGURED"
+    ).exists()
+    assert ProjectWorkItem.objects.get(project=project, kind="STARTUP_MANAGEMENT").status == "OPEN"
+    assert not ProjectFlowCommand.objects.filter(project=project).exists()

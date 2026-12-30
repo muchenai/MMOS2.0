@@ -67,8 +67,7 @@ LATER_ANNOTATION_CODES = frozenset(
         "delegate_project_member_receipt",
         "delegate_project_member_recruitment",
         "delegate_project_member_training_assess",
-        "delegate_project_member_trial_fail",
-        "delegate_project_member_trial_pass",
+        "delegate_project_member_management_link",
         "delegate_project_member_trial_review",
         "delegate_project_member_value",
         # f95de4ca personnel scheduling
@@ -83,6 +82,7 @@ LATER_ANNOTATION_CODES = frozenset(
         "return_personnel_schedule",
         # project personnel cost details
         "view_project_cost_details",
+        "close_project_manually",
     )
 )
 
@@ -452,14 +452,44 @@ def test_submission_requires_approve_reviewer_and_supports_application_only_revi
     )
 
 
-def test_trial_writer_is_independent_from_project_editor(ctx):
-    grant(ctx, "view_project", "view_trial", "record_trial_result")
-    result = services.record_trial_result(
-        ctx.actor, ctx.trial.pk, {"version": 1, "result": "SUCCESS"}
-    )
+def test_trial_registration_requires_pmo_role_and_project_scoped_grants(ctx):
+    grant(ctx, "view_project", "view_trial", "record_trial_result", "correct_trial_result")
+    data = {"version": 1, "result": "SUCCESS"}
+    detail = services.trial_detail(ctx.actor, ctx.project.pk)
+    assert not detail["can_record_result"] and not detail["can_record_failure"]
+    with pytest.raises(PermissionDenied):
+        services.record_trial_result(ctx.actor, ctx.trial.pk, data)
+    with pytest.raises(PermissionDenied):
+        services.cli_sensitive_preview(
+            ctx.actor, "trial.result", {"trial_id": ctx.trial.pk, **data}
+        )
+
+    reviewer(ctx, "view_project", "view_trial")
+    with pytest.raises(PermissionDenied):
+        services.record_trial_result(ctx.other, ctx.trial.pk, data)
+    grant_record = grant_operation(ctx.other_person, "annotation.record_trial_result", "self")
+    assert not services.trials(ctx.other)["items"][0]["can_record_result"]
+    with pytest.raises(PermissionDenied):
+        services.record_trial_result(ctx.other, ctx.trial.pk, data)
+    grant_record.scope = "all"
+    grant_record.save()
+    assert services.trials(ctx.other)["items"][0]["can_record_result"]
+    assert not services.capabilities(ctx.actor)["operations"]["annotation.record_trial_result"]
+    assert services.capabilities(ctx.other)["operations"]["annotation.record_trial_result"]
+    result = services.record_trial_result(ctx.other, ctx.trial.pk, data)
     assert result["result"] == "SUCCESS"
+    assert ctx.trial.result_revisions.get().recorded_by_id == ctx.other.pk
+    assert not services.trial_detail(ctx.actor, ctx.project.pk)["can_correct_result"]
     ctx.project.refresh_from_db()
     assert ctx.project.status == "WAITING_QUOTE"
+
+
+def test_admin_without_pmo_assignment_cannot_register_trial(ctx):
+    ctx.other.is_superuser = True
+    ctx.other.save(update_fields=["is_superuser"])
+    assert not services.trial_detail(ctx.other, ctx.project.pk)["can_record_result"]
+    with pytest.raises(PermissionDenied):
+        services.record_trial_result(ctx.other, ctx.trial.pk, {"version": 1, "result": "SUCCESS"})
 
 
 def test_project_editor_cannot_read_trial_without_trial_view(ctx):
@@ -476,7 +506,9 @@ def test_project_editor_cannot_read_trial_without_trial_view(ctx):
     ("flow_revision", "expected"),
     [(1, ("FAILED", "ENDED")), (7, ("RETROSPECTIVE", "RETROSPECTIVE"))],
 )
-def test_trial_failure_requires_both_result_and_review_permissions(ctx, flow_revision, expected):
+def test_pmo_registers_failure_independently_of_retrospective_permission(
+    ctx, flow_revision, expected
+):
     ctx.project.flow_revision = flow_revision
     ctx.project.save(update_fields=["flow_revision"])
     if flow_revision == 7:
@@ -492,11 +524,11 @@ def test_trial_failure_requires_both_result_and_review_permissions(ctx, flow_rev
             version=1,
             validated_at=timezone.now(),
         )
-    grant(ctx, "view_project", "view_trial", "record_trial_result")
-    detail = services.trial_detail(ctx.actor, ctx.project.pk)
+    reviewer(ctx, "view_project", "view_trial", "record_trial_result")
+    detail = services.trial_detail(ctx.other, ctx.project.pk)
     assert detail["can_record_result"] is True
-    assert detail["can_record_failure"] is False
-    assert services.trials(ctx.actor)["items"][0]["can_record_failure"] is False
+    assert detail["can_record_failure"] is True
+    assert services.trials(ctx.other)["items"][0]["can_record_failure"] is True
     payload = {
         "version": 1,
         "result": "FAILURE",
@@ -510,21 +542,15 @@ def test_trial_failure_requires_both_result_and_review_permissions(ctx, flow_rev
             "failure_reason_code": "SELF_QUALITY_FAIL",
             "responsibility_code": "DELIVERY",
         }
-    with pytest.raises(PermissionDenied):
-        services.record_trial_result(ctx.actor, ctx.trial.pk, payload)
-    ctx.trial.refresh_from_db()
-    assert ctx.trial.result == ""
-    grant(ctx, "complete_trial_retrospective")
-    assert services.trial_detail(ctx.actor, ctx.project.pk)["can_record_failure"] is True
-    assert services.trials(ctx.actor)["items"][0]["can_record_failure"] is True
-    result = services.record_trial_result(ctx.actor, ctx.trial.pk, payload)
+    result = services.record_trial_result(ctx.other, ctx.trial.pk, payload)
     assert (result["status"], result["project_status"]) == expected
+    assert not result["can_complete_retrospective"]
 
 
 def test_correcting_to_failure_requires_review_permission_and_closes_project(ctx):
-    grant(ctx, "view_project", "view_trial", "record_trial_result", "correct_trial_result")
+    reviewer(ctx, "view_project", "view_trial", "record_trial_result", "correct_trial_result")
     succeeded = services.record_trial_result(
-        ctx.actor, ctx.trial.pk, {"version": 1, "result": "SUCCESS"}
+        ctx.other, ctx.trial.pk, {"version": 1, "result": "SUCCESS"}
     )
     assert succeeded["can_correct_failure"] is False
     payload = {
@@ -535,10 +561,10 @@ def test_correcting_to_failure_requires_review_permission_and_closes_project(ctx
         "retrospective_content": "review",
     }
     with pytest.raises(PermissionDenied):
-        services.correct_trial_result(ctx.actor, ctx.trial.pk, payload)
-    grant(ctx, "complete_trial_retrospective")
-    assert services.trial_detail(ctx.actor, ctx.project.pk)["can_correct_failure"] is True
-    result = services.correct_trial_result(ctx.actor, ctx.trial.pk, payload)
+        services.correct_trial_result(ctx.other, ctx.trial.pk, payload)
+    grant(ctx, "complete_trial_retrospective", person=ctx.other_person)
+    assert services.trial_detail(ctx.other, ctx.project.pk)["can_correct_failure"] is True
+    result = services.correct_trial_result(ctx.other, ctx.trial.pk, payload)
     assert (result["status"], result["project_status"]) == ("FAILED", "ENDED")
 
 

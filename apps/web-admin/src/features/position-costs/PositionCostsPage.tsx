@@ -6,6 +6,7 @@ import { Alert, Button, DatePicker, Input, Pagination, Space, Tag, Tooltip } fro
 import dayjs from 'dayjs';
 import { FilterPanel, PageState, ScrollableListPage } from '@mmos/ui';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
+import { formatFixedTwoDecimals } from '../../shared/presentation/formatAmount';
 import { ApiError, type Capabilities, type Schema } from '../projects/api';
 import { useResource } from '../projects/useResource';
 import { ResourceState } from '../projects/ResourceState';
@@ -17,22 +18,108 @@ import { deletionCommand } from './batch';
 import { errorLabel, operationLabel, statusLabel, summaryLabel } from './labels';
 import { PositionCostImpactPreview } from './PositionCostImpactPreview';
 import { ImportHistory } from './ImportHistory';
+import {
+  canOpenCostGradeCenter,
+  canPublishCostGradeReevaluation,
+  canViewCostGradeMappings,
+  canViewCostGradeStandards,
+  canViewLegacyPositionCosts,
+  canViewSalaryProfiles,
+} from '../payroll/access';
 import { CostGradeRates } from './CostGradeRates';
+import { CostGradeMappingsTab } from './CostGradeMappingsTab';
+import { CostGradeRecalculationsTab } from './CostGradeRecalculationsTab';
+import { SpecialistMNonzeroTab } from './SpecialistMNonzeroTab';
 import './position-costs.css';
 
-export default function PositionCostsPage({ capabilities }: { capabilities: Capabilities }) {
+type CostCenterTab = 'standards' | 'mappings' | 'recalculations' | 'specialist-m';
+
+export default function PositionCostsPage({
+  capabilities,
+  navigate,
+}: {
+  capabilities: Capabilities;
+  navigate?: (path: string) => void;
+}) {
   const [history, setHistory] = usePersistedState<boolean>('finance.positionCosts.mode', false, {
     normalize: (raw, fallback) => (typeof raw === 'boolean' ? raw : fallback),
   });
-  const { position_costs: costs } = capabilities;
-  if (!financeAllowed(capabilities) || !(costs?.view_position_costs || costs?.view_current_position_cost_summary)) {
+  const [month, setMonth] = usePersistedState<string | undefined>('finance.positionCosts.gradeMonth', undefined, {
+    normalize: (raw, fallback) => (typeof raw === 'string' && /^\d{4}-\d{2}$/.test(raw) ? raw : fallback),
+  });
+  const [activeTab, setActiveTab] = usePersistedState<CostCenterTab>('finance.positionCosts.centerTab', 'standards', {
+    normalize: (raw, fallback) =>
+      raw === 'standards' || raw === 'mappings' || raw === 'recalculations' || raw === 'specialist-m' ? raw : fallback,
+  });
+
+  if (!canOpenCostGradeCenter(capabilities)) {
     return <PageState state="forbidden" />;
   }
-  if (history && costs.view_position_costs) return <HistoricalPositionCosts capabilities={capabilities} onBack={() => setHistory(false)} />;
+
+  const { position_costs: costs } = capabilities;
+  const canOpenHistory = financeAllowed(capabilities) && costs?.view_position_costs === true;
+  if (history && canOpenHistory) {
+    return <HistoricalPositionCosts capabilities={capabilities} onBack={() => setHistory(false)} />;
+  }
+
+  const canViewCostStandardsPerm = canViewCostGradeStandards(capabilities);
+  const canViewStandards = canViewCostStandardsPerm || canViewLegacyPositionCosts(capabilities);
+  const canViewMappings = canViewCostGradeMappings(capabilities) || canViewCostStandardsPerm || canOpenHistory;
+  const canViewRecalculations = canViewCostStandardsPerm || canOpenHistory;
+  const canViewSalary = canViewSalaryProfiles(capabilities);
+  const canPublish = canPublishCostGradeReevaluation(capabilities);
   const fields = capabilities.finance_fields?.position_cost;
-  return <CostGradeRates key={JSON.stringify([costs, fields])}
-    allowMonthSelection={costs.view_position_costs === true && fields?.effective_month?.read === 'full'}
-    openHistory={costs.view_position_costs ? () => setHistory(true) : undefined} />;
+  const allowMonthSelection =
+    canViewCostStandardsPerm ||
+    (costs?.view_position_costs === true && fields?.effective_month?.read === 'full');
+
+  const tabs: { key: CostCenterTab; label: string }[] = [];
+  if (canViewStandards) tabs.push({ key: 'standards', label: '成本级别' });
+  if (canViewMappings) tabs.push({ key: 'mappings', label: '岗位映射配置' });
+  if (canViewRecalculations) tabs.push({ key: 'recalculations', label: '改版与重算记录' });
+  if (canViewRecalculations && canViewSalary) tabs.push({ key: 'specialist-m', label: '专员岗 M≠0 复核' });
+
+  const resolvedTab: CostCenterTab = tabs.some(tab => tab.key === activeTab) ? activeTab : (tabs[0]?.key ?? 'standards');
+
+  return (
+    <div className="position-costs">
+      <ScrollableListPage
+        title="岗位成本"
+        showTitle={false}
+        activeKey={resolvedTab}
+        onTabChange={key => setActiveTab(key as CostCenterTab)}
+        tabs={tabs}
+      >
+        {resolvedTab === 'standards' && canViewStandards && (
+          <CostGradeRates
+            key={JSON.stringify([costs, fields, capabilities.operations])}
+            month={month}
+            onMonthChange={setMonth}
+            allowMonthSelection={allowMonthSelection}
+            openHistory={canOpenHistory ? () => setHistory(true) : undefined}
+            canViewSalary={canViewSalary}
+          />
+        )}
+        {resolvedTab === 'mappings' && canViewMappings && (
+          <CostGradeMappingsTab
+            month={month}
+            onMonthChange={setMonth}
+            canViewSalary={canViewSalary}
+            canPublishReevaluation={canPublish}
+          />
+        )}
+        {resolvedTab === 'recalculations' && canViewRecalculations && (
+          <CostGradeRecalculationsTab
+            canViewSalary={canViewSalary}
+            canViewReevaluations={canViewCostStandardsPerm}
+          />
+        )}
+        {resolvedTab === 'specialist-m' && canViewRecalculations && canViewSalary && (
+          <SpecialistMNonzeroTab navigate={navigate} />
+        )}
+      </ScrollableListPage>
+    </div>
+  );
 }
 
 export function HistoricalPositionCosts({ capabilities, onBack }: { capabilities: Capabilities; onBack: () => void }) {
@@ -214,7 +301,7 @@ function CostList({ caps, fields, onBack }: { caps: NonNullable<Capabilities['po
       { title: '岗位名称', dataIndex: 'position_name', width: 240, render: name => <span className="cost-position-name">{name}</span> },
       { title: '适用月份', dataIndex: 'effective_month', render: (value, row) => <>{value} {row.is_carried && <Tag>沿用</Tag>}</> },
       { title: '日成本(元/人天)', dataIndex: 'daily_cost', align: 'right', render: value => <span className="cost-number">{value ?? '待补齐'}</span> },
-      { title: '小时成本(元/小时)', align: 'right', render: (_, row) => !canReadField(row.field_access, 'hourly_cost') ? '无权限' : row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{row.hourly_cost_display}</span></Tooltip> },
+      { title: '小时成本(元/小时)', align: 'right', render: (_, row) => !canReadField(row.field_access, 'hourly_cost') ? '无权限' : row.hourly_cost === null ? '缺失' : <Tooltip title={`精确小时成本：${row.hourly_cost}`}><span className="cost-number">{formatFixedTwoDecimals(row.hourly_cost_display ?? row.hourly_cost)}</span></Tooltip> },
       { title: '操作', render: (_, row) => <>{row.position_id && <Button type="link" onClick={() => { setListState(prev => ({ ...prev, position: row.position_id!, positionName: row.position_name ?? undefined, tab: 'changes', offset: 0 })); pollCount.current = 0; }}>查看变更记录</Button>}{caps.delete_position_costs && deletionCommand(row, effectiveMonth) && <Button type="link" onClick={() => setDeletion(deletionCommand(row, effectiveMonth))}>删除</Button>}</> },
     ]} />)}
   </ScrollableListPage>

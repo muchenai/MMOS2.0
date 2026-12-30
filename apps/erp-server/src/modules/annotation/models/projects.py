@@ -121,6 +121,7 @@ class Project(models.Model):
             ("reopen_project_execution", "退回执行"),
             ("start_project_settlement", "进入结算"),
             ("close_project", "结项"),
+            ("close_project_manually", "手动结束项目"),
         ]
         constraints = [
             models.CheckConstraint(
@@ -202,6 +203,15 @@ class ProjectStatusHistory(models.Model):
 
     def __str__(self):
         return f"ProjectStatusHistory:{self.pk}"
+
+
+class ProjectManualClosure(models.Model):
+    project = models.OneToOneField(Project, on_delete=models.PROTECT, related_name="manual_closure")
+    history = models.OneToOneField(ProjectStatusHistory, on_delete=models.PROTECT)
+    terminated = models.JSONField(default=dict)
+
+    def __str__(self):
+        return f"ProjectManualClosure:{self.pk}"
 
 
 class ProjectRoleAssignment(models.Model):

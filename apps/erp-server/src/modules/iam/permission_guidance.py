@@ -9,7 +9,7 @@ def permission_guidance(code, definition, catalog, dependencies):
             dependencies=[],
             dependency_names=[],
             scope_description="仅限本人担任现任项目经理的项目。",
-            conditions=["允许项目经理为本项目的 PA、QA 分配此项权限；QA 只可按人开放金额。"],
+            conditions=["允许现任项目经理按岗位或个人为本项目 PA、QA 分配此项权限。"],
         )
     if obj == "project" and code != "annotation.view_project":
         required = ["annotation.view_project"]
@@ -66,6 +66,8 @@ def permission_guidance(code, definition, catalog, dependencies):
         scope = "本部门按接收授权人员的有效主任职部门确定；指定目标与授权对象分开计算。"
     if "assigned" in definition.supported_scopes:
         conditions.append("待我审批仅匹配当前待处理且分配给本人的对象；不是全部申请查看权。")
+    if code == "annotation.close_project_manually":
+        conditions.append("仅当前项目审批策略指定的 PMO 角色成员可手动结束项目。")
     if code == "annotation.edit_project_basics":
         conditions.append(
             "编辑项目前 8 项 PMO 基础字段仅限全量范围（all）；"
@@ -135,7 +137,7 @@ def permission_guidance(code, definition, catalog, dependencies):
             "只读权限配置与授权解释；发布仍仅限有效超级管理员，普通禁止不能约束超级管理员。"
         )
     if code == "iam.access_finance":
-        scope = "财务入口门槛；项目内已有金额与客户薄摘要权限保持独立。"
+        scope = "财务入口门槛。客户管理、客户台账和项目内已有金额权限独立授权。"
         conditions.append("仍需原页面及记录权限和具体字段授权；此权限不自行授予业务读取。")
     if definition.finance_resource:
         scope = "每个字段独立计算范围并与原业务记录范围相交；无可信归属仅支持全部。"

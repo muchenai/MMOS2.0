@@ -16,9 +16,9 @@ def identity_settings(settings):
 
 @pytest.mark.parametrize("result", ["SUCCESS", "FAILURE"])
 def test_new_result_requires_saved_output_without_mutation(result):
-    _, pm, project, trial = _approved_trial(commercial_workflow_version=2)
+    pmo, _, project, trial = _approved_trial(commercial_workflow_version=2)
     Project.objects.filter(pk=project.pk).update(flow_revision=7)
-    response = _record_result(pm, trial, result=result, failure_reason="失败")
+    response = _record_result(pmo, trial, result=result, failure_reason="失败")
     assert response.status_code == 409, response.content
     trial.refresh_from_db()
     project.refresh_from_db()
@@ -28,7 +28,7 @@ def test_new_result_requires_saved_output_without_mutation(result):
     assert trial.result_revisions.count() == 0
 
 
-def test_startup_creates_only_management_and_explicit_repair(output_fixture):
+def test_startup_creates_only_explicit_output_repair(output_fixture):
     from modules.annotation.use_cases.project_work_items import ensure_startup_work_items
 
     f = output_fixture
@@ -258,7 +258,7 @@ def test_successful_result_replay_survives_later_disabled_binding(output_fixture
     assert trial.result_revisions.count() == 1
 
 
-def test_waiting_start_creates_management_todo_before_worker(output_fixture, monkeypatch):
+def test_waiting_start_creates_only_output_repair_before_worker(output_fixture, monkeypatch):
     from types import SimpleNamespace
 
     from modules.annotation.use_cases import project_startup
@@ -272,8 +272,8 @@ def test_waiting_start_creates_management_todo_before_worker(output_fixture, mon
     project_startup.mark_project_waiting_start(f.actor, f.project, quote, "报价完成")
     f.project.refresh_from_db()
     assert f.project.status == "WAITING_START"
-    item = ProjectWorkItem.objects.get(project=f.project, kind="STARTUP_MANAGEMENT")
+    item = ProjectWorkItem.objects.get(project=f.project, kind="OUTPUT_REPAIR")
     assert item.status == "OPEN"
     assert item.assignee_id == f.project.pm_id
     project_startup.mark_project_waiting_start(f.actor, f.project, quote, "重试")
-    assert ProjectWorkItem.objects.filter(project=f.project, kind="STARTUP_MANAGEMENT").count() == 1
+    assert not ProjectWorkItem.objects.filter(project=f.project, kind="STARTUP_MANAGEMENT").exists()

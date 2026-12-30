@@ -1,14 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Button, Descriptions, Modal, Pagination, Table, Tabs, Typography } from "antd";
 import { FilterPanel, ScrollableListPage } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
-import { result, type Schema } from "./api";
+import { result, type Capabilities, type Schema } from "./api";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 
 import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
+import { customerVisitTabs } from "./customerVisitTabs";
 
 import { CustomerCompanies } from "./CustomerCompanies";
 
@@ -16,7 +17,7 @@ type Summary = Schema["CustomerSummaryOut"];
 type SummaryFilters = { search: string; page: number };
 const DEFAULT_SUMMARY_FILTERS: SummaryFilters = { search: "", page: 1 };
 
-export function CustomerSummaryPage() {
+export function CustomerSummaryPage({ capabilities, renderActions }: { capabilities?: Capabilities; renderActions?: (reload: () => void) => ReactNode }) {
   const [filters, setFilters, resetFilters] = usePersistedState<SummaryFilters>(
     "finance.customerSummary",
     DEFAULT_SUMMARY_FILTERS,
@@ -49,7 +50,7 @@ export function CustomerSummaryPage() {
       onSearch={value => { setSelectedId(undefined); setFilters({ search: value, page: 1 }); }}
       style={{ width: 300 }}
     />
-    <Typography.Text type="secondary">客户资料只读。</Typography.Text>
+    {renderActions ? renderActions(state.reload) : <Typography.Text type="secondary">客户资料只读。</Typography.Text>}
   </FilterPanel>}
     footer={state.data ? <>
       <Pagination size="small" current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => { setSelectedId(undefined); setFilters(prev => ({ ...prev, page: value })); }} />
@@ -65,7 +66,10 @@ export function CustomerSummaryPage() {
       {selected && <Tabs destroyOnHidden items={[{ key: "details", label: "客户资料", children: <Descriptions column={1} items={[
         { key: "code", label: "客户编号", children: selected.customer_code },
         { key: "name", label: "客户名称", children: selected.customer_name },
-      ]} /> }, { key: "companies", label: "公司主体", children: <CustomerCompanies customerId={selected.customer_id} /> }, { key: "contacts", label: "客户联系人", children: <CustomerContacts customerId={selected.customer_id} customerName={selected.customer_name} /> }, { key: "projects", label: "关联项目", children: <CustomerProjects customerId={selected.customer_id} /> }]} />}
+      ]} /> }, { key: "companies", label: "公司主体", children: <CustomerCompanies customerId={selected.customer_id} /> },
+        { key: "contacts", label: "客户联系人", children: <CustomerContacts customerId={selected.customer_id} customerName={selected.customer_name} /> },
+        ...customerVisitTabs(capabilities, selected.customer_id),
+        { key: "projects", label: "关联项目", children: <CustomerProjects customerId={selected.customer_id} /> }]} />}
     </Modal>
   </>;
 }

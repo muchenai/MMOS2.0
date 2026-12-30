@@ -362,7 +362,7 @@ def _todo_query(
         acceptance_ids = []
     else:
         acceptance_ids = annotation_services.acceptance_task_scope(
-            actor, review=tab != "INITIATED", authorization=authorization
+            actor, review=tab != "INITIATED", pending=tab == "PENDING", authorization=authorization
         )
     acceptances = ApprovalTask.objects.filter(
         instance__approval_type="PROJECT_ACCEPTANCE", instance__object_id__in=acceptance_ids

@@ -16,6 +16,275 @@
         "title": "AcceptanceAction",
         "type": "object"
       },
+      "AcceptanceBatchApprovalItem": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_id": {
+            "exclusiveMinimum": 0,
+            "title": "Acceptance Id",
+            "type": "integer"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "enum": [
+              "INCLUSIVE",
+              "EXCLUSIVE"
+            ],
+            "title": "Tax Basis",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tax_basis",
+          "version",
+          "acceptance_id",
+          "task_id"
+        ],
+        "title": "AcceptanceBatchApprovalItem",
+        "type": "object"
+      },
+      "AcceptanceBatchApprove": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchApprovalItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "idempotency_key"
+        ],
+        "title": "AcceptanceBatchApprove",
+        "type": "object"
+      },
+      "AcceptanceBatchApproveOut": {
+        "properties": {
+          "closed_projects": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchProject"
+            },
+            "title": "Closed Projects",
+            "type": "array"
+          },
+          "failure_count": {
+            "title": "Failure Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "success_count": {
+            "title": "Success Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "success_count",
+          "failure_count",
+          "closed_projects"
+        ],
+        "title": "AcceptanceBatchApproveOut",
+        "type": "object"
+      },
+      "AcceptanceBatchCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_id": {
+            "exclusiveMinimum": 0,
+            "title": "Acceptance Id",
+            "type": "integer"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "acceptance_id",
+          "task_id"
+        ],
+        "title": "AcceptanceBatchCandidate",
+        "type": "object"
+      },
+      "AcceptanceBatchPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchCandidate"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AcceptanceBatchPreview",
+        "type": "object"
+      },
+      "AcceptanceBatchPreviewOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "projects_to_close": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchProject"
+            },
+            "title": "Projects To Close",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "projects_to_close"
+        ],
+        "title": "AcceptanceBatchPreviewOut",
+        "type": "object"
+      },
+      "AcceptanceBatchProject": {
+        "properties": {
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name"
+        ],
+        "title": "AcceptanceBatchProject",
+        "type": "object"
+      },
+      "AcceptanceBatchResult": {
+        "properties": {
+          "acceptance_id": {
+            "title": "Acceptance Id",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "READY",
+              "APPROVED",
+              "ALREADY_HANDLED",
+              "STALE",
+              "FORBIDDEN",
+              "SELF_SUBMITTED",
+              "CONFLICT"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acceptance_id",
+          "status",
+          "message"
+        ],
+        "title": "AcceptanceBatchResult",
+        "type": "object"
+      },
       "AcceptanceCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1250,6 +1519,16 @@
             ],
             "title": "Submitted By Id"
           },
+          "submitted_values": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceSubmittedValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tax_amount": {
             "anyOf": [
               {
@@ -1418,6 +1697,18 @@
             "title": "Reason",
             "type": "string"
           },
+          "task_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
           "tax_amount": {
             "anyOf": [
               {
@@ -1482,6 +1773,111 @@
         ],
         "title": "AcceptanceStatus",
         "type": "string"
+      },
+      "AcceptanceSubmittedValues": {
+        "description": "最近一次提交时的申请值，取自 SUBMIT 事件；审核调整不会改写它。",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "quantity_description": {
+            "default": "",
+            "title": "Quantity Description",
+            "type": "string"
+          },
+          "submission_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Number"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "submitted_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Id"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
+          }
+        },
+        "title": "AcceptanceSubmittedValues",
+        "type": "object"
       },
       "AcceptanceTaxCorrection": {
         "additionalProperties": false,
@@ -9782,6 +10178,11 @@
             ],
             "title": "Finance Resource Label"
           },
+          "high_risk": {
+            "default": false,
+            "title": "High Risk",
+            "type": "boolean"
+          },
           "integration_status": {
             "title": "Integration Status",
             "type": "string"
@@ -14187,6 +14588,16 @@
             ],
             "title": "Submitted By Id"
           },
+          "submitted_values": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceSubmittedValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tax_amount": {
             "anyOf": [
               {
@@ -14700,6 +15111,16 @@
               }
             ],
             "title": "Submitted By Id"
+          },
+          "submitted_values": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceSubmittedValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "target_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -19173,6 +19594,17 @@
           "can_edit_projects": {
             "title": "Can Edit Projects",
             "type": "boolean"
+          },
+          "can_initiate_member_acceptance": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Initiate Member Acceptance"
           },
           "can_manage_project_signing": {
             "default": false,
@@ -36752,6 +37184,17 @@
             "title": "Description",
             "type": "string"
           },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
           "is_grade_band": {
             "title": "Is Grade Band",
             "type": "boolean"
@@ -36759,6 +37202,17 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "persona": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona"
           },
           "reference_salary_lower": {
             "anyOf": [
@@ -36805,6 +37259,297 @@
           "items"
         ],
         "title": "CostGradeCatalogOut",
+        "type": "object"
+      },
+      "CostGradeDeliveryDeptIn": {
+        "additionalProperties": false,
+        "properties": {
+          "include_descendants": {
+            "default": true,
+            "title": "Include Descendants",
+            "type": "boolean"
+          },
+          "organization_id": {
+            "exclusiveMinimum": 0,
+            "title": "Organization Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "organization_id"
+        ],
+        "title": "CostGradeDeliveryDeptIn",
+        "type": "object"
+      },
+      "CostGradeDeliveryDeptOut": {
+        "properties": {
+          "include_descendants": {
+            "title": "Include Descendants",
+            "type": "boolean"
+          },
+          "organization_id": {
+            "title": "Organization Id",
+            "type": "integer"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "organization_name",
+          "include_descendants"
+        ],
+        "title": "CostGradeDeliveryDeptOut",
+        "type": "object"
+      },
+      "CostGradeMappingValidateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "delivery_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradeDeliveryDeptIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Departments"
+          },
+          "mappings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradePositionMappingIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mappings"
+          },
+          "month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CostGradeMappingValidateIn",
+        "type": "object"
+      },
+      "CostGradeMappingValidateOut": {
+        "properties": {
+          "expanded_department_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Expanded Department Ids",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "month",
+          "expanded_department_ids"
+        ],
+        "title": "CostGradeMappingValidateOut",
+        "type": "object"
+      },
+      "CostGradeMappingsOut": {
+        "properties": {
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "delivery_departments": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeDeliveryDeptOut"
+            },
+            "title": "Delivery Departments",
+            "type": "array"
+          },
+          "expanded_department_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Expanded Department Ids",
+            "type": "array"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradePositionMappingOut"
+            },
+            "title": "Mappings",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "scope_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Effective Month"
+          },
+          "scope_version": {
+            "title": "Scope Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "can_edit",
+          "scope_version",
+          "delivery_departments",
+          "expanded_department_ids",
+          "mappings"
+        ],
+        "title": "CostGradeMappingsOut",
+        "type": "object"
+      },
+      "CostGradePositionMappingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "location_mode": {
+            "default": "ANY",
+            "enum": [
+              "ANY",
+              "ONLINE",
+              "OFFLINE"
+            ],
+            "title": "Location Mode",
+            "type": "string"
+          },
+          "path_type": {
+            "enum": [
+              "FIXED_MANAGEMENT",
+              "DELIVERY_INTERN",
+              "PROFESSIONAL_BAND"
+            ],
+            "title": "Path Type",
+            "type": "string"
+          },
+          "position_id": {
+            "exclusiveMinimum": 0,
+            "title": "Position Id",
+            "type": "integer"
+          },
+          "target_label": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Target Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position_id",
+          "path_type"
+        ],
+        "title": "CostGradePositionMappingIn",
+        "type": "object"
+      },
+      "CostGradePositionMappingOut": {
+        "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "effective_month": {
+            "title": "Effective Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "location_mode": {
+            "title": "Location Mode",
+            "type": "string"
+          },
+          "path_type": {
+            "title": "Path Type",
+            "type": "string"
+          },
+          "position_code": {
+            "title": "Position Code",
+            "type": "string"
+          },
+          "position_id": {
+            "title": "Position Id",
+            "type": "integer"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "target_label": {
+            "title": "Target Label",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "position_id",
+          "position_code",
+          "position_name",
+          "department_name",
+          "path_type",
+          "target_label",
+          "location_mode",
+          "is_active",
+          "effective_month",
+          "version"
+        ],
+        "title": "CostGradePositionMappingOut",
         "type": "object"
       },
       "CostGradeRate": {
@@ -36913,6 +37658,1263 @@
           "items"
         ],
         "title": "CostGradeRates",
+        "type": "object"
+      },
+      "CostGradeRecalcRetryOut": {
+        "properties": {
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "status",
+          "generation",
+          "error_code"
+        ],
+        "title": "CostGradeRecalcRetryOut",
+        "type": "object"
+      },
+      "CostGradeRecalcStatusBriefOut": {
+        "properties": {
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "status"
+        ],
+        "title": "CostGradeRecalcStatusBriefOut",
+        "type": "object"
+      },
+      "CostGradeRecalcTargetOut": {
+        "properties": {
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "week_start": {
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "week_start",
+          "status",
+          "error_code"
+        ],
+        "title": "CostGradeRecalcTargetOut",
+        "type": "object"
+      },
+      "CostGradeRecalculationRowOut": {
+        "properties": {
+          "affected_project_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Affected Project Ids",
+            "type": "array"
+          },
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "failed_project_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Failed Project Ids",
+            "type": "array"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "saved_report_count": {
+            "title": "Saved Report Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeRecalcTargetOut"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "unsubmitted_week_count": {
+            "title": "Unsubmitted Week Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "status",
+          "generation",
+          "error_code",
+          "affected_project_ids",
+          "failed_project_ids",
+          "saved_report_count",
+          "unsubmitted_week_count",
+          "targets",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CostGradeRecalculationRowOut",
+        "type": "object"
+      },
+      "CostGradeRecalculationsOut": {
+        "properties": {
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeRecalculationRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "can_retry",
+          "items"
+        ],
+        "title": "CostGradeRecalculationsOut",
+        "type": "object"
+      },
+      "CostGradeRecalculationsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "RUNNING",
+                  "SUCCEEDED",
+                  "FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "CostGradeRecalculationsQuery",
+        "type": "object"
+      },
+      "CostGradeReevaluationBatchListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeReevaluationBatchOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "CostGradeReevaluationBatchListOut",
+        "type": "object"
+      },
+      "CostGradeReevaluationBatchOut": {
+        "properties": {
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "cancelled_count": {
+            "title": "Cancelled Count",
+            "type": "integer"
+          },
+          "downgraded_count": {
+            "title": "Downgraded Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationItemOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "items_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Total"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "overwrite_manual": {
+            "title": "Overwrite Manual",
+            "type": "boolean"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "pending_salary_count": {
+            "title": "Pending Salary Count",
+            "type": "integer"
+          },
+          "preview_digest": {
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "previewed_at": {
+            "title": "Previewed At",
+            "type": "string"
+          },
+          "previewed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewed By Name"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "published_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published By Name"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recalculation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recalculation Ids",
+            "type": "array"
+          },
+          "recalculation_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeRecalcStatusBriefOut"
+            },
+            "title": "Recalculation Statuses",
+            "type": "array"
+          },
+          "special_preserved_count": {
+            "title": "Special Preserved Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_month": {
+            "title": "Target Month",
+            "type": "string"
+          },
+          "total_evaluated": {
+            "title": "Total Evaluated",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          },
+          "upgraded_count": {
+            "title": "Upgraded Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "target_month",
+          "mode",
+          "status",
+          "preview_digest",
+          "overwrite_manual",
+          "reason",
+          "total_evaluated",
+          "upgraded_count",
+          "downgraded_count",
+          "added_count",
+          "cancelled_count",
+          "special_preserved_count",
+          "unchanged_count",
+          "pending_salary_count",
+          "recalculation_ids",
+          "previewed_at"
+        ],
+        "title": "CostGradeReevaluationBatchOut",
+        "type": "object"
+      },
+      "CostGradeReevaluationBatchQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PREVIEW",
+                  "RUNNING",
+                  "COMPLETED",
+                  "PARTIAL_FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "target_month": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Month"
+          }
+        },
+        "title": "CostGradeReevaluationBatchQuery",
+        "type": "object"
+      },
+      "CostGradeReevaluationDetailQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "change_category": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Category"
+          },
+          "include_unchanged": {
+            "default": false,
+            "title": "Include Unchanged",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "title": "CostGradeReevaluationDetailQuery",
+        "type": "object"
+      },
+      "CostGradeReevaluationItemOut": {
+        "properties": {
+          "after_label": {
+            "title": "After Label",
+            "type": "string"
+          },
+          "after_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Status"
+          },
+          "before_label": {
+            "title": "Before Label",
+            "type": "string"
+          },
+          "before_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Status"
+          },
+          "change_category": {
+            "title": "Change Category",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "has_manual_override": {
+            "title": "Has Manual Override",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "location_conflict": {
+            "title": "Location Conflict",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "salary_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Basis"
+          },
+          "special_plan_preserved": {
+            "title": "Special Plan Preserved",
+            "type": "boolean"
+          },
+          "specialist_m_nonzero": {
+            "title": "Specialist M Nonzero",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "department_name",
+          "position_name",
+          "before_label",
+          "after_label",
+          "change_category",
+          "specialist_m_nonzero",
+          "has_manual_override",
+          "special_plan_preserved",
+          "location_conflict",
+          "note"
+        ],
+        "title": "CostGradeReevaluationItemOut",
+        "type": "object"
+      },
+      "CostGradeReevaluationPreviewIn": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_delivery_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradeDeliveryDeptIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Delivery Departments"
+          },
+          "draft_mappings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradePositionMappingIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Mappings"
+          },
+          "draft_standards": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradeStandardDraftItemIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Standards"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "RULE_CHANGE",
+            "enum": [
+              "RULE_CHANGE",
+              "CUTOVER_CALIBRATION"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "overwrite_manual": {
+            "default": false,
+            "title": "Overwrite Manual",
+            "type": "boolean"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "target_month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Target Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_month"
+        ],
+        "title": "CostGradeReevaluationPreviewIn",
+        "type": "object"
+      },
+      "CostGradeReevaluationPublishIn": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_high_risk": {
+            "title": "Confirm High Risk",
+            "type": "boolean"
+          },
+          "preview_digest": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preview_digest",
+          "reason",
+          "confirm_high_risk"
+        ],
+        "title": "CostGradeReevaluationPublishIn",
+        "type": "object"
+      },
+      "CostGradeStandardDraftItemIn": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "label": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "median_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MONTHLY",
+                  "DAILY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Unit"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "persona": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona"
+          },
+          "positioning": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positioning"
+          },
+          "salary_lower": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Lower"
+          },
+          "salary_upper": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Upper"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "CostGradeStandardDraftItemIn",
+        "type": "object"
+      },
+      "CostGradeStandardItemOut": {
+        "properties": {
+          "daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Rate"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "hourly_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Rate"
+          },
+          "is_grade_band": {
+            "title": "Is Grade Band",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "median_unit": {
+            "title": "Median Unit",
+            "type": "string"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "persona": {
+            "title": "Persona",
+            "type": "string"
+          },
+          "positioning": {
+            "title": "Positioning",
+            "type": "string"
+          },
+          "rate_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Effective Month"
+          },
+          "rate_version": {
+            "title": "Rate Version",
+            "type": "string"
+          },
+          "salary_lower": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Lower"
+          },
+          "salary_upper": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Upper"
+          },
+          "standard_effective_month": {
+            "title": "Standard Effective Month",
+            "type": "string"
+          },
+          "standard_version": {
+            "title": "Standard Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "display_name",
+          "is_grade_band",
+          "median_unit",
+          "positioning",
+          "persona",
+          "standard_effective_month",
+          "standard_version",
+          "rate_version"
+        ],
+        "title": "CostGradeStandardItemOut",
+        "type": "object"
+      },
+      "CostGradeStandardMetadataUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "expected_version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Expected Version",
+            "type": "string"
+          },
+          "median_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MONTHLY",
+                  "DAILY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Unit"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Month",
+            "type": "string"
+          },
+          "persona": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Persona",
+            "type": "string"
+          },
+          "positioning": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Positioning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "display_name",
+          "expected_version"
+        ],
+        "title": "CostGradeStandardMetadataUpdateIn",
+        "type": "object"
+      },
+      "CostGradeStandardsOut": {
+        "properties": {
+          "can_edit_rates": {
+            "title": "Can Edit Rates",
+            "type": "boolean"
+          },
+          "can_edit_standards": {
+            "title": "Can Edit Standards",
+            "type": "boolean"
+          },
+          "can_publish_reevaluation": {
+            "title": "Can Publish Reevaluation",
+            "type": "boolean"
+          },
+          "can_retry_recalculation": {
+            "title": "Can Retry Recalculation",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeStandardItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "can_edit_rates",
+          "can_edit_standards",
+          "can_publish_reevaluation",
+          "can_retry_recalculation",
+          "items"
+        ],
+        "title": "CostGradeStandardsOut",
+        "type": "object"
+      },
+      "CostGradeTimelineItemOut": {
+        "properties": {
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "after_label": {
+            "title": "After Label",
+            "type": "string"
+          },
+          "after_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Status"
+          },
+          "before_label": {
+            "title": "Before Label",
+            "type": "string"
+          },
+          "before_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Status"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_month": {
+            "title": "Effective Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_system": {
+            "title": "Is System",
+            "type": "boolean"
+          },
+          "location_conflict": {
+            "title": "Location Conflict",
+            "type": "boolean"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_mode": {
+            "title": "Source Mode",
+            "type": "string"
+          },
+          "source_mode_label": {
+            "title": "Source Mode Label",
+            "type": "string"
+          },
+          "specialist_m_nonzero": {
+            "title": "Specialist M Nonzero",
+            "type": "boolean"
+          },
+          "trigger_ref": {
+            "title": "Trigger Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "effective_month",
+          "before_label",
+          "after_label",
+          "source_mode",
+          "source_mode_label",
+          "trigger_ref",
+          "actor_name",
+          "is_system",
+          "reason",
+          "specialist_m_nonzero",
+          "location_conflict",
+          "created_at"
+        ],
+        "title": "CostGradeTimelineItemOut",
+        "type": "object"
+      },
+      "CostGradeTimelineOut": {
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeTimelineItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "CostGradeTimelineOut",
+        "type": "object"
+      },
+      "CostGradeTimelineQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "title": "CostGradeTimelineQuery",
         "type": "object"
       },
       "CoverageBillConfirmIn": {
@@ -38723,6 +40725,426 @@
         "title": "CoverageWorkspaceOut",
         "type": "object"
       },
+      "CrossCompanyResignBatchDispatchIn": {
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "new_company_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Company Id",
+            "type": "integer"
+          },
+          "new_contract_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Contract Template Id",
+            "type": "integer"
+          },
+          "new_starts_on": {
+            "format": "date",
+            "title": "New Starts On",
+            "type": "string"
+          },
+          "per_person_overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CrossCompanyResignPersonOverrideIn"
+            },
+            "title": "Per Person Overrides",
+            "type": "object"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "shared_new_contract_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Shared New Contract Overrides",
+            "type": "object"
+          },
+          "shared_termination_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Shared Termination Overrides",
+            "type": "object"
+          },
+          "skip_blocked": {
+            "default": false,
+            "title": "Skip Blocked",
+            "type": "boolean"
+          },
+          "source_company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Company Id"
+          },
+          "termination_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Termination Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_ids",
+          "new_company_id",
+          "new_starts_on",
+          "termination_template_id",
+          "new_contract_template_id",
+          "idempotency_key"
+        ],
+        "title": "CrossCompanyResignBatchDispatchIn",
+        "type": "object"
+      },
+      "CrossCompanyResignBatchDispatchOut": {
+        "properties": {
+          "dispatched_count": {
+            "title": "Dispatched Count",
+            "type": "integer"
+          },
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CrossCompanyResignBatchResultOut"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "skipped_items": {
+            "items": {
+              "$ref": "#/components/schemas/CrossCompanyResignBatchSkippedOut"
+            },
+            "title": "Skipped Items",
+            "type": "array"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "dispatched_count",
+          "skipped_count",
+          "failed_count"
+        ],
+        "title": "CrossCompanyResignBatchDispatchOut",
+        "type": "object"
+      },
+      "CrossCompanyResignBatchPreflightIn": {
+        "properties": {
+          "new_company_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Company Id",
+            "type": "integer"
+          },
+          "new_contract_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "New Contract Template Id",
+            "type": "integer"
+          },
+          "new_starts_on": {
+            "format": "date",
+            "title": "New Starts On",
+            "type": "string"
+          },
+          "per_person_overrides": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CrossCompanyResignPersonOverrideIn"
+            },
+            "title": "Per Person Overrides",
+            "type": "object"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "shared_new_contract_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Shared New Contract Overrides",
+            "type": "object"
+          },
+          "shared_termination_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Shared Termination Overrides",
+            "type": "object"
+          },
+          "source_company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Company Id"
+          },
+          "termination_template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Termination Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_ids",
+          "new_company_id",
+          "new_starts_on",
+          "termination_template_id",
+          "new_contract_template_id"
+        ],
+        "title": "CrossCompanyResignBatchPreflightIn",
+        "type": "object"
+      },
+      "CrossCompanyResignBatchPreflightItemOut": {
+        "properties": {
+          "available_main_contracts": {
+            "items": {
+              "$ref": "#/components/schemas/PersonScenarioContractItemOut"
+            },
+            "title": "Available Main Contracts",
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "new_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Company Id"
+          },
+          "new_company_name": {
+            "default": "",
+            "title": "New Company Name",
+            "type": "string"
+          },
+          "new_contract_document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CrossCompanyResignDocumentPlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "original_contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Contract Id"
+          },
+          "original_contract_label": {
+            "default": "",
+            "title": "Original Contract Label",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          },
+          "termination_company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Termination Company Id"
+          },
+          "termination_company_name": {
+            "default": "",
+            "title": "Termination Company Name",
+            "type": "string"
+          },
+          "termination_document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CrossCompanyResignDocumentPlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "person_id",
+          "ok"
+        ],
+        "title": "CrossCompanyResignBatchPreflightItemOut",
+        "type": "object"
+      },
+      "CrossCompanyResignBatchPreflightOut": {
+        "properties": {
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CrossCompanyResignBatchPreflightItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "sendable_count": {
+            "title": "Sendable Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "sendable_count",
+          "blocked_count"
+        ],
+        "title": "CrossCompanyResignBatchPreflightOut",
+        "type": "object"
+      },
+      "CrossCompanyResignBatchResultOut": {
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "cross_company_resign_group_id": {
+            "title": "Cross Company Resign Group Id",
+            "type": "string"
+          },
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "new_contract_id": {
+            "title": "New Contract Id",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          },
+          "replayed": {
+            "default": false,
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "termination_contract_id": {
+            "title": "Termination Contract Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "cross_company_resign_group_id",
+          "batch_id",
+          "termination_contract_id",
+          "new_contract_id"
+        ],
+        "title": "CrossCompanyResignBatchResultOut",
+        "type": "object"
+      },
+      "CrossCompanyResignBatchSkippedOut": {
+        "properties": {
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "title": "CrossCompanyResignBatchSkippedOut",
+        "type": "object"
+      },
       "CrossCompanyResignDispatchIn": {
         "properties": {
           "field_overrides": {
@@ -38974,6 +41396,38 @@
           "contract_category"
         ],
         "title": "CrossCompanyResignDocumentPlanOut",
+        "type": "object"
+      },
+      "CrossCompanyResignPersonOverrideIn": {
+        "properties": {
+          "new_contract_field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "New Contract Field Overrides",
+            "type": "object"
+          },
+          "original_contract_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Contract Id"
+          },
+          "termination_field_overrides": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Termination Field Overrides",
+            "type": "object"
+          }
+        },
+        "title": "CrossCompanyResignPersonOverrideIn",
         "type": "object"
       },
       "CrossCompanyResignPreflightIn": {
@@ -40559,6 +43013,80 @@
         "title": "CustomerVisitCreate",
         "type": "object"
       },
+      "CustomerVisitEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "company_snapshot": {
+            "additionalProperties": true,
+            "title": "Company Snapshot",
+            "type": "object"
+          },
+          "contact_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Name"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "next_visit_ddl": {
+            "default": "",
+            "title": "Next Visit Ddl",
+            "type": "string"
+          },
+          "open_issues": {
+            "default": "",
+            "title": "Open Issues",
+            "type": "string"
+          },
+          "remarks": {
+            "default": "",
+            "title": "Remarks",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "visit_date": {
+            "format": "date",
+            "title": "Visit Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "visit_date",
+          "content",
+          "id",
+          "version",
+          "company_snapshot",
+          "contact_name",
+          "actor_name",
+          "updated_at"
+        ],
+        "title": "CustomerVisitEntry",
+        "type": "object"
+      },
       "CustomerVisitHistory": {
         "properties": {
           "actor_name": {
@@ -40614,6 +43142,27 @@
           "items"
         ],
         "title": "CustomerVisitHistoryPage",
+        "type": "object"
+      },
+      "CustomerVisitLedger": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerVisitEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "CustomerVisitLedger",
         "type": "object"
       },
       "CustomerVisitOut": {
@@ -55064,6 +57613,28 @@
             "title": "Pending",
             "type": "boolean"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requires_functional_confirmation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Functional Confirmation"
+          },
           "source": {
             "enum": [
               "FEISHU",
@@ -55073,9 +57644,42 @@
             "title": "Source",
             "type": "string"
           },
+          "special_daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Special Daily Rate"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "write_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Write Source"
           }
         },
         "required": [
@@ -55092,6 +57696,17 @@
       "MonthlyCostLabelInput": {
         "additionalProperties": false,
         "properties": {
+          "confirm_functional_override": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Functional Override"
+          },
           "expected_version": {
             "minimum": 0,
             "title": "Expected Version",
@@ -55107,12 +57722,19 @@
             "format": "date",
             "title": "Month",
             "type": "string"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
           "month",
           "label",
-          "expected_version"
+          "expected_version",
+          "reason"
         ],
         "title": "MonthlyCostLabelInput",
         "type": "object"
@@ -66380,6 +69002,17 @@
             "title": "Effective Label",
             "type": "string"
           },
+          "in_delivery_scope": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Delivery Scope"
+          },
           "source_mode": {
             "title": "Source Mode",
             "type": "string"
@@ -66427,6 +69060,17 @@
               }
             ],
             "title": "Special Plan Name"
+          },
+          "specialist_m_nonzero": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist M Nonzero"
           },
           "standard_label": {
             "title": "Standard Label",
@@ -67226,8 +69870,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -67295,8 +69939,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -67323,8 +69967,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -69137,7 +71781,7 @@
             "type": "string"
           },
           "plan_name": {
-            "maxLength": 128,
+            "maxLength": 64,
             "minLength": 1,
             "title": "Plan Name",
             "type": "string"
@@ -80039,6 +82683,93 @@
         "title": "ProjectManagerTodoPage",
         "type": "object"
       },
+      "ProjectManualClose": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "ProjectManualClose",
+        "type": "object"
+      },
+      "ProjectManualCloseResult": {
+        "properties": {
+          "closure": {
+            "$ref": "#/components/schemas/ProjectManualClosureOut"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
+          "project_version": {
+            "title": "Project Version",
+            "type": "integer"
+          },
+          "terminated": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Terminated",
+            "type": "object"
+          }
+        },
+        "required": [
+          "project_status",
+          "project_version",
+          "closure",
+          "terminated"
+        ],
+        "title": "ProjectManualCloseResult",
+        "type": "object"
+      },
+      "ProjectManualClosureOut": {
+        "properties": {
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "closed_by_id": {
+            "title": "Closed By Id",
+            "type": "integer"
+          },
+          "from_status": {
+            "title": "From Status",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_status",
+          "reason",
+          "closed_at",
+          "closed_by_id"
+        ],
+        "title": "ProjectManualClosureOut",
+        "type": "object"
+      },
       "ProjectMemberAccess": {
         "additionalProperties": false,
         "properties": {
@@ -80144,6 +82875,85 @@
           "qa_allowed"
         ],
         "title": "ProjectMemberAction",
+        "type": "object"
+      },
+      "ProjectMemberAttendancePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemberAttendanceRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing_count": {
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Days"
+          }
+        },
+        "required": [
+          "count",
+          "total_days",
+          "missing_count",
+          "items"
+        ],
+        "title": "ProjectMemberAttendancePage",
+        "type": "object"
+      },
+      "ProjectMemberAttendanceRow": {
+        "properties": {
+          "attendance_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Days"
+          },
+          "effective_at": {
+            "format": "date-time",
+            "title": "Effective At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "attendance_days",
+          "effective_at"
+        ],
+        "title": "ProjectMemberAttendanceRow",
         "type": "object"
       },
       "ProjectMemberDefaults": {
@@ -80521,6 +83331,11 @@
             "title": "Can Manage Member Permissions",
             "type": "boolean"
           },
+          "can_manual_close": {
+            "default": false,
+            "title": "Can Manual Close",
+            "type": "boolean"
+          },
           "can_reassign": {
             "title": "Can Reassign",
             "type": "boolean"
@@ -80533,6 +83348,11 @@
           "can_retry_execution_recruitment": {
             "default": false,
             "title": "Can Retry Execution Recruitment",
+            "type": "boolean"
+          },
+          "can_supplement_quote": {
+            "default": false,
+            "title": "Can Supplement Quote",
             "type": "boolean"
           },
           "can_update_progress": {
@@ -80760,6 +83580,16 @@
           "management_document_url": {
             "title": "Management Document Url",
             "type": "string"
+          },
+          "manual_closure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectManualClosureOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "member_actions": {
             "items": {
@@ -81066,6 +83896,17 @@
             "default": "",
             "title": "Terminal",
             "type": "string"
+          },
+          "trial_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Status"
           },
           "updated_at": {
             "format": "date-time",
@@ -82669,6 +85510,10 @@
             "title": "Has Newer Quote",
             "type": "boolean"
           },
+          "is_supplementary": {
+            "title": "Is Supplementary",
+            "type": "boolean"
+          },
           "latest_quote_status": {
             "anyOf": [
               {
@@ -82712,6 +85557,17 @@
               }
             ],
             "title": "Quote Round"
+          },
+          "submitted_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Name"
           },
           "unit_price": {
             "anyOf": [
@@ -83024,6 +85880,10 @@
             "title": "Can View Quotation",
             "type": "boolean"
           },
+          "evidence_restricted": {
+            "title": "Evidence Restricted",
+            "type": "boolean"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/ProjectSigningHistoryOut"
@@ -83113,6 +85973,7 @@
           "state",
           "version",
           "project_id",
+          "evidence_restricted",
           "updated_by_name",
           "updated_at",
           "can_manage",
@@ -86074,6 +88935,18 @@
             "title": "Idempotency Key",
             "type": "string"
           },
+          "manual_closure_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Closure Id"
+          },
           "pricing_method": {
             "anyOf": [
               {
@@ -86655,6 +89528,7 @@
               "SUBMITTED",
               "RETURNED",
               "SUCCEEDED",
+              "TERMINATED",
               "LEGACY"
             ],
             "title": "Stage",
@@ -86937,7 +89811,8 @@
               "INITIATION",
               "ORDINARY",
               "SUBPROJECT",
-              "HISTORICAL_IMPORT"
+              "HISTORICAL_IMPORT",
+              "SUPPLEMENTARY"
             ],
             "title": "Source Type",
             "type": "string"
@@ -86949,6 +89824,7 @@
               "SUBMITTED",
               "RETURNED",
               "SUCCEEDED",
+              "TERMINATED",
               "LEGACY"
             ],
             "title": "Stage",
@@ -87526,6 +90402,17 @@
               }
             ],
             "title": "Initiation Status"
+          },
+          "manual_closure_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Closure Id"
           },
           "pm_id": {
             "title": "Pm Id",
@@ -101967,6 +104854,149 @@
         "title": "SocialSecurityCapabilitiesOut",
         "type": "object"
       },
+      "SocialSecurityConfirmationBatchCreateIn": {
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Id"
+          },
+          "labor_relation_stage": {
+            "enum": [
+              "PLANNED",
+              "ESTABLISHED"
+            ],
+            "title": "Labor Relation Stage",
+            "type": "string"
+          },
+          "material_deadline": {
+            "format": "date",
+            "title": "Material Deadline",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "other_reason_detail": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Other Reason Detail",
+            "type": "string"
+          },
+          "person_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Person Ids",
+            "type": "array"
+          },
+          "reason_code": {
+            "enum": [
+              "PRIOR_EMPLOYER_NOT_STOPPED",
+              "FLEXIBLE_EMPLOYMENT_TRANSITION",
+              "CROSS_REGION_TRANSFER",
+              "OTHER"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "required": [
+          "person_ids",
+          "labor_relation_stage",
+          "reason_code",
+          "material_deadline"
+        ],
+        "title": "SocialSecurityConfirmationBatchCreateIn",
+        "type": "object"
+      },
+      "SocialSecurityConfirmationBatchCreateOut": {
+        "properties": {
+          "failed_count": {
+            "title": "Failed Count",
+            "type": "integer"
+          },
+          "failed_items": {
+            "items": {
+              "$ref": "#/components/schemas/SocialSecurityConfirmationBatchFailedItemOut"
+            },
+            "title": "Failed Items",
+            "type": "array"
+          },
+          "succeeded_count": {
+            "title": "Succeeded Count",
+            "type": "integer"
+          },
+          "succeeded_items": {
+            "items": {
+              "$ref": "#/components/schemas/SocialSecurityConfirmationOut"
+            },
+            "title": "Succeeded Items",
+            "type": "array"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "succeeded_count",
+          "failed_count"
+        ],
+        "title": "SocialSecurityConfirmationBatchCreateOut",
+        "type": "object"
+      },
+      "SocialSecurityConfirmationBatchFailedItemOut": {
+        "properties": {
+          "employee_no": {
+            "default": "",
+            "title": "Employee No",
+            "type": "string"
+          },
+          "error_message": {
+            "default": "",
+            "title": "Error Message",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "default": "",
+            "title": "Person Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "title": "SocialSecurityConfirmationBatchFailedItemOut",
+        "type": "object"
+      },
       "SocialSecurityConfirmationCreateIn": {
         "properties": {
           "company_id": {
@@ -103575,6 +106605,162 @@
           "audit_log_id"
         ],
         "title": "SpecialSubsidySyncOut",
+        "type": "object"
+      },
+      "SpecialistMNonzeroItemOut": {
+        "properties": {
+          "a_amount": {
+            "title": "A Amount",
+            "type": "string"
+          },
+          "a_unit": {
+            "title": "A Unit",
+            "type": "string"
+          },
+          "current_label": {
+            "title": "Current Label",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "effective_month": {
+            "title": "Effective Month",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "m_amount": {
+            "title": "M Amount",
+            "type": "string"
+          },
+          "m_unit": {
+            "title": "M Unit",
+            "type": "string"
+          },
+          "p_amount": {
+            "title": "P Amount",
+            "type": "string"
+          },
+          "p_unit": {
+            "title": "P Unit",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "salary_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Basis"
+          },
+          "version_effective_from": {
+            "title": "Version Effective From",
+            "type": "string"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "department_name",
+          "position_name",
+          "p_amount",
+          "p_unit",
+          "a_amount",
+          "a_unit",
+          "m_amount",
+          "m_unit",
+          "current_label",
+          "effective_month",
+          "version_no",
+          "version_effective_from"
+        ],
+        "title": "SpecialistMNonzeroItemOut",
+        "type": "object"
+      },
+      "SpecialistMNonzeroQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "SpecialistMNonzeroQuery",
+        "type": "object"
+      },
+      "SpecialistMNonzeroReviewOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpecialistMNonzeroItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "SpecialistMNonzeroReviewOut",
         "type": "object"
       },
       "StagedRequirementFile": {
@@ -108842,6 +112028,11 @@
             "title": "Project Status",
             "type": "string"
           },
+          "quotation_timing": {
+            "default": "",
+            "title": "Quotation Timing",
+            "type": "string"
+          },
           "responsibility": {
             "default": "",
             "title": "Responsibility",
@@ -109076,6 +112267,11 @@
             "title": "Project Status",
             "type": "string"
           },
+          "quotation_timing": {
+            "default": "",
+            "title": "Quotation Timing",
+            "type": "string"
+          },
           "responsibility": {
             "default": "",
             "title": "Responsibility",
@@ -109185,6 +112381,119 @@
           "items"
         ],
         "title": "TrialPage",
+        "type": "object"
+      },
+      "TrialResourceOption": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Id"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "recruitment_person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Person Id"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "recruitment_person_id",
+          "display_name",
+          "source"
+        ],
+        "title": "TrialResourceOption",
+        "type": "object"
+      },
+      "TrialResourceRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "integer"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "subject",
+          "status_label",
+          "created_at"
+        ],
+        "title": "TrialResourceRecord",
+        "type": "object"
+      },
+      "TrialResourcesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "can_query_other": {
+            "title": "Can Query Other",
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/TrialResourceOption"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "recommendation_pending": {
+            "title": "Recommendation Pending",
+            "type": "boolean"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/TrialResourceRecord"
+            },
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "configured",
+          "can_query_other",
+          "recommendation_pending",
+          "records",
+          "candidates"
+        ],
+        "title": "TrialResourcesOut",
         "type": "object"
       },
       "TrialResultInput": {
@@ -111375,6 +114684,182 @@
           }
         ],
         "summary": "Acceptance Create",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptances/batch-approve": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_batch_approve",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceBatchApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceBatchApproveOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Batch Approve",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptances/batch-approve/preview": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_batch_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceBatchPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceBatchPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Batch Preview",
         "tags": [
           "annotation-projects",
           "annotation-acceptances"
@@ -125317,6 +128802,40 @@
               "title": "Contact Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "customer_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Customer Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Id"
+            }
           }
         ],
         "requestBody": {
@@ -125536,6 +129055,267 @@
           }
         ],
         "summary": "Customer Projects",
+        "tags": [
+          "annotation-projects",
+          "customer-contacts"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/customer-visit-contact-options": {
+      "get": {
+        "operationId": "modules_annotation_customer_contacts_api_customer_visit_contact_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Company Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerContactOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Customer Visit Contact Options",
+        "tags": [
+          "annotation-projects",
+          "customer-contacts"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/customer-visits": {
+      "get": {
+        "operationId": "modules_annotation_customer_contacts_api_customer_visit_ledger",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Customer Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "company_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Company Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerVisitLedger"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Customer Visit Ledger",
         "tags": [
           "annotation-projects",
           "customer-contacts"
@@ -139801,6 +143581,222 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/manual-close": {
+      "post": {
+        "operationId": "modules_annotation_api_close_project_manually",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectManualClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectManualCloseResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Close Project Manually",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/projects/{project_id}/member-attendance": {
+      "get": {
+        "operationId": "modules_annotation_attendance_api_project_member_attendance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemberAttendancePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Member Attendance",
+        "tags": [
+          "annotation-projects",
+          "monthly-attendance"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/member-financial-summary": {
       "get": {
         "operationId": "modules_annotation_project_cost_api_project_member_financial_summary",
@@ -145211,6 +149207,7 @@
                     "SUBMITTED",
                     "RETURNED",
                     "SUCCEEDED",
+                    "TERMINATED",
                     "LEGACY"
                   ],
                   "type": "string"
@@ -151966,6 +155963,107 @@
           }
         ],
         "summary": "Create Recommendation Request",
+        "tags": [
+          "annotation-projects",
+          "annotation-trial-resources"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/trials/{trial_id}/resources": {
+      "get": {
+        "operationId": "modules_annotation_trial_resources_api_trial_resources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trial_id",
+            "required": true,
+            "schema": {
+              "title": "Trial Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "recommendation",
+                "secondment"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialResourcesOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Trial Resources",
         "tags": [
           "annotation-projects",
           "annotation-trial-resources"
@@ -164299,6 +168397,180 @@
         ]
       }
     },
+    "/api/v1/hr/contract-scenarios/cross-company-resign/batch-dispatch": {
+      "post": {
+        "operationId": "dispatchCrossCompanyResignBatch",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrossCompanyResignBatchDispatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossCompanyResignBatchDispatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Dispatch Cross Company Resign Batch",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/cross-company-resign/batch-preflight": {
+      "post": {
+        "operationId": "preflightCrossCompanyResignBatch",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrossCompanyResignBatchPreflightIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossCompanyResignBatchPreflightOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Preflight Cross Company Resign Batch",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/contract-scenarios/cross-company-resign/dispatch": {
       "post": {
         "operationId": "dispatchCrossCompanyResign",
@@ -165745,6 +170017,93 @@
           }
         ],
         "summary": "Create Social Security Confirmation",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contract-scenarios/social-security-confirmations/batch-create": {
+      "post": {
+        "operationId": "batchCreateSocialSecurityConfirmations",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SocialSecurityConfirmationBatchCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SocialSecurityConfirmationBatchCreateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Batch Create Social Security Confirmations",
         "tags": [
           "hr"
         ]
@@ -173895,6 +178254,23 @@
               "default": false,
               "title": "Cost Label Pending",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cost_month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cost Month"
             }
           },
           {
@@ -202269,6 +206645,1275 @@
           }
         ],
         "summary": "Payroll Cost Grade Catalog",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/mappings": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_mappings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeMappingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Mappings",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/mappings/validate": {
+      "post": {
+        "operationId": "modules_payroll_api_cost_grade_center_mappings_validate",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostGradeMappingValidateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeMappingValidateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Mappings Validate",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/people/{person_id}/timeline": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_person_timeline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeTimelineOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Person Timeline",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/recalculations": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_recalculations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "RUNNING",
+                    "SUCCEEDED",
+                    "FAILED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeRecalculationsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Recalculations",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/recalculations/{change_id}/retry": {
+      "post": {
+        "operationId": "modules_payroll_api_cost_grade_center_recalculation_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeRecalcRetryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Recalculation Retry",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reevaluations": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_reevaluations_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "target_month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 7,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Month"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PREVIEW",
+                    "RUNNING",
+                    "COMPLETED",
+                    "PARTIAL_FAILED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationBatchListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Reevaluations List",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reevaluations/preview": {
+      "post": {
+        "operationId": "modules_payroll_api_cost_grade_center_reevaluation_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostGradeReevaluationPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Reevaluation Preview",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reevaluations/{batch_id}": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_reevaluation_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "change_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Change Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_unchanged",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Unchanged",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Reevaluation Detail",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reevaluations/{batch_id}/publish": {
+      "post": {
+        "operationId": "modules_payroll_api_cost_grade_center_reevaluation_publish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostGradeReevaluationPublishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Reevaluation Publish",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reviews/specialist-m-nonzero": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_specialist_m_nonzero",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialistMNonzeroReviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Specialist M Nonzero",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/standards": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_standards",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeStandardsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Standards",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/standards/{label}": {
+      "put": {
+        "operationId": "modules_payroll_api_cost_grade_center_standard_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "title": "Label",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostGradeStandardMetadataUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeStandardsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Standard Update",
         "tags": [
           "payroll"
         ]

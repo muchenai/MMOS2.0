@@ -277,15 +277,11 @@ def domain_preview(actor, command_id, params, *, lock=False):
 
         pointer = get_object_or_404(ProjectTrial, pk=params["id"])
         project = project_for_actor(actor, pointer.project_id, lock=lock, include_members=True)
-        operation = (
-            "record_trial_failure" if params["result"] == "FAILURE" else "record_trial_result"
-        )
-        if not trials.trial_operation(actor, project, operation):
+        if not trials.trial_operation(actor, project, "record_trial_result"):
             raise PermissionDenied
         rows = ProjectTrial.objects.select_for_update() if lock else ProjectTrial.objects
         trial = rows.get(pk=pointer.pk)
         data = validated(TrialResultInput, {k: v for k, v in params.items() if k != "id"})
-        trials.authorize_result_material(actor, project, data)
         from .trial_failures import DIRECT, success_target
 
         target = trials.validate_trial_result(project, trial, data)
@@ -322,6 +318,10 @@ def domain_preview(actor, command_id, params, *, lock=False):
         ).hexdigest()
         if data["result"] == "SUCCESS":
             target = success_target(project) if project.flow_revision == 7 else "WAITING_QUOTE"
+            bindings["quotation_timing"] = project.quotation_timing
+            # 登记前已经校验产出，延迟报价项目会在本次事务内自动启动。
+            if target == "WAITING_START":
+                target = "OPERATING"
         elif project.flow_revision < 7:
             target = "ENDED"
         else:
@@ -349,12 +349,11 @@ def domain_preview(actor, command_id, params, *, lock=False):
             "reassign_project",
         )
         check_version(project, params["version"])
-        if command_id == "project.reassign":
-            pm = projects.valid_pm(params["pm_id"], lock=lock)
-            if project.pm_id == pm.pk:
-                raise HttpError(422, "新 PM 与当前 PM 相同")
-            bindings["target_pm"] = _people_facts([pm.pk])
-            impact.update(pm_id=pm.pk, sync_revision7_work_items=project.flow_revision == 7)
+        pm = projects.valid_pm(params["pm_id"], lock=lock)
+        if project.pm_id == pm.pk:
+            raise HttpError(422, "新 PM 与当前 PM 相同")
+        bindings["target_pm"] = _people_facts([pm.pk])
+        impact.update(pm_id=pm.pk, sync_revision7_work_items=project.flow_revision == 7)
     elif command_id.startswith("project.delivery."):
         from .delivery import execution_plan
         from .project_maintenance import maintenance_actions, maintenance_allowed
@@ -367,15 +366,7 @@ def domain_preview(actor, command_id, params, *, lock=False):
             raise HttpError(409, "当前项目状态不允许此操作")
         if action == "PAUSE" and not params["reason"].strip():
             raise HttpError(422, "请填写暂停原因")
-        outstanding = []
-        if project.flow_revision >= 7:
-            from .stage_invoice_lifecycle import outstanding_stage_acceptances
-
-            outstanding = _facts(outstanding_stage_acceptances(project), "id", "version", "status")
-            bindings["outstanding_stage_acceptances"] = outstanding
-        target = (
-            "PAUSED" if action == "PAUSE" else "STAGE_DELIVERED" if outstanding else "OPERATING"
-        )
+        target = "PAUSED" if action == "PAUSE" else "OPERATING"
         bindings.update(
             commercial=_commercial_facts(project), execution_plan=execution_plan(project)
         )

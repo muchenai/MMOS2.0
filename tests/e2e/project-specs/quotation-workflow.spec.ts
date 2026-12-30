@@ -56,17 +56,19 @@ async function candidate(admin: BrowserContext, pmo: BrowserContext, pm: Browser
   const prepared = await write(pm, `${base}applications/${draft.id}`, { version: draft.version, project_name: title, task_type: "文本", start_date: "2026-09-30" }, 200, "PATCH");
   const submitted = await write(pm, `${base}applications/${draft.id}/submit`, { version: prepared.version });
   const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
-  const trialPage = await pm.newPage();
+  const pmTrial = await (await pm.request.get(`${base}projects/${approved.project_id}/trial`)).json();
+  expect(pmTrial).toMatchObject({ can_record_result: false, can_record_failure: false });
+  await write(pm, `${base}trials/${pmTrial.trial_id}/result`, { version: pmTrial.version, result: "SUCCESS" }, 403);
+  const trialPage = await pmo.newPage();
   try {
     await trialPage.goto("/trials");
     const row = trialPage.getByRole("row", { name: new RegExp(title) });
-    await row.getByRole("button", { name: "试标通过", exact: true }).click();
+    await row.getByRole("button", { name: "试标成功", exact: true }).click();
     await expect(trialPage).toHaveURL(/\/trials$/);
     const passed = trialPage.waitForResponse(response => /\/trials\/\d+\/result$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
-    await trialPage.getByRole("button", { name: "确认通过", exact: true }).click();
+    await trialPage.getByRole("button", { name: "确认成功", exact: true }).click();
     expect((await passed).status()).toBe(200);
     await expect(trialPage).toHaveURL(new RegExp(`/quotations/${approved.project_id}$`));
-    await expect(trialPage.getByLabel("单价", { exact: true })).toHaveCount(0);
     const context = await (await pm.request.get(`${base}projects/${approved.project_id}/quotation-context`)).json();
     expect(context.capabilities.can_create).toBe(false);
     expect(context.capabilities.can_request_amendment).toBe(false);

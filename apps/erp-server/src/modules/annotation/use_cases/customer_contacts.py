@@ -797,6 +797,63 @@ def _visit_payload(schema, data):
 
 
 @_audited
+def customer_visit_ledger(actor, customer_id, *, company_id=None, offset=0, limit=20):
+    from .acceptance_company import CompanyReadFacts
+    from .company_history import attributed_company_filter, historical_company_display
+
+    # Visit readers have the same basic customer directory as customer_summary.
+    _require(actor, "can_view_visits")
+    _page(offset, limit)
+    get_object_or_404(Customer, pk=customer_id, source_alias__isnull=True)
+    rows = CustomerContactVisit.objects.filter(contact__customer_id=customer_id)
+    if company_id is not None:
+        company = company_for_customer(customer_id, company_id)
+        rows = rows.filter(attributed_company_filter(CustomerContactVisit, company))
+    page = list(rows.order_by("-visit_date", "-pk")[offset : offset + limit])
+    facts = CompanyReadFacts(page)
+    names = user_display_names(row.created_by_id for row in page)
+    contacts = dict(
+        _contacts(actor).filter(pk__in=[row.contact_id for row in page]).values_list("pk", "name")
+    )
+    items = []
+    for row in page:
+        _, snapshot = historical_company_display(row, facts=facts)
+        items.append(
+            {
+                "id": row.pk,
+                "version": row.version,
+                "company_snapshot": {
+                    k: snapshot[k] for k in ("short_name", "full_name") if k in snapshot
+                },
+                "contact_name": contacts.get(row.contact_id),
+                "actor_name": names[row.created_by_id],
+                "updated_at": row.updated_at,
+                **_visit_snapshot(row),
+            }
+        )
+    _audit(actor, "read", customer_id, after={"operation": "visit_ledger"})
+    return {"count": rows.count(), "items": items}
+
+
+@_audited
+def customer_visit_contact_options(
+    actor, customer_id, company_id, *, search="", offset=0, limit=20
+):
+    _require(actor, "can_manage_visits")
+    _page(offset, limit)
+    get_object_or_404(Customer, pk=customer_id, source_alias__isnull=True)
+    company_for_customer(customer_id, company_id)
+    rows = CustomerContact.objects.filter(customer_id=customer_id, company_id=company_id)
+    if search.strip():
+        rows = rows.filter(name__icontains=search.strip())
+    _audit(actor, "read", customer_id, after={"operation": "visit_contact_options"})
+    return {
+        "count": rows.count(),
+        "items": list(rows.order_by("pk").values("id", "name")[offset : offset + limit]),
+    }
+
+
+@_audited
 def customer_visits(actor, contact_id, *, offset=0, limit=20):
     _require(actor, "can_view_visits")
     _page(offset, limit)
@@ -823,15 +880,19 @@ def customer_visit_summary(actor, contact_id):
 
 @_audited
 @transaction.atomic
-def create_customer_visit(actor, contact_id, data):
+def create_customer_visit(actor, contact_id, data, *, customer_id=None, company_id=None):
     lock_structure_mutation()
     _require(actor, "can_manage_visits")
     payload = _visit_payload(CustomerVisitCreate, data)
+    contact = get_object_or_404(CustomerContact.objects.select_for_update(), pk=contact_id)
+    if customer_id is not None or company_id is not None:
+        if customer_id != contact.customer_id or company_id != contact.company_id:
+            raise HttpError(422, "联系人与客户或公司主体不一致")
+        get_object_or_404(Customer, pk=customer_id, source_alias__isnull=True)
     existing, command = _command(actor, "visit_create", {**payload, "contact_id": contact_id})
     if existing:
         _audit(actor, "replayed", existing.result_id, after={"operation": "visit_create"})
         return _visit_out(CustomerContactVisit.objects.get(pk=existing.result_id))
-    contact = get_object_or_404(CustomerContact.objects.select_for_update(), pk=contact_id)
     if contact.company_id is None:
         raise HttpError(422, "联系人主体待核对，须先补齐公司主体")
     company_for_customer(contact.customer_id, contact.company_id, lock=True)

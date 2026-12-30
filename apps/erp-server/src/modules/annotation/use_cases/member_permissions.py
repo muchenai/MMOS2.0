@@ -32,6 +32,7 @@ OPERATION_CODES = frozenset(
         "annotation.view_operating_finance",
         "annotation.view_settlement_summary",
         "annotation.view_settlement_receivable",
+        "annotation.view_attendance_month_summary",
     }
 )
 
@@ -73,7 +74,7 @@ def _blocked(subject, own, *, is_pa=False):
         if any(_matches(scope, True) for scope in scopes)
     }
     if is_pa:
-        for key in ("output_config", "output_read"):
+        for key in ("output_config", "output_read", "monthly_attendance_read"):
             if self_denied.intersection(ACTIONS[key].operations):
                 blocked.add(key)
     if self_denied.intersection({"hr.submit_recruitment_request", "hr.view_recruitment_requests"}):
@@ -92,22 +93,22 @@ def _ceiling(pm):
 
 def _defaults(project, ceiling):
     stored = project.member_permission_defaults
+    # A saved list is the PM's exact selection. Ignore retired keys on old projects.
     return {
-        "PA": set(stored.get("PA", READS | (AMOUNTS & ceiling))) | {"project_read"},
-        "QA": (set(stored.get("QA", READS)) & READS) | {"project_read"},
+        role: (set(stored.get(role, initial)) & ACTIONS.keys()) | {"project_read"}
+        for role, initial in (
+            ("PA", READS | ceiling),
+            ("QA", READS | (AMOUNTS & ceiling)),
+        )
     }
 
 
 def _overrides(rows):
-    # On dual assignments only PA contributes writes. An explicit denial wins if rows differ.
+    # An explicit denial wins when the two assignment rows disagree.
     result = {}
     for row in rows:
         for key, allowed in row.permission_overrides.items():
-            if (
-                key in ACTIONS
-                and key != "project_read"
-                and (row.role == "PA" or ACTIONS[key].kind != "write")
-            ):
+            if key in ACTIONS and key != "project_read":
                 result[key] = result.get(key, True) and allowed
     return result
 
@@ -208,6 +209,25 @@ def member_allows(actor, project, key):
     return key in member_keys(actor, project)
 
 
+def member_delegation_assignment(actor, project_id, person_id, key):
+    """Identify the current assignment behind a delegated operation for its audit record."""
+    if key not in _permissions_by_project(actor, project_id).get(project_id, ()):
+        return None
+    rows = list(
+        ProjectRoleAssignment.objects.filter(project_id=project_id, person_id=person_id)
+        .select_related("project")
+        .only("project__member_permission_defaults", "role", "permission_overrides")
+        .order_by("role")
+    )
+    for row in rows:
+        if row.permission_overrides.get(key):
+            return row
+    for row in rows:
+        if key in _defaults(row.project, {key})[row.role]:
+            return row
+    return None
+
+
 def can_manage_member_permissions(actor, project, *, authorization=None):
     if not _real_actor(actor) or project.is_legacy or project.pm_id is None:
         return False
@@ -294,6 +314,10 @@ def _independent(project, person_id, subject, *, is_pa, recruitment_readers):
         for key in ("trial_read", "acceptance_read", "quote"):
             if _matches(scopes.get(ACTIONS[key].operations[0]), own):
                 reads.add(key)
+        if (own or _matches(scopes.get("annotation.view_project_signing"), own)) and not _denied(
+            auth, "view_project_signing", project.pm_id
+        ):
+            reads.add("signing_read")
         if project.project_type == "SUBPROJECT":
             reads.discard("trial_read")
         if project.commercial_workflow_version == 2 and (summary or "acceptance_read" in reads):
@@ -315,6 +339,14 @@ def _independent(project, person_id, subject, *, is_pa, recruitment_readers):
     output = scopes.get("annotation.view_project_output")
     if _matches(output, own or (is_pa and output == "all_except_self")):
         reads.add("output_read")
+    attendance_scope = scopes.get("annotation.view_monthly_attendance")
+    if (
+        (own or is_pa)
+        and _matches(attendance_scope, True)
+        or scopes.get("annotation.view_attendance_month_summary") == "all"
+        and _matches(attendance_scope, own or is_pa)
+    ):
+        reads.add("monthly_attendance_read")
     if subject["user_id"] in recruitment_readers:
         reads.add("recruitment_read")
     return reads
@@ -358,7 +390,7 @@ def _projection(project, roster, subjects, ceiling):
                 "kind": action.kind,
                 "delegable": key in ceiling,
                 "pa_allowed": True,
-                "qa_allowed": action.kind != "write",
+                "qa_allowed": True,
             }
             for key, action in ACTIONS.items()
         ],
@@ -366,21 +398,22 @@ def _projection(project, roster, subjects, ceiling):
     }
 
 
-def project_member_permissions(actor, project_id):
+def project_member_permissions(actor, project_id, *, proposed=None):
     project = get_object_or_404(Project, pk=project_id, is_legacy=False)
-    return _projection(project, *_editor_context(actor, project))
+    roster, subjects, ceiling = _editor_context(actor, project)
+    if proposed is not None:
+        _validated_changes(project, proposed, roster, subjects, ceiling)
+    return _projection(project, roster, subjects, ceiling)
 
 
-def _validated_changes(payload, roster, ceiling, previous_defaults):
+def _validated_changes(project, payload, roster, subjects, ceiling):
+    if _version(project) != payload["version"]:
+        raise HttpError(409, "项目已更新，请刷新后重试")
+    previous_defaults = _defaults(project, ceiling)
     defaults = {}
     for role, keys in payload["defaults"].items():
         allowed = set(keys)
-        if (
-            len(allowed) != len(keys)
-            or not allowed <= ACTIONS.keys()
-            or role == "QA"
-            and allowed - READS
-        ):
+        if len(allowed) != len(keys) or not allowed <= ACTIONS.keys():
             raise HttpError(422, "角色权限无效")
         if allowed - ceiling - previous_defaults[role]:
             raise PermissionDenied("超出公司可授权范围")
@@ -392,14 +425,15 @@ def _validated_changes(payload, roster, ceiling, previous_defaults):
             raise HttpError(422, "成员没有当前项目职责或重复")
         if "project_read" in values or not values.keys() <= ACTIONS.keys():
             raise HttpError(422, "成员权限无效")
-        is_pa = any(row.role == "PA" for row in roster[person_id])
-        if not is_pa and any(ACTIONS[key].kind == "write" for key in values):
-            raise HttpError(422, "QA 仅可配置读取权限")
-        previous = _overrides(roster[person_id])
-        if any(
-            allow and key not in ceiling and previous.get(key) is not True
-            for key, allow in values.items()
-        ):
+        assignments = roster[person_id]
+        previous = _overrides(assignments)
+        new_grants = {key for key, allow in values.items() if allow and not previous.get(key)}
+        blocked = _blocked(
+            subjects.get(person_id),
+            person_id == project.pm_id,
+            is_pa=any(row.role == "PA" for row in assignments),
+        )
+        if new_grants - ceiling or new_grants & blocked:
             raise PermissionDenied("超出公司可授权范围")
         overrides[person_id] = values
     return defaults, overrides
@@ -427,20 +461,23 @@ def update_project_member_permissions(actor, project_id, payload):
     lock_structure_mutation()
     project = get_object_or_404(Project.objects.select_for_update(), pk=project_id, is_legacy=False)
     roster, subjects, ceiling = _editor_context(actor, project)
-    if _version(project) != payload["version"]:
-        raise HttpError(409, "项目已更新，请刷新后重试")
-    defaults, overrides = _validated_changes(payload, roster, ceiling, _defaults(project, ceiling))
+    defaults, overrides = _validated_changes(project, payload, roster, subjects, ceiling)
     before = _audit_snapshot(project, roster)
     changed = []
-    for person_id, rows in roster.items():
+    for person_id, values in overrides.items():
+        rows = roster[person_id]
+        previous = _overrides(rows)
+        if values == previous:
+            continue
         for row in rows:
-            values = {
+            # Saving another action must not copy a pre-existing exception to a new role.
+            updated = {
                 key: allowed
-                for key, allowed in overrides.get(person_id, {}).items()
-                if row.role == "PA" or ACTIONS[key].kind != "write"
+                for key, allowed in values.items()
+                if previous.get(key) != allowed or key in row.permission_overrides
             }
-            if values != row.permission_overrides:
-                row.permission_overrides = values
+            if updated != row.permission_overrides:
+                row.permission_overrides = updated
                 changed.append(row)
     if defaults != project.member_permission_defaults or changed:
         project.member_permission_defaults = defaults

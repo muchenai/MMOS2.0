@@ -20,7 +20,11 @@ def read(client, headers, command, **params):
     return data(post(client, f"{ROOT}/commands/{command}/invoke", {"params": params}, **headers))
 
 
-@pytest.mark.parametrize("business_task", ["acceptance", "acceptance_subproject"], indirect=True)
+@pytest.mark.parametrize(
+    "business_task",
+    ["acceptance", "acceptance_subproject", "legacy_acceptance_subproject"],
+    indirect=True,
+)
 def test_review_one_acceptance_with_its_business_version(client, business_task):
     _, _, browser, _, project, task, _ = business_task
     approve = "approval.acceptance.approve"
@@ -35,7 +39,7 @@ def test_review_one_acceptance_with_its_business_version(client, business_task):
     version = detail["acceptance"]["version"]
     assert todo["can_review"] and version != todo["assignment_version"]
     params = {"version": version, "reason": "验收通过"}
-    if project.project_type == "ORDINARY":
+    if project.project_type == "ORDINARY" or project.flow_revision >= 7:
         result = execute_and_replay(
             client, browser, headers, approve, {"task_id": task.pk, **params}, result_id="task_id"
         )

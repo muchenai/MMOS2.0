@@ -18,9 +18,9 @@ from modules.iam.services import (
     business_permissions_enabled,
     finance_authorization,
     finance_field_access,
+    finance_workspace_allowed,
     mask_finance_value,
     project_has_permission,
-    require_finance_workspace,
 )
 from modules.organization.services import lock_structure_mutation
 
@@ -123,6 +123,12 @@ def basic_company_snapshot(company):
     }
 
 
+def _can_retry_sync(actor):
+    return finance_workspace_allowed(actor) and customer_allowed(
+        actor, "edit_customer", require_view=True
+    )
+
+
 def _result(actor, company, *, access=None, retry_allowed=None, duplicate_names=None):
     from .company_finance_sync import company_sync_status
 
@@ -148,9 +154,7 @@ def _result(actor, company, *, access=None, retry_allowed=None, duplicate_names=
     )
     return result | {
         **company_sync_status(company),
-        "can_retry_sync": retry_allowed
-        if retry_allowed is not None
-        else customer_allowed(actor, "edit_customer"),
+        "can_retry_sync": retry_allowed if retry_allowed is not None else _can_retry_sync(actor),
         "created_at": company.created_at,
         "updated_at": company.updated_at,
         "field_access": field_access,
@@ -162,7 +166,6 @@ def customer_companies(actor, *, customer_id=None, search="", offset=0, limit=50
     from ..models import CompanyFinanceSync
 
     require_customer_operation(actor, "view_customers")
-    require_finance_workspace(actor)
     access = finance_field_access(actor, "customer")
     rows = CustomerCompany.objects.select_related("customer")
     if customer_id is not None:
@@ -194,7 +197,7 @@ def customer_companies(actor, *, customer_id=None, search="", offset=0, limit=50
             .filter(total__gt=1)
             .values_list("full_name", flat=True)
         )
-    retry_allowed = customer_allowed(actor, "edit_customer")
+    retry_allowed = _can_retry_sync(actor)
     return {
         "count": total,
         "items": [
@@ -212,7 +215,6 @@ def customer_companies(actor, *, customer_id=None, search="", offset=0, limit=50
 
 def customer_company_detail(actor, company_id):
     require_customer_operation(actor, "view_customers")
-    require_finance_workspace(actor)
     return _result(
         actor, get_object_or_404(CustomerCompany.objects.select_related("customer"), pk=company_id)
     )
@@ -353,19 +355,23 @@ def _require_unreferenced(company):
         )
 
 
-@_audited_company_write
-@transaction.atomic
-def save_customer_company(actor, data, *, company_id=None):
-    lock_structure_mutation()
-    if company_id is None:
+def require_company_write(actor, data, *, creating: bool):
+    if creating:
         require_customer_operation(actor, "create_customer")
     else:
         require_customer_operation(actor, "view_customers")
         if "status" in data:
-            require_customer_operation(actor, "set_customer_status", require_view=True)
+            require_customer_operation(actor, "set_customer_status")
         if set(data) - {"status", "version"}:
-            require_customer_operation(actor, "edit_customer", require_view=True)
+            require_customer_operation(actor, "edit_customer")
     require_payload(actor, "customer", data, aliases=FIELD_MAP)
+
+
+@_audited_company_write
+@transaction.atomic
+def save_customer_company(actor, data, *, company_id=None):
+    lock_structure_mutation()
+    require_company_write(actor, data, creating=company_id is None)
     payload = validated(
         CustomerCompanyUpdate if company_id is not None else CustomerCompanyCreate, data
     )
@@ -491,7 +497,6 @@ def save_customer_company(actor, data, *, company_id=None):
 def delete_customer_company(actor, company_id, data):
     lock_structure_mutation()
     require_customer_operation(actor, "delete_customer", require_view=True)
-    require_finance_workspace(actor)
     payload = validated(CustomerCompanyVersion, data)
     company = CustomerCompany.objects.select_for_update().filter(pk=company_id).first()
     if company is None:

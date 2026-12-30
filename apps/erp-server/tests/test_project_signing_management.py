@@ -11,7 +11,7 @@ from tests.test_controlled_files import PNG
 
 from granular_helpers import grant_operation
 from modules.annotation import services
-from modules.annotation.models import ProjectQuote
+from modules.annotation.models import ProjectFlowEvent, ProjectQuote
 from modules.integration import services as files
 
 pytestmark = pytest.mark.django_db
@@ -76,6 +76,60 @@ def test_without_quote_pmo_confirms_and_pm_reads_frozen_requirement(signing):
     assert not ProjectQuote.objects.exists()
     assert not services.project_signing(ctx.actor, ctx.project.pk)["can_manage"]
     assert services.signing_todo_count(ctx.other) == 0
+
+
+@pytest.mark.parametrize("role", ("PA", "QA"))
+def test_member_signing_read_is_project_scoped_and_excludes_evidence(signing, settings, role):
+    from tests.granular_helpers import create_ready_actor
+
+    from modules.annotation.models import Project
+
+    ctx = signing
+    actor, person = create_ready_actor(settings, suffix="signing-" + role)
+    assignment = ctx.project.role_assignments.create(role=role, person=person)
+    other = Project.objects.create(
+        project_code="SIGN-OTHER",
+        project_name="其他项目",
+        customer=ctx.customer,
+        pm=ctx.person,
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+    )
+    services.ensure_project_signing(ctx.project)
+    assert services.project_signing(actor, ctx.project.pk)["state"] == "PENDING"
+    data = payload(ctx, aidp_project_id="TEST-AIDP")
+    services.update_project_signing(ctx.other, ctx.project.pk, data)
+    detail = services.project_signing(actor, ctx.project.pk)
+    summary = services.project_detail(actor, ctx.project.pk)["signing_summary"]
+    for projection in (summary, detail):
+        assert projection["state"] == "CONFIRMED"
+        assert projection["aidp_project_id"] == "TEST-AIDP"
+        assert not projection["can_manage"] and not projection["can_view_quotation"]
+        assert projection["signing_file_id"] is None and projection["signing_file_name"] == ""
+    assert detail["history"] == []
+    assert detail["evidence_restricted"] is True
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_signing(actor, other.pk)
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_file_access(
+            actor, ctx.project.pk, purpose="SIGNING", file_id=data["signing_file_id"]
+        )
+    with pytest.raises((PermissionDenied, Http404)):
+        services.update_project_signing(actor, ctx.project.pk, data)
+    grant_operation(person, "annotation.view_project", "all")
+    assert not services.project_detail(actor, ctx.project.pk).get("member_only_read")
+    restricted = services.project_signing(actor, ctx.project.pk)
+    assert restricted["evidence_restricted"] is True
+    assert restricted["signing_file_id"] is None and restricted["history"] == []
+    assignment.permission_overrides = {"signing_read": False}
+    assignment.save(update_fields=["permission_overrides"])
+    assert services.project_detail(actor, ctx.project.pk)["signing_summary"] is None
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_signing(actor, ctx.project.pk)
+    grant_operation(person, "annotation.view_project_signing", "all")
+    full = services.project_signing(actor, ctx.project.pk)
+    assert full["evidence_restricted"] is False
+    assert full["signing_file_id"] == data["signing_file_id"] and full["history"]
 
 
 def test_pmo_todos_created_once_and_closed_for_terminal_project(signing):
@@ -148,6 +202,67 @@ def test_retry_is_idempotent_and_changes_need_reason_and_current_version(signing
     )
     assert updated["version"] == 3 and len(updated["history"]) == 2
     assert updated["history"][-1]["reason"] == "客户更正"
+
+
+@pytest.mark.parametrize("during_probe", [False, True], ids=["existing", "after-probe"])
+def test_signing_replay_preserves_failed_startup_budget(signing, monkeypatch, during_probe):
+    from modules.annotation.use_cases import project_signing_management, project_startup
+
+    ctx = signing
+    project = ctx.project
+    project.flow_revision = 7
+    project.status = "WAITING_START"
+    project.save(update_fields=["flow_revision", "status"])
+    data = payload(ctx)
+    event = ProjectFlowEvent.objects.create(
+        project=project,
+        kind="STARTUP",
+        source_key=f"startup:{project.pk}",
+        status="FAILED",
+        attempts=3,
+        error_code="STARTUP_DISPATCH_FAILED",
+        processed_at=timezone.now(),
+    )
+    queued = []
+    monkeypatch.setattr(project_startup, "enqueue_project_startup", queued.append)
+
+    def save_once(prepared=None):
+        services.update_project_signing(ctx.other, project.pk, data, prepared=prepared)
+        event.refresh_from_db()
+        assert (event.status, event.attempts, event.error_code, event.processed_at) == (
+            "PENDING",
+            0,
+            "",
+            None,
+        )
+        assert queued == [project.pk]
+        event.status = "FAILED"
+        event.attempts = 3
+        event.error_code = "STARTUP_PROGRESSION_FAILED"
+        event.save(update_fields=["status", "attempts", "error_code"])
+
+    if during_probe:
+        # Another request commits the same command between the two locked reads.
+        prepare = project_signing_management.prepare_file_reference
+
+        def probe(*args, **kwargs):
+            prepared = prepare(*args, **kwargs)
+            save_once(prepared)
+            return prepared
+
+        monkeypatch.setattr(project_signing_management, "prepare_file_reference", probe)
+    else:
+        save_once()
+
+    replay = services.update_project_signing(ctx.other, project.pk, data)
+    assert replay["version"] == 2 and len(replay["history"]) == 1
+    event.refresh_from_db()
+    assert (event.status, event.attempts, event.error_code) == (
+        "FAILED",
+        3,
+        "STARTUP_PROGRESSION_FAILED",
+    )
+    assert queued == [project.pk]
 
 
 @pytest.mark.parametrize("change", ["none", "file", "revoke"])
@@ -461,6 +576,8 @@ def test_quote_view_remains_available_with_signing_read_denied(signing):
     result = services.project_detail(ctx.actor, ctx.project.pk)
     assert result["signing_summary"] is None
     assert result.get("quotation_summary") == {
+        "is_supplementary": False,
+        "submitted_by_name": None,
         "quote_id": None,
         "quote_round": None,
         "latest_quote_status": None,

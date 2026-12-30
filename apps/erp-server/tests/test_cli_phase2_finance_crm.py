@@ -8,7 +8,10 @@ from pathlib import Path
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import FileResponse
+from tests.granular_helpers import activate_granular_permissions, grant_operation, link_ready_person
 from tests.test_cli_auth import BASE, pair, post
+
+from modules.annotation.models import Customer, CustomerCompany
 
 pytest_plugins = ["tests.test_cli_auth"]
 pytestmark = pytest.mark.django_db
@@ -40,9 +43,11 @@ def test_phase2_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    # Exact Phase 2 adapter counts: 86 finance + 27 customer = 113 new commands (>= 375 total)
+    # Exact Phase 2 adapter counts: 86 finance + 29 customer.
     assert len(cli_finance_extra.operations()) == 86
-    assert len(cli_customers.operations()) == 27
+    assert len(cli_customers.operations()) == 29
+    assert by_id["customer-visit.list"]["scope"] == "customer-visit:read"
+    assert by_id["customer-visit.contact-options"]["scope"] == "customer-visit:read"
     assert len(cmds) >= 375
 
     # Every registered scope has an explicit Chinese label
@@ -130,6 +135,7 @@ def test_phase2_registry_coverage_and_security_invariants():
                 "customer-contact-options",
                 "customer-projects",
                 "customer-visits",
+                "customer-visit-contact-options",
             )
         )
         is_fin = any(
@@ -429,6 +435,81 @@ def test_phase2_customer_ordinary_write_and_sensitive_delete_plan_lifecycle(clie
     )
     assert replay_del.status_code == 200, replay_del.content
     assert replay_del.json()["data"] == {"customer_id": customer_id, "deleted": True}
+
+
+@pytest.fixture
+def customer_operator(client, employee):
+    user, browser = employee
+    activate_granular_permissions()
+    person = link_ready_person(
+        user, suffix="cli-customer", tenant_key="tenant-test", app_id="test-app"
+    )
+    for code in ("view_customers", "edit_customer", "delete_customer"):
+        grant_operation(person, f"annotation.{code}")
+    customer = Customer.objects.create(
+        customer_name="独立客户", customer_code="CLIAUTH", project_prefix="CLIAUTH"
+    )
+    headers = _pair_with_scopes(
+        client, browser, ["customer:delete", "customer-company:delete", "customer-company:update"]
+    )
+    return person, customer, headers
+
+
+def _customer_company(customer):
+    return CustomerCompany.objects.create(
+        customer=customer,
+        company_code="CO1",
+        short_name="主体",
+        full_name="主体公司",
+        taxpayer_id="CLITAX",
+    )
+
+
+@pytest.mark.parametrize("command", ["customer.delete", "customer-company.delete"])
+def test_cli_customer_deletion_without_finance_rechecks_name_on_confirmation(
+    client, employee, customer_operator, command
+):
+    person, customer, headers = customer_operator
+    _, browser = employee
+    if command == "customer.delete":
+        target = {"customer_id": customer.pk}
+    else:
+        target = {"company_id": _customer_company(customer).pk}
+    body = {"command_id": command, "operation_revision": "1", "params": {**target, "version": 1}}
+    name = grant_operation(person, "iam.fin_customer_customer_name_view")
+    visible = post(client, PLANS, body, **headers).json()["data"]
+    assert visible["impact"]["name"]
+    name.delete()
+    url = f"{PLANS}/{visible['id']}"
+    assert client.get(url, **headers).status_code == 403
+    assert post(browser, url + "/confirmation", {}).status_code == 409
+
+    hidden = post(client, PLANS, body, **headers).json()["data"]
+    assert hidden["impact"]["name"] is None
+    url = f"{PLANS}/{hidden['id']}"
+    assert client.get(url, **headers).status_code == 200
+    for _ in range(2):
+        response = post(client, url + "/execute", {"idempotency_key": "cust-delete"}, **headers)
+        assert response.json()["data"] == {**target, "deleted": True}
+
+
+def test_cli_company_update_without_finance_requires_editable_fields(client, customer_operator):
+    person, customer, headers = customer_operator
+    grant_operation(person, "iam.fin_customer_customer_name_view")
+    grant_operation(person, "iam.fin_customer_customer_name_edit")
+    company = _customer_company(customer)
+    params = {"company_id": company.pk, "version": company.version, "short_name": "新简称"}
+    body = {"command_id": "customer-company.update", "operation_revision": "1", "params": params}
+    forbidden = {**body, "params": {**params, "taxpayer_id": "NOTALLOWED"}}
+    assert post(client, PLANS, forbidden, **headers).status_code == 403
+    plan = post(client, PLANS, body, **headers).json()["data"]
+    assert plan["impact"]["from_status"] is None
+    url = f"{PLANS}/{plan['id']}"
+    assert client.get(url, **headers).status_code == 200
+    result = post(client, url + "/execute", {"idempotency_key": "cust-update"}, **headers)
+    assert result.json()["data"]["short_name"] == "新简称"
+    assert result.json()["data"]["taxpayer_id"] is None
+    assert result.json()["data"]["status"] is None
 
 
 def test_phase2_domain_filter_supports_settlement_and_customer(client, employee):

@@ -17,6 +17,7 @@ import { canOpenRenewalManagement } from "../features/hr/permissions";
 import { canAccessRecruitment } from "../features/recruitment/access";
 import { canViewFinanceHome } from "../features/finance-home/access";
 import {
+  canOpenCostGradeCenter,
   canViewAttendanceFusion,
   canViewCommissionLedgers,
   canOpenMonthlyTrial,
@@ -230,7 +231,7 @@ export function AppRoutes({
   }
   if (path === '/position-costs') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;
-    return financeAllowed(capabilities) && (capabilities.position_costs?.view_position_costs === true || capabilities.position_costs?.view_current_position_cost_summary === true) ? <PositionCostsPage capabilities={capabilities} /> : <PageState state="forbidden" />;
+    return canOpenCostGradeCenter(capabilities) ? <PositionCostsPage capabilities={capabilities} navigate={navigate} /> : <PageState state="forbidden" />;
   }
   if (path === '/payroll/entities') {
     if (!capabilities) return <PageState state={capabilitiesFailed ? 'error' : 'loading'} />;

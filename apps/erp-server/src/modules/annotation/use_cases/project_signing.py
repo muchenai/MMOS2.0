@@ -1,7 +1,10 @@
 """Permission-filtered project signing projection, independent of quotation state."""
 
+from modules.iam.services import user_display_names
+
 from ..models import ProjectQuote, ProjectSigning
 from ..pricing import PricingMethod
+from .project_read_authorization import member_permissions_for_project
 from .project_signing_management import can_manage_project_signing, signing_scope_owners
 from .quoted_efficiency import remember_piecework
 
@@ -60,9 +63,16 @@ def project_quotation_summaries(actor, page, *, authorization):
         for p in page:
             if p.pk in deferred_ids:
                 p.pending_deferred_price = p.pk not in priced
+    submitters = user_display_names(
+        quote.submitted_by_id for quote in latest.values() if quote.source == "SUPPLEMENTARY"
+    )
     for project_id in quote_projects:
         source, current = approved.get(project_id), latest.get(project_id)
         result[project_id] = {
+            "is_supplementary": bool(current and current.source == "SUPPLEMENTARY"),
+            "submitted_by_name": submitters.get(current.submitted_by_id)
+            if current and current.source == "SUPPLEMENTARY"
+            else None,
             "quote_id": source.pk if source else None,
             "quote_round": source.round if source else None,
             "latest_quote_status": current.status if current else None,
@@ -76,11 +86,20 @@ def project_quotation_summaries(actor, page, *, authorization):
 def project_signing_summaries(actor, page, *, authorization, quotation_summaries=None):
     result = {project.pk: None for project in page}
     owners = signing_scope_owners(actor, authorization=authorization)
+    independent = {
+        project.pk
+        for project in page
+        if not project.is_legacy
+        and ("self" if authorization.person_id == project.pm_id else "other") in owners
+    }
     allowed = [
         project
         for project in page
         if not project.is_legacy
-        and ("self" if authorization.person_id == project.pm_id else "other") in owners
+        and (
+            project.pk in independent
+            or "signing_read" in member_permissions_for_project(authorization, actor, project.pk)
+        )
     ]
     if not allowed:
         return result
@@ -96,8 +115,8 @@ def project_signing_summaries(actor, page, *, authorization, quotation_summaries
         row = rows.get(project.pk)
         required = row.required if row else project.customer.requires_quotation_signing
         state = row.state if row else "PENDING" if required else "NOT_REQUIRED"
-        quotation = quotation_summaries[project.pk]
-        file = row.signing_file if row else None
+        quotation = quotation_summaries[project.pk] if project.pk in independent else None
+        file = row.signing_file if row and project.pk in independent else None
         result[project.pk] = {
             "required": required,
             "state": state,
@@ -112,7 +131,7 @@ def project_signing_summaries(actor, page, *, authorization, quotation_summaries
             "aidp_subproject_id": row.aidp_subproject_id if row else "",
             "signing_confirmation_result": "CONFIRMED" if state == "CONFIRMED" else "",
             "signing_confirmed_at": row.signing_confirmed_at if row else None,
-            "signing_file_id": row.signing_file_id if row else None,
+            "signing_file_id": file.pk if file else None,
             "signing_file_name": file.original_name if file else "",
             "signing_file_content_type": file.content_type if file else "",
         }

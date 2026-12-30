@@ -591,8 +591,10 @@ it('redirects the retired /hr-approvals root directly to the last visited or fir
   clearApprovalReturnPath();
   rememberApprovalReturnPath(approvalCategoryPath('PROBATION_CONVERSION'));
   page('/hr-approvals');
-  await screen.findByLabelText('转正申请');
-  expect(navigate).toHaveBeenCalledWith(approvalCategoryPath('PROBATION_CONVERSION'), { replace: true });
+  await waitFor(() =>
+    expect(navigate).toHaveBeenCalledWith(approvalCategoryPath('PROBATION_CONVERSION'), { replace: true }),
+  );
+  expect(screen.queryByLabelText('转正申请')).not.toBeInTheDocument();
 });
 
 it('guides the old onboarding approval link only to a permitted onboarding checklist', async () => {

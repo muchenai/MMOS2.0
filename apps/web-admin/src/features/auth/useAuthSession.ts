@@ -60,6 +60,12 @@ export function useAuthSession() {
       .then(({ data, response }) => {
         if (!response.ok || !data) throw new Error("session");
         if (current !== generation.current) return;
+        const prevUserId = sessionRef.current?.user?.id;
+        const nextUserId = data.authenticated ? data.user?.id : undefined;
+        if (prevUserId != null && prevUserId !== nextUserId) {
+          clearAllPersistedPageStates();
+          clearApprovalReturnPath();
+        }
         setSession(data);
         writeCachedSession(data);
         setError("");

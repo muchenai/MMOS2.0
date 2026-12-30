@@ -81,8 +81,11 @@ def test_financial_view_mapping_preserves_scope_and_no_writes():
 @pytest.mark.parametrize(
     "finance,writes", [(None, set()), ("manage_settlement", INVOICE), ("record_receipt", RECEIPT)]
 )
-def test_actual_finance_sources_and_public_reads(admin, ctx, source, finance, writes):
-    # This historical source already has quotation read: no production grant is synthesized.
+def test_narrower_legacy_project_read_blocks_widening_ledger_conversion(
+    admin, ctx, source, finance, writes
+):
+    # 开票、回款台账不再与查看项目取交集（FIN-019）。这个旧来源在 LEGACY 下只能读本人项目的台账，
+    # 按原范围转换会扩大到全部项目，所以预检必须阻止切换，而不是悄悄放大授权。
     codes = {
         "annotation.view_project": "self",
         "annotation.view_settlement": "all",
@@ -102,27 +105,25 @@ def test_actual_finance_sources_and_public_reads(admin, ctx, source, finance, wr
     )
     before = list(PermissionScope.objects.values())
     report = preview(admin)
-    assert report["blocked_reasons"] == []
+    ledger = READS - {"annotation.view_settlement_summary"}
+    widened = {row["permission_code"] for row in report["blocked_reasons"]}
+    assert widened == ledger | writes
+    assert all(
+        (row["before"], row["after"]) == ("self", "all") for row in report["blocked_reasons"]
+    )
     comparison = next(row for row in report["comparisons"] if row["user_id"] == ctx.actor.pk)
     assert all(comparison["before"][code] == "self" for code in READS | writes)
     assert all(comparison["before"][code] == "none" for code in (INVOICE | RECEIPT) - writes)
     assert list(PermissionScope.objects.values()) == before
-    apply(admin, report)
+    with pytest.raises(HttpError) as error:
+        apply(admin, report)
+    assert error.value.status_code == 409
+    assert list(PermissionScope.objects.values()) == before
+    assert BusinessPermissionCutover.objects.get(pk=1).mode == "LEGACY"
     assert (
         annotation.project_settlement_summary(ctx.actor, ctx.project.pk)["project_id"]
         == ctx.project.pk
     )
-    assert all(
-        services.business_permission_scope(ctx.actor, code) == "all" for code in READS | writes
-    )
-    assert all(
-        not services.business_has_permission(ctx.actor, code)
-        for code in (INVOICE | RECEIPT) - writes
-    )
-    ctx.project.pm = ctx.other_person
-    ctx.project.save(update_fields=["pm"])
-    with pytest.raises(Http404):
-        annotation.project_settlement_summary(ctx.actor, ctx.project.pk)
 
 
 def test_pm_public_acceptance_edit_survives_without_manager_or_finance(admin, ctx):
@@ -157,6 +158,7 @@ def _submit(ctx):
     ctx.batch.acceptance_no = ctx.batch.acceptance_no or f"YSC{ctx.batch.pk:06d}"
     ctx.batch.tax_basis = "EXCLUSIVE"
     ctx.batch.submitted_by = ctx.other
+    ctx.batch.submission_number = 1
     ctx.batch.period_start = timezone.localdate()
     ctx.batch.period_end = timezone.localdate()
     ctx.batch.save(
@@ -166,6 +168,7 @@ def _submit(ctx):
             "acceptance_no",
             "tax_basis",
             "submitted_by",
+            "submission_number",
             "period_start",
             "period_end",
         ]

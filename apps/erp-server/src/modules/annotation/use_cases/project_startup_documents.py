@@ -11,9 +11,9 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 
-from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent
+from ..models.project_flow import ProjectFlowCommand
 from ..startup_schemas import StartupDocumentsInput
-from .access import check_url, check_version, project_for_actor
+from .access import check_version, project_for_actor
 from .output_sources import output_allowed, save_output_source
 from .project_startup import (
     _advance,
@@ -21,7 +21,9 @@ from .project_startup import (
     _projection,
     enqueue_project_startup,
     persist_management_link,
+    reset_project_startup_event,
 )
+from .project_work_items import valid_management_url
 
 
 class _CompletedReplay(HttpError):
@@ -36,9 +38,8 @@ def submit_project_startup_documents(actor, project_id, data):
     management = data["management_url"]
     if management is not None:
         management = management.strip()
-        if not management:
+        if not valid_management_url(management):
             raise HttpError(422, "请填写有效管理文档链接")
-        check_url(management)
     output = data["output"]
     if management is None and output is None:
         raise HttpError(422, "没有需要保存的资料")
@@ -63,7 +64,7 @@ def submit_project_startup_documents(actor, project_id, data):
         if not actor.is_active or actor.is_integration_principal:
             raise PermissionDenied
         # Check present-day read and changed-field write scope, including on replay.
-        project_for_actor(actor, project.pk)
+        project_for_actor(actor, project.pk, include_members=True)
         if management is not None and not _can_submit(actor, project):
             raise PermissionDenied
         if output is not None and not output_allowed(actor, project, write=True):
@@ -82,7 +83,7 @@ def submit_project_startup_documents(actor, project_id, data):
 
     def project_for_update():
         # Preserve the original write-side lock order: authority, then project.
-        project = project_for_actor(actor, project_id, lock=True, no_key=True)
+        project = project_for_actor(actor, project_id, lock=True, no_key=True, include_members=True)
         authorize(project)
         if existing(project):
             raise _CompletedReplay()
@@ -101,24 +102,15 @@ def submit_project_startup_documents(actor, project_id, data):
         )
 
     with transaction.atomic():
-        project = project_for_actor(actor, project_id, lock=True)
+        project = project_for_actor(actor, project_id, lock=True, include_members=True)
         authorize(project)
         if existing(project):
             return _projection(actor, project)
         check_version(project, data["version"])
         if output is None:
             persist(project)
-            if project.flow_revision == 7:
-                ProjectFlowEvent.objects.update_or_create(
-                    source_key=f"startup:{project.pk}",
-                    defaults={
-                        "project": project,
-                        "actor": actor,
-                        "kind": "STARTUP",
-                        "status": "PENDING",
-                        "attempts": 0,
-                    },
-                )
+            if project.flow_revision == 7 and project.status == "WAITING_START":
+                reset_project_startup_event(project, actor)
                 enqueue_project_startup(project.pk)
     if output is not None:
         # The source service reserves a lease, performs IO without locks and invokes
@@ -134,6 +126,7 @@ def submit_project_startup_documents(actor, project_id, data):
         except _CompletedReplay:
             project.refresh_from_db()
             return _projection(actor, project)
-    _advance(project_id)
+    if project.status == "WAITING_START":
+        _advance(project_id)
     project.refresh_from_db()
     return _projection(actor, project)

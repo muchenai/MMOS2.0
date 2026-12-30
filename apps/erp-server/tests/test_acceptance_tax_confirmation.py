@@ -18,6 +18,9 @@ from modules.audit.models import BusinessOperation
         ("EXCLUSIVE", None, "0", True),
         ("EXCLUSIVE", "0", "100", True),
         ("EXCLUSIVE", "6000", "100000", True),
+        # AC17：不含税时税额可以等于金额，超过金额被拦截。
+        ("EXCLUSIVE", "100", "100", True),
+        ("EXCLUSIVE", "101", "100", False),
         ("EXCLUSIVE", "-1", "100", False),
         ("INCLUSIVE", None, "106000", False),
         ("INCLUSIVE", "6000", "106000", True),

@@ -5,7 +5,8 @@ import { fullFinanceAccess } from '../../test/financeFixtures';
 import { EMPTY_CAPABILITIES } from '../projects/permissions';
 const { get } = vi.hoisted(() => ({get:vi.fn()}));
 vi.mock('../../shared/api/client', () => ({erpApi:{GET:get}}));
-const caps = {...EMPTY_CAPABILITIES, finance_access:true, finance_fields:{invoice:fullFinanceAccess('invoice')}};
+// 开票申请页签仍以查看项目为前提（FIN-019 只解绑发票、回款台账）。
+const caps = {...EMPTY_CAPABILITIES, finance_access:true, finance_fields:{invoice:fullFinanceAccess('invoice')}, operations:{'annotation.view_project':true}};
 beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null,'','/invoices'); get.mockResolvedValue({data:{items:[],count:41},response:new Response()}); });
 it('keeps one page focus target and pins the active invoice tab and filters', async () => {
   const { container } = render(<InvoiceLedger canManage={false} capabilities={caps} />);

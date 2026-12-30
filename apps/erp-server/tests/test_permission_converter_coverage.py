@@ -39,14 +39,13 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "organization.delete_department",
     }
     coverage = conversion.converter_coverage()
-    assert coverage["version"] == "team-history-explicit-grants.v32"
+    assert coverage["version"] == "manual-project-close.v33"
     assert set(
         coverage.get("manual_only_operations", [])
     ) == company_codes | SYNC_OPERATIONS | FINANCE_PERMISSION_CODES | {
         "annotation.delegate_project_member_" + key
         for key in (
-            "trial_pass",
-            "trial_fail",
+            "management_link",
             "trial_review",
             "training_assess",
             "output_config",
@@ -139,6 +138,7 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "annotation.comment_operating_reports",
         "annotation.view_operating_finance",
         "annotation.view_project_cost_details",
+        "annotation.close_project_manually",
         "annotation.manage_operating_sources",
         "annotation.view_cash_journal",
         "annotation.manage_cash_journal",
@@ -172,6 +172,10 @@ def test_company_operations_require_manual_grants_not_legacy_expansion():
         "payroll.view_position_costs",
         "payroll.view_current_position_costs",
         "payroll.create_position_costs",
+        "payroll.view_cost_grade_standards",
+        "payroll.manage_cost_grade_standards",
+        "payroll.view_cost_grade_mappings",
+        "payroll.publish_cost_grade_reevaluation",
         "payroll.view_monthly_salary_trial",
         "payroll.manage_monthly_salary_adjustments",
         "payroll.manage_statutory_imports",
@@ -407,6 +411,10 @@ def test_actual_project_conversion_never_grants_independent_manual_operations(se
         "payroll.view_position_costs",
         "payroll.view_current_position_costs",
         "payroll.create_position_costs",
+        "payroll.view_cost_grade_standards",
+        "payroll.manage_cost_grade_standards",
+        "payroll.view_cost_grade_mappings",
+        "payroll.publish_cost_grade_reevaluation",
         "payroll.view_monthly_salary_trial",
         "payroll.manage_monthly_salary_adjustments",
         "payroll.manage_statutory_imports",

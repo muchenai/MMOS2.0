@@ -1,0 +1,44 @@
+.reverse-invoice-risk-alert.ant-alert {
+  margin-bottom: 16px;
+}
+
+.reverse-invoice-risk-body {
+  display: grid;
+  gap: 8px;
+}
+
+.reverse-invoice-risk-facts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.reverse-invoice-risk-fact {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.reverse-invoice-risk-fact dt {
+  flex: 0 0 auto;
+  margin: 0;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.reverse-invoice-risk-fact dd {
+  margin: 0;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.88);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.reverse-invoice-risk-consequence {
+  margin: 0;
+  color: #cf1322;
+}
+
+.reverse-modal-error.ant-alert {
+  margin-bottom: 16px;
+}

@@ -3,7 +3,7 @@
 到期识别、签署执行及通知经各自可恢复用例承接。
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied
@@ -25,6 +25,7 @@ from .renewal_policy import (
     employee_group,
     issue_labels,
     lock_renewal_updates,
+    parse_iso_date,
     positive_id,
 )
 from .renewal_policy import (
@@ -57,17 +58,6 @@ def _int_value(value):
     except (TypeError, ValueError):
         return None
     return parsed if parsed > 0 else None
-
-
-def _date_value(value):
-    if isinstance(value, date):
-        return value
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        return date.fromisoformat(value[:10])
-    except ValueError:
-        return None
 
 
 def _datetime_value(value):
@@ -103,7 +93,7 @@ def _reminder_rows(details):
         if not isinstance(item, dict):
             continue
         due_days = _signed_int_value(item.get("due_days"))
-        ends_on = _date_value(item.get("original_ends_on"))
+        ends_on = parse_iso_date(item.get("original_ends_on"))
         scheduled_for = _datetime_value(item.get("scheduled_for"))
         row = {
             "key": _text_value(item.get("key")),
@@ -148,9 +138,9 @@ def _confirmation_version(details, expected_version):
 
 
 def _original_start(details, original):
-    return _date_value(
+    return parse_iso_date(
         _fact(details, "original_starts_on", "original_contract_starts_on")
-    ) or _date_value(original.get("starts_on"))
+    ) or parse_iso_date(original.get("starts_on"))
 
 
 def _row(record, people, today):
@@ -178,9 +168,9 @@ def _row(record, people, today):
         }
     round_no = _int_value(_fact(details, "round_no", "round", "current_round")) or 1
     original_starts_on = _original_start(details, original)
-    original_ends_on = _date_value(
+    original_ends_on = parse_iso_date(
         _fact(details, "original_ends_on", "original_contract_ends_on")
-    ) or _date_value(original.get("ends_on"))
+    ) or parse_iso_date(original.get("ends_on"))
     return {
         "id": record.pk,
         "person_id": person.pk if person else person_id,
@@ -196,8 +186,8 @@ def _row(record, people, today):
         "original_ends_on": original_ends_on,
         "expiry_delta_days": (original_ends_on - today).days if original_ends_on else None,
         "renewal_type": _text_value(_fact(details, "renewal_type", "contract_type")),
-        "renewal_starts_on": _date_value(_fact(details, "renewal_starts_on", "starts_on")),
-        "renewal_ends_on": _date_value(_fact(details, "renewal_ends_on", "ends_on")),
+        "renewal_starts_on": parse_iso_date(_fact(details, "renewal_starts_on", "starts_on")),
+        "renewal_ends_on": parse_iso_date(_fact(details, "renewal_ends_on", "ends_on")),
         "stage": _text_value(_fact(details, "stage", "renewal_status", "process_status"))
         or "待人事核对",
         "assignee_name": _text_value(assignee.get("name")),
@@ -280,7 +270,7 @@ def _detail(record, people, today):
         "contract_number": _text_value(_fact(details, "contract_number", "new_contract_number"))
         or _text_value(signing.get("contract_number")),
         "new_contract_id": new_contract_id,
-        "replacement_effective_on": _date_value(
+        "replacement_effective_on": parse_iso_date(
             _fact(replacement, "effective_on", "replacement_effective_on")
         ),
         "replacement_status": (
@@ -1145,8 +1135,8 @@ def complete_contract_renewal_from_contract(
         terms, term_issues = _terms(facts)
         contract_number = _text_value(facts.get("contract_number"))
         signed_at = _datetime_value(facts.get("signed_at"))
-        starts_on = _date_value(terms["starts_on"])
-        ends_on = _date_value(terms["ends_on"])
+        starts_on = parse_iso_date(terms["starts_on"])
+        ends_on = parse_iso_date(terms["ends_on"])
         term_type = _text_value(terms["term_type"])
         original_path = _text_value(
             contract_details.get("pdf_path")
@@ -1221,7 +1211,7 @@ def complete_contract_renewal_from_contract(
             raise HttpError(409, "请核对本轮续签的原合同是否为该人员的有效主合同")
         original_details = original_contract.details
         original_period, original_issues = _terms(_ledger_facts(original_contract))
-        original_start = _date_value(original_period["starts_on"])
+        original_start = parse_iso_date(original_period["starts_on"])
         if not original_period["starts_on"]:
             snapshot = _fact(details, "original_contract", "originalContract")
             original_start = _original_start(

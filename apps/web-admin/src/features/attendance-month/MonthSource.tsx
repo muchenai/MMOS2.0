@@ -53,7 +53,7 @@ export function MonthSource({
           员工编号*、成员*、员工类型（线上/线下）*、出勤总天数*、提成/绩效（特殊项目，非人事核算）、项目负责人*、项目编号*、所在项目*、其他额外发放金额（如有，请在I列备注）、备注。
         </p>
         <p>
-          第三行字段名须逐字一致，顺序不可调整。项目名称不一致的行会跳过，缺失天数不计为零。
+          第三行字段名须逐字一致，顺序不可调整。项目名称不一致、同一项目或部门内工号重复、缺少出勤天数时，整表无法提交。
         </p>
       </details>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
@@ -64,7 +64,7 @@ export function MonthSource({
           loading={mutation.pending}
           onClick={submit}
         >
-          读取并预览出勤表
+          {mutation.pending ? "正在读取出勤表" : "读取并预览出勤表"}
         </Button>
       </div>
     </Space>

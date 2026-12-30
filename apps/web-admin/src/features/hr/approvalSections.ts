@@ -61,11 +61,35 @@ export const APPROVAL_RETURN_PATH_CHANGED_EVENT = 'mmos:hr-approval-return-path-
 
 const RETURN_PATH_KEY = 'mmos:hr-approval-return-path';
 let rememberedReturnPath: string | null = null;
+let activeDetailContext: { instanceCode: string; path: string | null } | null = null;
 
 function notifyReturnPathChanged() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(APPROVAL_RETURN_PATH_CHANGED_EVENT));
   }
+}
+
+export function setActiveApprovalDetailContext(instanceCode: string, approvalType?: string | null) {
+  const nextPath =
+    approvalType && hasApprovalCategoryPage(approvalType)
+      ? approvalCategoryPath(approvalType as ApprovalDefinition['category'] | keyof typeof categoryAlias)
+      : null;
+  const changed =
+    activeDetailContext?.instanceCode !== instanceCode || activeDetailContext?.path !== nextPath;
+  activeDetailContext = { instanceCode, path: nextPath };
+  if (changed) notifyReturnPathChanged();
+}
+
+export function clearActiveApprovalDetailContext(instanceCode?: string) {
+  if (!activeDetailContext) return;
+  if (instanceCode && activeDetailContext.instanceCode !== instanceCode) return;
+  activeDetailContext = null;
+  notifyReturnPathChanged();
+}
+
+export function activeApprovalDetailPath(instanceCode: string): string | null {
+  if (!activeDetailContext || activeDetailContext.instanceCode !== instanceCode) return null;
+  return activeDetailContext.path;
 }
 
 export function rememberApprovalReturnPath(path: string) {
@@ -82,24 +106,30 @@ export function rememberApprovalReturnPath(path: string) {
 }
 
 export function lastApprovalReturnPath(): string | null {
-  if (rememberedReturnPath && isApprovalCategoryPath(rememberedReturnPath)) {
-    return rememberedReturnPath;
-  }
   try {
     const stored = window.sessionStorage.getItem(RETURN_PATH_KEY);
     if (stored && isApprovalCategoryPath(stored)) {
       rememberedReturnPath = stored;
       return stored;
     }
+    // sessionStorage 可用但已清空（如退出或切换账号后）时，同步清空内存缓存，防止串号
+    if (stored === null) {
+      rememberedReturnPath = null;
+      return null;
+    }
   } catch {
-    // ignore
+    // 无痕或受限环境退回内存值
+  }
+  if (rememberedReturnPath && isApprovalCategoryPath(rememberedReturnPath)) {
+    return rememberedReturnPath;
   }
   return null;
 }
 
 export function clearApprovalReturnPath() {
-  const changed = rememberedReturnPath !== null;
+  const changed = rememberedReturnPath !== null || activeDetailContext !== null;
   rememberedReturnPath = null;
+  activeDetailContext = null;
   try {
     window.sessionStorage.removeItem(RETURN_PATH_KEY);
   } catch {

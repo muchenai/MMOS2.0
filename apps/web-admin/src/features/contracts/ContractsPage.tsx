@@ -2,9 +2,10 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Pagination, Select, Space, Table as AntTable, message } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Pagination, Select, Space, Table as AntTable, Tooltip, message } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { EntityListPage, FilterPanel, PageState, ScrollableListPage, SummaryCards } from '@mmos/ui';
+import { formatAmount } from '../../shared/presentation/formatAmount';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 import { withheld } from '../../shared/finance/totals';
@@ -378,21 +379,14 @@ type ContractListState = { filters: ContractFilters; offset: number };
 const emptyFilters: ContractFilters = { search: "", type: "", status: "" };
 const initialContractListState: ContractListState = { filters: emptyFilters, offset: 0 };
 
-const contractAmountFormat = new Intl.NumberFormat('zh-CN', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-function isDecimalAmount(value: string): value is `${number}` {
-  return /^-?\d+(?:\.\d+)?$/.test(value);
-}
-
-function formatContractAmount(value: unknown): string {
-  if (value === null || value === undefined || value === '') return '未提供';
-  const raw = String(value).trim();
-  if (!raw) return '未提供';
-  const normalized = raw.replace(/,/g, '');
-  return isDecimalAmount(normalized) ? contractAmountFormat.format(normalized) : raw;
+function renderContractEllipsis(value: unknown) {
+  if (value === null || value === undefined || value === '') return null;
+  const text = String(value);
+  return (
+    <Tooltip title={text}>
+      <span className="contract-ellipsis-text">{text}</span>
+    </Tooltip>
+  );
 }
 
 function normalizeContractListState(raw: unknown, fallback: ContractListState): ContractListState {
@@ -499,14 +493,25 @@ export default function ContractsPage({ capabilities }: { capabilities: Capabili
       <span className="erp-scroll-list-total">共 {state.data.count} 条</span>
     </> : undefined}>
     {!canView ? <PageState state="empty" description="当前账号可管理合同同步，无合同台账查看权限。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> :
-      <Table<Schema['ContractRow']> rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1100 }}
+      <Table<Schema['ContractRow']> className="contracts-table" tableLayout="fixed" rowKey="id" dataSource={state.data.items} loading={state.loading} scroll={{ x: 1394 }}
         pagination={false}
         columns={[
-          { title: '合同编号', dataIndex: 'number' },
-          { title: '合同名称', render: (_, row) => <Button type="link" className="contract-name" onClick={() => setSelected(row.id)}>{row.name ?? '未提供'}</Button> },
-          { title: '类型', dataIndex: 'contract_type' }, { title: '甲方', dataIndex: 'party_a' },
-          { title: '乙方', dataIndex: 'party_b' }, { title: '状态', dataIndex: 'status' },
-          { title: '到期日期', dataIndex: 'end_date' }, { title: '合同金额（元）', dataIndex: 'amount', align: 'right', render: value => formatContractAmount(value) },
+          { title: '合同编号', dataIndex: 'number', width: 160, className: 'contract-col-nowrap', ellipsis: { showTitle: false }, render: renderContractEllipsis },
+          { title: '合同名称', width: 240, ellipsis: { showTitle: false }, render: (_, row) => {
+            const label = row.name ?? '未提供';
+            const button = (
+              <Button type="link" className="contract-name" onClick={() => setSelected(row.id)}>
+                <span className="contract-name-text">{label}</span>
+              </Button>
+            );
+            return row.name ? <Tooltip title={row.name}>{button}</Tooltip> : button;
+          } },
+          { title: '类型', dataIndex: 'contract_type', width: 190, className: 'contract-col-nowrap', ellipsis: { showTitle: false }, render: renderContractEllipsis },
+          { title: '甲方', dataIndex: 'party_a', width: 210, ellipsis: { showTitle: false }, render: renderContractEllipsis },
+          { title: '乙方', dataIndex: 'party_b', width: 210, ellipsis: { showTitle: false }, render: renderContractEllipsis },
+          { title: '状态', dataIndex: 'status', width: 110, className: 'contract-col-nowrap' },
+          { title: '到期日期', dataIndex: 'end_date', width: 126, className: 'contract-col-nowrap' },
+          { title: '合同金额（元）', dataIndex: 'amount', width: 148, align: 'right', className: 'contract-col-nowrap', render: value => formatAmount(value, '未提供') },
         ]} />}
   </ScrollableListPage>
   {canManage && <Drawer title="同步管理" open={syncOpen} onClose={() => setSyncOpen(false)} size={960} destroyOnHidden>

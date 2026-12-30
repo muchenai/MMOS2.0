@@ -203,6 +203,12 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(summary["wall_seconds"], 12.5)
         self.assertEqual(summary["case_seconds"], 8.5)
         self.assertEqual(summary["unmapped_seconds"], 0.5)
+        self.assertEqual(summary["mapped_seconds"], 8.0)
+        self.assertEqual(summary["unmapped_files"], 1)
+        self.assertEqual(summary["collection_errors"], 0)
+        text = ci.render_timings_summary(["transactional"], {"transactional": summary}, [])
+        self.assertIn("2/3 (66.67%)", text)
+        self.assertIn("8.000/8.500 (94.12%)", text)
         self.assertEqual(
             summary["files"], {"tests/test_a.py": 4.0, "src/modules/hr/tests/test_b.py": 4.0}
         )
@@ -226,6 +232,24 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(summary["slowest"][0], (2.0, "tests.test_a::test_2"))
         self.assertEqual(summary["slowest"][1], (2.0, "tests.test_a::test_5"))
         self.assertEqual(summary["unmapped_seconds"], summary["case_seconds"])
+
+    def test_collection_errors_are_distinct_from_setup_errors_even_with_legacy_root(self):
+        summary = ci.summarize_junit(
+            self.report(
+                '<testsuite tests="3" errors="2">'
+                '<testcase classname="apps.erp-server.tests.test_a.Suite" name="test_a" time="3"/>'
+                '<testcase classname="tests.test_a" name="test_b" time="1">'
+                '<error message="failed on setup"/></testcase>'
+                '<testcase classname="" name="tests/test_missing.py" time="0">'
+                '<error message="collection failure"/></testcase></testsuite>'
+            ),
+            self.FILES,
+        )
+        self.assertEqual(summary["errors"], 2)
+        self.assertEqual(summary["collection_errors"], 1)
+        self.assertEqual(summary["files"], {"tests/test_a.py": 4.0})
+        self.assertEqual(summary["slowest"][0], (3.0, "tests/test_a.py::Suite::test_a"))
+        self.assertEqual(summary["unmapped_files"], 1)
 
     def test_summary_rejects_unreadable_reports(self):
         for body in (
@@ -264,6 +288,9 @@ class TimingTests(unittest.TestCase):
                 "wall_seconds": 3725.0,
                 "case_seconds": 59.4,
                 "unmapped_seconds": 3.0,
+                "mapped_seconds": 56.4,
+                "unmapped_files": 1,
+                "collection_errors": 0,
                 "files": {"tests/test_a.py": 30.0},
                 "slowest": [(20.0, "tests/test_a.py::test_x[a|b]")],
             }
@@ -364,32 +391,116 @@ class CliTests(unittest.TestCase):
             '<testcase classname="tests.test_a" name="test_x" time="2.5"/></testsuite>',
             encoding="utf-8",
         )
+        other = self.directory / "b.xml"
+        other.write_text(
+            '<testsuite tests="1" time="4">'
+            '<testcase classname="tests.test_a" name="test_y" time="3.5"/></testsuite>',
+            encoding="utf-8",
+        )
         summary = self.directory / "summary.md"
         summary.write_text("existing\n", encoding="utf-8")
         history = self.directory / "out" / "timings.json"
+        outputs = self.directory / "outputs"
         args = [
             "ci-timings",
             "--backend",
             self.backend,
             "--report",
             f"non-transactional={report}",
+            "--report",
+            f"transactional={other}",
             "--json-output",
             history,
             "--summary-output",
             summary,
+            "--github-output",
+            outputs,
         ]
         result = self.run_cli(*args)
         self.assertEqual(result.returncode, 0, result.stderr)
         text = summary.read_text(encoding="utf-8")
         self.assertTrue(text.startswith("existing\n## Backend test timings\n"), text)
         self.assertIn("`tests/test_a.py::test_x`", text)
+        self.assertIn("Collection errors", text)
+        self.assertIn("Mapped files", text)
+        self.assertIn("Mapped seconds", text)
+        self.assertEqual(text.count("1/1 (100.00%)"), 2)
+        self.assertIn("3.500/3.500 (100.00%)", text)
         self.assertEqual(
             json.loads(history.read_text(encoding="utf-8")),
-            {"schema_version": 1, "rounds": {"non-transactional": {"tests/test_a.py": 2.5}}},
+            {
+                "schema_version": 1,
+                "rounds": {
+                    "non-transactional": {"tests/test_a.py": 2.5},
+                    "transactional": {"tests/test_a.py": 3.5},
+                },
+            },
         )
         again = self.run_cli(*args)
         self.assertEqual(again.returncode, 2)
         self.assertIn("test-gate:", again.stderr)
+        self.assertEqual(outputs.read_text(encoding="utf-8"), "trusted=true\n")
+
+    def test_untrusted_timings_never_replace_previous_weights(self):
+        good = self.directory / "good.xml"
+        case = '<testcase classname="tests.test_a" name="test_y" time="1"/>'
+        good.write_text(
+            '<testsuite tests="1">' + case.replace("test_y", "test_x") + "</testsuite>",
+            encoding="utf-8",
+        )
+        report = self.directory / "other.xml"
+        outputs = self.directory / "outputs"
+        previous = b'{"rounds":{"transactional":{"tests/test_a.py":123}}}'
+        single = f'<testsuite tests="1">{case}</testsuite>'
+        for issue, body in {
+            "missing round": None,
+            "zero bytes": "",
+            "empty report": '<testsuite tests="0"/>',
+            "partial": single.replace('tests="1"', 'tests="2"'),
+            "same report twice": good.read_text(encoding="utf-8"),
+            "no time": single.replace(' time="1"', ""),
+            "zero weights": single.replace('time="1"', 'time="0"'),
+            "all skipped": single.replace('tests="1"', 'tests="1" skipped="1"'),
+            "repeated case": f'<testsuite tests="2">{case}{case}</testsuite>',
+            "old root": single.replace("tests.test_a", "apps.erp-server.tests.test_a"),
+            "failed test": single.replace('tests="1"', 'tests="1" failures="1"'),
+            "suite error": single.replace('tests="1"', 'tests="1" errors="1"'),
+            "collection error": single.replace(
+                "/>", '><error message="collection failure"/></testcase>'
+            ),
+            "unmapped zero seconds": (
+                f'<testsuite tests="2">{case}'
+                '<testcase classname="missing" name="test_z" time="0"/></testsuite>'
+            ),
+        }.items():
+            with self.subTest(issue=issue):
+                history = self.directory / f"{issue}.json"
+                if issue == "collection error":
+                    history.write_bytes(previous)
+                flags = []
+                if body is not None:
+                    report.write_text(body, encoding="utf-8")
+                    flags = ["--report", f"transactional={report}"]
+                result = self.run_cli(
+                    "ci-timings",
+                    "--backend",
+                    self.backend,
+                    "--report",
+                    f"non-transactional={good}",
+                    *flags,
+                    "--json-output",
+                    history,
+                    "--github-output",
+                    outputs,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("timing history not written", result.stderr)
+                self.assertIn("Timing report problem", result.stdout)
+                self.assertFalse(outputs.exists())
+                if issue == "collection error":
+                    self.assertEqual(history.read_bytes(), previous)
+                else:
+                    self.assertFalse(history.exists())
 
     def test_timings_without_every_round_report_skip_history(self):
         report = self.directory / "a.xml"

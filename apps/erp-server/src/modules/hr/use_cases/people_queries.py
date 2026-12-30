@@ -19,8 +19,8 @@ from ..models import (
 )
 from .monthly_cost_labels import (
     current_label_month,
+    current_monthly_cost_labels,
     empty_monthly_cost_label,
-    monthly_cost_labels,
     pending_label_people,
 )
 from .people import require_people_admin
@@ -142,6 +142,7 @@ def people_page(
     employment_type=None,
     include_filter_options=False,
     cost_label_pending=False,
+    cost_month=None,
     hire_from=None,
     hire_to=None,
 ):
@@ -170,9 +171,14 @@ def people_page(
             rows = rows.filter(effective_hire_date__gte=hire_from)
         if hire_to is not None:
             rows = rows.filter(effective_hire_date__lte=hire_to)
-    cost_month = current_label_month()
+    if cost_month is not None:
+        if cost_month.day != 1 or cost_month < date(2026, 12, 1):
+            raise HttpError(422, "请选择有效的成本月份（不早于 2026-12-01）")
+        resolved_cost_month = cost_month
+    else:
+        resolved_cost_month = current_label_month()
     if cost_label_pending:
-        rows = pending_label_people(rows, cost_month)
+        rows = pending_label_people(rows, resolved_cost_month)
     if personnel_stage is not None:
         rows = rows.alias(normalized_type=Upper(Trim("employment_type")))
         if personnel_stage == "INTERNSHIP":
@@ -196,7 +202,7 @@ def people_page(
             "company", "organization", "position", "work_location_ref", "manager"
         ).order_by("person_id")[offset : offset + limit]
     )
-    result = {"count": count, "items": directory_entries(page, cost_month=cost_month)}
+    result = {"count": count, "items": directory_entries(page, cost_month=resolved_cost_month)}
     if include_filter_options:
         result["filter_options"] = _people_filter_options(scoped_rows)
     return result
@@ -277,7 +283,7 @@ def directory_entries(page, *, cost_month=None):
     person_ids = [person.pk for person in page]
     avatars = person_avatar_urls(person_ids)
     cost_month = cost_month or current_label_month()
-    labels = monthly_cost_labels(person_ids, cost_month)
+    labels = current_monthly_cost_labels(person_ids, month=cost_month)
     empty_label = empty_monthly_cost_label(cost_month)
     onboarding_contract_statuses = _onboarding_contract_statuses(page)
     on_duty_days = _on_duty_days(page)

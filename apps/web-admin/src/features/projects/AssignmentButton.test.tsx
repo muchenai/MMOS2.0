@@ -260,3 +260,32 @@ it("locks manager field as read-only for scheduled frontline staff and displays 
     reason: "调整部门编制",
   });
 });
+
+it("DEEP-L03: renders clear placeholders for search, department, position, and manager fields", async () => {
+  get.mockImplementation((path: string) =>
+    Promise.resolve(
+      ok(
+        path.endsWith("/assignments")
+          ? { items: [] }
+          : {
+              company_id: 1,
+              company_name: "重庆沐晨",
+              assignment_version: 1,
+              departments: [{ id: 2, name: "研发部", code: "D2", version: 1 }],
+              positions: [{ id: 4, name: "工程师", code: "P4", version: 1 }],
+              managers: [{ id: 8, name: "主管甲", code: "M8", version: 1 }],
+            },
+      ),
+    ),
+  );
+  render(
+    <AppProviders>
+      <AssignmentButton person={{ id: 7, name: "占位测试员" }} canHistory canChange />
+    </AppProviders>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "任职管理" }));
+  expect(await screen.findByPlaceholderText("输入名称或编号搜索")).toBeInTheDocument();
+  expect(screen.getByText("请选择部门")).toBeInTheDocument();
+  expect(screen.getByText("选填，请选择职位")).toBeInTheDocument();
+  expect(screen.getByText("选填，请选择主管")).toBeInTheDocument();
+});

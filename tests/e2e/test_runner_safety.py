@@ -78,7 +78,8 @@ class RunnerSafetyTests(unittest.TestCase):
                 "PROJECT_E2E_BACKEND_PORT": "62001",
             }
             for revision, partition, count in (
-                ("7", "", 7),
+                # Includes manual closure during trial and supplementary acceptance.
+                ("7", "", 9),
                 ("1", "", 0),
                 ("7", "routing", None),
             ):

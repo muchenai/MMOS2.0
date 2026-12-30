@@ -55,6 +55,7 @@ export const actions: Record<string, string> = {
 
 export const endReasons: Record<string, string> = {
   DEADLINE: "已到截止日期",
+  PROJECT_CLOSED: "项目手动结束",
   TRIAL_FAILED: "试标未通过",
   PROJECT_TERMINATED: "项目已结束",
   CANCELLED: "已取消",

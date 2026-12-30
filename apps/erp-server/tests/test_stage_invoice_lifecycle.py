@@ -71,30 +71,24 @@ def test_submitting_another_acceptance_does_not_restore_stage_project():
     assert project.status == "STAGE_DELIVERED"
 
 
-def test_all_effective_stage_invoices_must_complete_before_resume():
+@pytest.mark.parametrize(
+    ("status", "payment_status"), [("OPERATING", "PENDING"), ("STAGE_DELIVERED", "COMPLETED")]
+)
+def test_unbound_stage_invoice_neither_pauses_nor_resumes_project(status, payment_status):
     from django.contrib.auth import get_user_model
 
-    from modules.annotation.use_cases.stage_invoice_lifecycle import sync_stage_invoice_status
+    from modules.annotation.models import AcceptanceBatch
+    from modules.annotation.use_cases.billing_closure import sync_project_billing_closure
 
     pmo, _, first, _, _, batches, _ = approved_group()
     actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
-    from modules.annotation.models import AcceptanceBatch
-
-    AcceptanceBatch.objects.filter(pk__in=[batch.pk for batch in batches]).update(company=None)
-    second = batches[1]
-    second.project = first
-    second.sequence = 2
-    second.save(update_fields=["project", "sequence"])
-    AcceptanceBillingRequest.objects.filter(batch=second).update(project=first)
-    Project.objects.filter(pk=first.pk).update(status="STAGE_DELIVERED")
-    AcceptanceBillingRequest.objects.filter(batch=batches[0]).update(status="COMPLETED")
-    sync_stage_invoice_status(actor, first.pk)
+    AcceptanceBatch.objects.filter(pk=batches[0].pk).update(company=None)
+    Project.objects.filter(pk=first.pk).update(status=status)
+    if payment_status == "COMPLETED":
+        AcceptanceBillingRequest.objects.filter(batch=batches[0]).update(status=payment_status)
+    sync_project_billing_closure(actor, first.pk)
     first.refresh_from_db()
-    assert first.status == "STAGE_DELIVERED"
-    AcceptanceBillingRequest.objects.filter(batch=second).update(status="COMPLETED")
-    sync_stage_invoice_status(actor, first.pk)
-    first.refresh_from_db()
-    assert first.status == "OPERATING"
+    assert first.status == status
 
 
 def test_company_approval_with_failed_finance_handoff_preserves_state():

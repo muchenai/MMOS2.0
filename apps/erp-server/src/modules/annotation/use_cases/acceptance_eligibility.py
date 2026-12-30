@@ -1,7 +1,7 @@
 """New acceptance candidates; historical query access remains unchanged."""
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 
 from modules.iam.services import (
     active_person_id,
@@ -9,8 +9,10 @@ from modules.iam.services import (
     project_has_permission,
 )
 
+from ..models import AcceptanceBatch, Project
 from .access import search_projects, visible_projects
 from .project_read_authorization import ProjectReadAuthorization
+from .quotation_timing import effective_quotes
 
 PRE_REV7_CREATION_STATES = {"OPERATING", "PAUSED"}
 REV7_CREATION_STATES = {"OPERATING", "PAUSED", "STAGE_DELIVERED", "FINAL_DELIVERED"}
@@ -49,7 +51,29 @@ def allowed_acceptance_quote(actor, project, authorization, *, standing):
     )
 
 
+def supplementary_projects():
+    """Only manual closure permits new work on an ended project's existing delivery."""
+    return Project.objects.filter(
+        Exists(effective_quotes().filter(project_id=OuterRef("pk"), is_legacy=False)),
+        ~Exists(
+            AcceptanceBatch.objects.filter(
+                project_id=OuterRef("pk"),
+                is_final=True,
+                status="ACCEPTED",
+            )
+        ),
+        is_legacy=False,
+        status="CLOSED",
+        flow_revision__gte=7,
+        manual_closure__isnull=False,
+    )
+
+
 def creation_status_allowed(project):
+    if project.status == "CLOSED":
+        if hasattr(project, "_can_supplement_acceptance"):
+            return project._can_supplement_acceptance
+        return supplementary_projects().filter(pk=project.pk).exists()
     if project.flow_revision >= 7:
         return not project.is_legacy and project.status in REV7_CREATION_STATES
     return not project.is_legacy and project.status in PRE_REV7_CREATION_STATES
@@ -68,13 +92,11 @@ def can_create_acceptance(actor, project, *, authorization=None):
     if authorization.granular if authorization else business_permissions_enabled():
         from .settlement_access import operation_allowed
 
-        return creation_status_allowed(project) and operation_allowed(
+        return operation_allowed(
             actor, project, "annotation.create_acceptance", authorization=authorization
         )
     permitted = authorization.has_permission if authorization else project_has_permission
-    return creation_status_allowed(project) and permitted(
-        actor, "annotation.change_project", owner_person_id=project.pm_id
-    )
+    return permitted(actor, "annotation.change_project", owner_person_id=project.pm_id)
 
 
 def acceptance_project_options(actor, *, search="", offset=0, limit=20):
@@ -117,6 +139,7 @@ def acceptance_project_options(actor, *, search="", offset=0, limit=20):
     allowed = Q(flow_revision__lt=7, status__in=PRE_REV7_CREATION_STATES) | Q(
         flow_revision__gte=7, status__in=REV7_CREATION_STATES
     )
+    allowed |= Q(pk__in=supplementary_projects())
     rows = rows.filter(Q(flow_revision__lt=7) | Q(pm_id=person_id)) | visible.filter(
         pk__in=member_ids
     )

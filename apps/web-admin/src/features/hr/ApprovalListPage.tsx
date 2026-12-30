@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClampedCellText, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
+import { ClampedCellText, DateRangePicker, EntityListPage, FilterPanel, SummaryCards, clickableRow } from '@mmos/ui';
 import { Alert, App, Button, DatePicker, Modal, Select, Space, Table, Tag, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import type { Schema } from '../projects/api';
@@ -438,9 +438,9 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
     {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
     {attendance ? <>
       <DatePicker aria-label="审批实际发生月份" picker="month" value={selectedMonth} onChange={value => update({ occurred_from: value?.startOf('month').format('YYYY-MM-DD'), occurred_to: value?.endOf('month').format('YYYY-MM-DD') })} />
-      <DatePicker.RangePicker aria-label="审批实际发生日期区间" allowEmpty={[true, true]} placeholder={['发生日期起', '发生日期止']} value={query.occurred_from || query.occurred_to ? [query.occurred_from ? dayjs(query.occurred_from) : null, query.occurred_to ? dayjs(query.occurred_to) : null] : null} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
+      <DateRangePicker aria-label="审批实际发生日期区间" allowEmpty={[true, true]} placeholder={['发生日期起', '发生日期止']} value={query.occurred_from || query.occurred_to ? [query.occurred_from ? dayjs(query.occurred_from) : null, query.occurred_to ? dayjs(query.occurred_to) : null] : null} onChange={value => update({ occurred_from: value?.[0]?.format('YYYY-MM-DD'), occurred_to: value?.[1]?.format('YYYY-MM-DD') })} />
     </> : (
-      <DatePicker.RangePicker
+      <DateRangePicker
         aria-label="接收日期区间"
         allowEmpty={[true, true]}
         placeholder={['接收日期起', '接收日期止']}

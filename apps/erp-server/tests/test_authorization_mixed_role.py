@@ -42,6 +42,54 @@ def mixed(client, settings):
     return client, role, member, body
 
 
+def test_retired_payroll_export_can_only_be_preserved(mixed):
+    from modules.iam.models import UserPersonLink
+    from modules.iam.permission_catalog import catalog_items
+
+    client, role, member, body = mixed
+    old = "payroll.export_salary_settlement"
+    items = {row["code"]: row for row in catalog_items()}
+    assert items[old]["deprecated"]
+    for code in ("payroll.export_salary_bank", "payroll.export_tax_filing"):
+        assert not items[code]["deprecated"]
+    payload = {**body, "permission_codes": [*body["permission_codes"], old]}
+    url = "/api/v1/iam/authorization/preview"
+    assert client.post(url, payload, content_type="application/json").status_code == 422
+    scope = [{"permission_code": old, "scope": "all"}]
+    sync = {
+        **payload,
+        "permission_codes": ["annotation.manage_all_projects", old],
+        "sync_existing_bindings": True,
+        "sync_scopes": scope,
+    }
+    rejected = client.post(url, sync, content_type="application/json")
+    assert rejected.status_code == 422
+    assert "不能同步授权" in rejected.json()["detail"]
+    permission = Permission.objects.get(
+        content_type__app_label="payroll", codename="export_salary_settlement"
+    )
+    role.permissions.add(permission)
+    role.group.permissions.add(permission)
+    person_id = UserPersonLink.objects.get(user=member).person_id
+    target = {"person_id": person_id, "scopes": scope, "reason": "历史权限不可新授"}
+    for grant in ({"kind": "binding", "role_id": role.pk}, {"kind": "exception"}):
+        rejected = client.post(url, {**target, **grant}, content_type="application/json")
+        assert rejected.status_code == 422
+        assert "历史权限只读" in rejected.json()["detail"]
+    preview = client.post(url, payload, content_type="application/json")
+    assert preview.status_code == 200
+    copied = {**payload, "id": None, "name": "复制旧角色"}
+    assert client.post(url, copied, content_type="application/json").status_code == 422
+    saved = client.post(
+        "/api/v1/iam/authorization/save",
+        {**payload, "preview_token": preview.json()["preview_token"]},
+        content_type="application/json",
+    )
+    assert saved.status_code == 200
+    assert role.permissions.filter(pk=permission.pk).exists()
+    assert role.group.permissions.filter(pk=permission.pk).exists()
+
+
 def test_mixed_role_preview_and_save_preserve_old_codes_without_runtime_authority(mixed):
     client, role, member, body = mixed
     preview = client.post(

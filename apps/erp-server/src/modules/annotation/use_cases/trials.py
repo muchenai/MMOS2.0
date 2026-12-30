@@ -9,12 +9,9 @@ from ninja.errors import HttpError
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
 from modules.iam.services import (
-    active_person_id,
     application_scope_filter,
     attach_user_names,
-    business_has_permission,
     business_permissions_enabled,
-    project_has_permission,
 )
 from modules.organization.services import lock_structure_mutation
 
@@ -46,95 +43,55 @@ from .access import (
     visible_projects,
 )
 from .project_read_authorization import ProjectReadAuthorization
-from .trial_failures import EXTERNAL, failure_facts, validate_failure
-
-TRIAL_KEYS = {"trial_read", "trial_pass", "trial_fail", "trial_review"}
+from .trial_failures import EXTERNAL, failure_facts, prepare_legacy_review, validate_failure
 
 
 def trial_operation(actor, project, operation, *, authorization=None):
-    member_key = {
-        "record_trial_result": "trial_pass",
-        "record_trial_failure": "trial_fail",
-        "start_trial_retrospective": "trial_review",
-        "complete_trial_retrospective": "trial_review",
-    }.get(operation)
-    if member_key and not (project.flow_revision == 7 and operation == "start_trial_retrospective"):
-        from .member_permissions import member_allows
-        from .project_read_authorization import member_permissions_for_project
-
-        delegated = (
-            member_key in member_permissions_for_project(authorization, actor, project.pk)
-            if authorization
-            else member_allows(actor, project, member_key)
-        )
-        if delegated:
-            if operation == "record_trial_failure" and project.flow_revision != 7:
-                return trial_operation(
-                    actor, project, "complete_trial_retrospective", authorization=authorization
-                )
+    registers_result = operation in {"record_trial_result", "correct_trial_result"}
+    auth = authorization or ProjectReadAuthorization(actor, check_trial_role=registers_result)
+    if registers_result:
+        if not auth.pmo_member:
+            return False
+        if operation == "correct_trial_result" and project.flow_revision == 7:
+            return False
+    elif operation in {"start_trial_retrospective", "complete_trial_retrospective"}:
+        if project.flow_revision == 7 and operation == "start_trial_retrospective":
+            return False
+        if "trial_review" in auth.member_permissions_for_project(actor, project.pk):
             return True
-    if operation == "record_trial_failure":
-        # The historical IAM result permission also required review authority for failure.
-        return _independent_trial_operation(
-            actor, project, "record_trial_result", authorization=authorization
-        ) and trial_operation(
-            actor, project, "complete_trial_retrospective", authorization=authorization
-        )
-    return _independent_trial_operation(actor, project, operation, authorization=authorization)
-
-
-def _independent_trial_operation(actor, project, operation, *, authorization=None):
-    if project.flow_revision == 7 and operation in {
-        "record_trial_result",
-        "complete_trial_retrospective",
-        "start_trial_retrospective",
-        "correct_trial_result",
-    }:
-        if operation in {"start_trial_retrospective", "correct_trial_result"}:
+        # 旧版 PMO 更正结果仍沿用原权限，待补交的复盘只限 PM 或有第 17 项授权的成员。
+        if (
+            operation == "complete_trial_retrospective"
+            and (project.flow_revision == 7 or project.status == ProjectStatus.RETROSPECTIVE)
+            and (project.pm_id is None or auth.person_id != project.pm_id)
+        ):
             return False
-        person_id = (
-            authorization.person_id if authorization is not None else active_person_id(actor)
-        )
-        if not actor.is_active or person_id != project.pm_id or project.pm_id is None:
-            return False
-    if authorization is not None:
-        permitted = authorization.has_permission
-        if authorization.granular:
-            return all(
-                permitted(actor, "annotation." + code, owner_person_id=project.pm_id)
-                for code in ("view_project", "view_trial", operation)
-            )
-        return permitted(actor, "annotation.change_project", owner_person_id=project.pm_id) and (
-            operation not in {"start_trial_retrospective", "correct_trial_result"}
-            or authorization.manager
-        )
-    if business_permissions_enabled():
+    if auth.granular:
         return all(
-            business_has_permission(actor, "annotation." + code, owner_person_id=project.pm_id)
+            auth.has_permission(actor, "annotation." + code, owner_person_id=project.pm_id)
             for code in ("view_project", "view_trial", operation)
         )
-    return project_has_permission(
+    return auth.has_permission(
         actor, "annotation.change_project", owner_person_id=project.pm_id
-    ) and (
-        operation not in {"start_trial_retrospective", "correct_trial_result"}
-        or manages_projects(actor)
-    )
+    ) and (operation not in {"start_trial_retrospective", "correct_trial_result"} or auth.manager)
 
 
-def require_trial_view(actor, project, *, authorization=None):
-    authorization = authorization or ProjectReadAuthorization(actor)
-    from .project_read_authorization import member_permissions_for_project
-
-    if TRIAL_KEYS.intersection(member_permissions_for_project(authorization, actor, project.pk)):
-        return
-    if not authorization.has_permission(
+def _has_trial_history(actor, project, auth):
+    if not auth.granular:
+        return True
+    if auth.has_permission(
         actor, "annotation.view_project", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
-    if authorization.granular and not authorization.has_permission(
-        actor, "annotation.view_trial", owner_person_id=project.pm_id
-    ):
-        raise PermissionDenied
+    ) and auth.has_permission(actor, "annotation.view_trial", owner_person_id=project.pm_id):
+        return True
+    return "trial_read" in auth.member_permissions_for_project(actor, project.pk)
+
+
+def _pending_reviews(rows):
+    return rows.filter(
+        Q(project__status=ProjectStatus.RETROSPECTIVE)
+        | (Q(project__status=ProjectStatus.TRIAL_FAILED) & ~Q(project__flow_revision=7)),
+        status=TrialStatus.RETROSPECTIVE,
+    ).exclude(failure_category=EXTERNAL)
 
 
 def _revision_result(revision):
@@ -155,13 +112,39 @@ def _revision_result(revision):
     }
 
 
+def _trial_action_flags(actor, trial, authorization):
+    project = trial.project
+    can_register = bool(
+        actor
+        and project.status == ProjectStatus.TRIAL
+        and trial.status == TrialStatus.IN_PROGRESS
+        and not trial.result
+        and trial_operation(actor, project, "record_trial_result", authorization=authorization)
+    )
+    return {
+        "can_record_result": can_register,
+        "can_record_failure": can_register,
+        # PMO may attach review evidence when recording an internal failure.
+        # Completing a pending review later requires permission 17.
+        "can_record_failure_review": can_register,
+        "can_complete_retrospective": bool(
+            actor
+            and project.status == ProjectStatus.RETROSPECTIVE
+            and trial.status == TrialStatus.RETROSPECTIVE
+            and trial.failure_category != EXTERNAL
+            and trial_operation(
+                actor, project, "complete_trial_retrospective", authorization=authorization
+            )
+        ),
+    }
+
+
 def _trial_result(trial, actor=None, *, authorization=None):
     from functools import partial
 
     if actor is not None and authorization is None:
-        authorization = ProjectReadAuthorization(actor)
+        authorization = ProjectReadAuthorization(actor, check_trial_role=True)
     operation = partial(trial_operation, authorization=authorization)
-    permitted = authorization.has_permission if authorization else project_has_permission
     project = trial.project
     from ..models.project_flow import ProjectFlowEvent
 
@@ -170,10 +153,6 @@ def _trial_result(trial, actor=None, *, authorization=None):
         if project.flow_revision == 7
         else None
     )
-    can_change = bool(
-        actor and permitted(actor, "annotation.change_project", owner_person_id=project.pm_id)
-    )
-    is_pmo = bool(actor and manages_projects(actor, authorization=authorization) and can_change)
     result = {
         **failure_facts(trial),
         "flow_revision": project.flow_revision,
@@ -185,22 +164,15 @@ def _trial_result(trial, actor=None, *, authorization=None):
             and work.status == "FAILED"
             and operation(actor, project, "complete_trial_retrospective")
         ),
-        "can_record_failure": False,
+        **_trial_action_flags(actor, trial, authorization),
         "can_correct_failure": False,
         "trial_id": trial.pk,
         "project_id": trial.project_id,
         "project_code": project.project_code,
         "project_name": project.project_name,
         "project_status": project.status,
-        "can_record_result": can_change
-        and project.status == ProjectStatus.TRIAL
-        and trial.status == TrialStatus.IN_PROGRESS,
-        "can_start_retrospective": is_pmo
-        and project.status == ProjectStatus.TRIAL_FAILED
-        and trial.status == TrialStatus.RETROSPECTIVE,
-        "can_complete_retrospective": can_change
-        and project.status == ProjectStatus.RETROSPECTIVE
-        and trial.status == TrialStatus.RETROSPECTIVE,
+        "quotation_timing": project.quotation_timing,
+        "can_start_retrospective": False,
         "status": trial.status,
         "result": trial.result,
         "started_at": trial.started_at,
@@ -216,32 +188,22 @@ def _trial_result(trial, actor=None, *, authorization=None):
             [_revision_result(row) for row in trial.result_revisions.order_by("revision")],
             id_field="recorded_by_id",
             name_field="recorded_by_name",
-        ),
+        )
+        if actor and _has_trial_history(actor, project, authorization)
+        else [],
     }
     if actor:
         result.update(
-            can_record_result=trial.status == TrialStatus.IN_PROGRESS
-            and project.status == ProjectStatus.TRIAL
-            and operation(actor, project, "record_trial_result"),
             can_start_retrospective=trial.status == TrialStatus.RETROSPECTIVE
             and project.status == ProjectStatus.TRIAL_FAILED
             and operation(actor, project, "start_trial_retrospective"),
-            can_complete_retrospective=trial.status == TrialStatus.RETROSPECTIVE
-            and trial.failure_category != EXTERNAL
-            and project.status == ProjectStatus.RETROSPECTIVE
-            and operation(actor, project, "complete_trial_retrospective"),
             can_correct_result=trial.status in {TrialStatus.SUCCEEDED, TrialStatus.RETROSPECTIVE}
             and operation(actor, project, "correct_trial_result"),
         )
-        can_review = operation(actor, project, "complete_trial_retrospective")
-        result["can_record_failure"] = (
-            trial.status == TrialStatus.IN_PROGRESS
-            and project.status == ProjectStatus.TRIAL
-            and operation(actor, project, "record_trial_failure")
-        )
-        result["can_record_failure_review"] = result["can_record_failure"] and can_review
         result["can_correct_failure"] = (
-            result["can_correct_result"] and trial.result != TrialResult.FAILURE and can_review
+            result["can_correct_result"]
+            and trial.result != TrialResult.FAILURE
+            and operation(actor, project, "complete_trial_retrospective")
         )
         result["can_request_recruitment"] = False
         for action in ("recommendation", "secondment"):
@@ -256,7 +218,7 @@ def _trial_result(trial, actor=None, *, authorization=None):
     return result
 
 
-def visible_trials(actor, authorization):
+def visible_trials(actor, authorization, *, include_review=True):
     rows = ProjectTrial.objects.filter(
         project__in=visible_projects(actor, authorization=authorization, include_members=True)
     )
@@ -271,19 +233,20 @@ def visible_trials(actor, authorization):
             "project__pm_id",
             authorization=authorization,
         )
-    member_ids = [
-        pk
-        for pk, keys in authorization.member_permissions(actor).items()
-        if TRIAL_KEYS.intersection(keys)
-    ]
-    return independent | rows.filter(project_id__in=member_ids)
+    assignments = authorization.member_permissions(actor)
+    readers = [pk for pk, keys in assignments.items() if "trial_read" in keys]
+    visible = independent | rows.filter(project_id__in=readers)
+    if include_review:
+        reviewers = [pk for pk, keys in assignments.items() if "trial_review" in keys]
+        visible |= _pending_reviews(rows.filter(project_id__in=reviewers))
+    return visible
 
 
 def trial_task_scope(actor, *, authorization, handled=False):
     """Former reviewers retain only their original read scope on their own decisions."""
     auth = ProjectReadAuthorization(actor, snapshot=authorization)
     if not handled:
-        return visible_trials(actor, auth).values("pk")
+        return visible_trials(actor, auth, include_review=False).values("pk")
     if not actor.is_active or not auth.reviewer_eligible:
         return ProjectTrial.objects.none().values("pk")
     owner = "project__pm_id"
@@ -310,14 +273,15 @@ def trial_readable_project_ids(actor, project_ids):
     auth = ProjectReadAuthorization(actor)
     if not auth.granular:
         return set(project_ids)
-    member_ids = {
-        pk for pk, keys in auth.member_permissions(actor).items() if TRIAL_KEYS.intersection(keys)
-    }
+    member_ids = {pk for pk, keys in auth.member_permissions(actor).items() if "trial_read" in keys}
     return {
         pk
         for pk, pm_id in Project.objects.filter(pk__in=project_ids).values_list("pk", "pm_id")
         if pk in member_ids
-        or auth.has_permission(actor, "annotation.view_trial", owner_person_id=pm_id)
+        or (
+            auth.has_permission(actor, "annotation.view_project", owner_person_id=pm_id)
+            and auth.has_permission(actor, "annotation.view_trial", owner_person_id=pm_id)
+        )
     }
 
 
@@ -341,7 +305,7 @@ def trials(
     from .output_binding import validated_output_configurations
     from .trial_output import trial_binding_capabilities
 
-    authorization = ProjectReadAuthorization(actor)
+    authorization = ProjectReadAuthorization(actor, check_trial_role=True)
     rows = (
         visible_trials(actor, authorization)
         .select_related("project")
@@ -393,48 +357,12 @@ def trials(
                 "project_name": row.project.project_name,
                 "status": row.status,
                 "project_status": row.project.status,
+                "quotation_timing": row.project.quotation_timing,
                 "result": row.result,
                 "started_at": row.started_at,
                 "updated_at": row.updated_at,
                 "version": row.version,
-                "can_record_result": bool(
-                    row.project.status == ProjectStatus.TRIAL
-                    and row.status == TrialStatus.IN_PROGRESS
-                    and trial_operation(
-                        actor, row.project, "record_trial_result", authorization=authorization
-                    )
-                ),
-                "can_complete_retrospective": bool(
-                    row.project.status == ProjectStatus.RETROSPECTIVE
-                    and row.status == TrialStatus.RETROSPECTIVE
-                    and row.failure_category != EXTERNAL
-                    and trial_operation(
-                        actor,
-                        row.project,
-                        "complete_trial_retrospective",
-                        authorization=authorization,
-                    )
-                ),
-                "can_record_failure": bool(
-                    row.project.status == ProjectStatus.TRIAL
-                    and row.status == TrialStatus.IN_PROGRESS
-                    and trial_operation(
-                        actor, row.project, "record_trial_failure", authorization=authorization
-                    )
-                ),
-                "can_record_failure_review": bool(
-                    row.project.status == ProjectStatus.TRIAL
-                    and row.status == TrialStatus.IN_PROGRESS
-                    and trial_operation(
-                        actor, row.project, "record_trial_failure", authorization=authorization
-                    )
-                    and trial_operation(
-                        actor,
-                        row.project,
-                        "complete_trial_retrospective",
-                        authorization=authorization,
-                    )
-                ),
+                **_trial_action_flags(actor, row, authorization),
                 "failure_reason": row.failure_reason,
                 "flow_revision": row.project.flow_revision,
                 "responsibility": row.responsibility,
@@ -447,12 +375,16 @@ def trials(
 
 
 def trial_detail(actor, project_id):
-    authorization = ProjectReadAuthorization(actor)
+    authorization = ProjectReadAuthorization(actor, check_trial_role=True)
     project = project_for_actor(
         actor, project_id, authorization=authorization, include_members=True
     )
-    require_trial_view(actor, project, authorization=authorization)
-    trial = get_object_or_404(ProjectTrial, project=project)
+    rows = ProjectTrial.objects.filter(project=project)
+    if not _has_trial_history(actor, project, authorization):
+        if "trial_review" not in authorization.member_permissions_for_project(actor, project.pk):
+            raise PermissionDenied
+        rows = _pending_reviews(rows)
+    trial = get_object_or_404(rows)
     return _trial_result(trial, actor, authorization=authorization)
 
 
@@ -469,25 +401,6 @@ def _locked_trial_for_actor(actor, trial_id, operation):
     # 审计和最终响应均使用同一加锁实例，避免第二次流转后读到缓存的复盘中状态。
     trial.project = project
     return project, trial
-
-
-def authorize_result_material(actor, project, payload):
-    if (
-        project.flow_revision == 7
-        and payload["result"] == TrialResult.FAILURE
-        and any(
-            (payload.get(field) or "").strip()
-            for field in (
-                "responsibility",
-                "material_url",
-                "retrospective_content",
-                "lessons_learned",
-                "improvement_actions",
-            )
-        )
-        and not trial_operation(actor, project, "complete_trial_retrospective")
-    ):
-        raise PermissionDenied
 
 
 def _check_trial_version(trial, version):
@@ -655,13 +568,7 @@ def record_trial_result(actor, trial_id, data):
     if actor is None:
         raise PermissionDenied
     payload = validated(TrialResultInput, data)
-    operation = (
-        "record_trial_failure"
-        if payload["result"] == TrialResult.FAILURE
-        else "record_trial_result"
-    )
-    project, trial = _locked_trial_for_actor(actor, trial_id, operation)
-    authorize_result_material(actor, project, payload)
+    project, trial = _locked_trial_for_actor(actor, trial_id, "record_trial_result")
     if project.flow_revision == 7:
         from .trial_revision7 import save_trial_result
 
@@ -746,29 +653,28 @@ def complete_trial_retrospective(actor, trial_id, data):
         from .trial_revision7 import save_trial_result
 
         return save_trial_result(actor, project, trial, payload, completing=True)
-    if (
-        not (payload.get("failure_reason") or "").strip()
-        or not (payload.get("retrospective_content") or "").strip()
-    ):
-        raise HttpError(422, "试标失败必须填写失败原因和失败复盘内容")
-    payload["material_url"] = payload.get("material_url") or ""
     _check_trial_version(trial, payload["version"])
     if trial.status != TrialStatus.RETROSPECTIVE or trial.result != TrialResult.FAILURE:
         raise HttpError(409, "当前试标没有待确认的失败复盘")
     if project.status != ProjectStatus.RETROSPECTIVE:
         raise HttpError(409, "项目尚未进入复盘")
+    if not (payload.get("retrospective_content") or "").strip():
+        raise HttpError(422, "请填写失败复盘内容")
+    before, fill_note = prepare_legacy_review(trial, payload)
+    payload["material_url"] = payload.get("material_url") or trial.material_url
     check_url(payload["material_url"])
-    _finish_failed_trial(actor, project, trial, payload)
+    _finish_failed_trial(actor, project, trial, payload, before=before, reason=fill_note)
     return _trial_result(trial, actor)
 
 
-def _finish_failed_trial(actor, project, trial, payload, *, completed_at=None):
+def _finish_failed_trial(
+    actor, project, trial, payload, *, completed_at=None, before=None, reason=""
+):
     """Finish a validated review while the caller holds both rows in one transaction."""
-    before = {"status": trial.status, "result": trial.result, "version": trial.version}
+    before = before or {"status": trial.status, "result": trial.result, "version": trial.version}
     trial.status = TrialStatus.FAILED
     completed_at = completed_at or timezone.now()
     trial.retrospective_completed_at = completed_at
-    trial.failure_reason = payload["failure_reason"]
     trial.retrospective_content = payload["retrospective_content"]
     trial.material_url = payload["material_url"].strip()
     trial.version += 1
@@ -777,6 +683,7 @@ def _finish_failed_trial(actor, project, trial, payload, *, completed_at=None):
             "status",
             "retrospective_completed_at",
             "failure_reason",
+            "responsibility",
             "retrospective_content",
             "material_url",
             "version",
@@ -791,7 +698,7 @@ def _finish_failed_trial(actor, project, trial, payload, *, completed_at=None):
         action="project.trial_retrospective_completed",
         ended_at=completed_at,
     )
-    _audit_trial(actor, trial, action="trial.retrospective_completed", before=before)
+    _audit_trial(actor, trial, action="trial.retrospective_completed", before=before, reason=reason)
     from modules.hr import services as hr_services
 
     hr_services.terminate_project_recruitment_requests(project_id=project.pk, trial_id=trial.pk)

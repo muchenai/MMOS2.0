@@ -44,14 +44,25 @@ def test_phase1_registry_coverage_and_security_invariants():
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
     # Phase 1 no longer exposes the retired external trial approval.
-    assert len(cli_project_extra.operations()) == 51
+    assert len(cli_project_extra.operations()) == 55
+    for command in (
+        "project.manual-close",
+        "acceptance.batch-approve.preview",
+        "acceptance.batch-approve",
+    ):
+        assert by_id[command]["availability"] == "not_enabled"
+        assert by_id[command]["reason_code"] == "WEB_ONLY"
+        assert command not in cli_project_extra.WRITE_IDS | cli_project_extra.SENSITIVE_IDS
+
+    assert by_id["trial.resources"]["scope"] == "trial:read"
     assert "trial.failure-decision" not in by_id
     assert "trial:failure-decision" not in SCOPE_LABELS
     assert "trial.result" in by_id and "trial.correction" in by_id
     assert len(cli_execution.operations()) == 57
     assert by_id["application.new-people-options"]["scope"] == "application:read"
     assert by_id["application.unified"]["scope"] == "application:unified"
-    assert len(cli_output_attendance.operations()) == 65
+    assert len(cli_output_attendance.operations()) == 66
+    assert by_id["attendance.project.member"]["scope"] == "attendance:read"
     assert len(cli_operating.operations()) == 24
     assert len(cmds) >= 262
 
@@ -150,6 +161,7 @@ def test_phase1_registry_coverage_and_security_invariants():
                 "customer-contact-options",
                 "customer-projects",
                 "customer-visits",
+                "customer-visit-contact-options",
             )
         ) or any(
             s in rel
@@ -390,6 +402,18 @@ def test_phase1_sensitive_plan_lifecycle_and_stale_rejection(client, ctx, settin
     )
     assert direct.status_code == 409
     assert direct.json()["error"]["code"] == "CONFIRMATION_REQUIRED"
+
+    retired = post(
+        client,
+        PLANS,
+        {
+            "command_id": "project.member-permissions.update",
+            "operation_revision": "1",
+            "params": {**payload, "defaults": {"PA": ["trial_pass"], "QA": []}},
+        },
+        **headers,
+    )
+    assert retired.status_code == 422, retired.content
 
     # Plan -> ERP Session Confirm -> Execute -> Idempotent Replay
     planned = post(

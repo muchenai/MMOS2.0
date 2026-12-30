@@ -19,7 +19,7 @@ export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
 export type ApplicationQuery = Query & { stage?: ApplicationStage; pm_id?: number };
 export class ApiError extends Error {
   status: number;
-  validationFields: { name: string; type: string }[];
+  validationFields: { name: string; type: string; row?: number }[];
   constructor(status: number, detail: unknown) {
     super(errorText(detail, status));
     this.status = status;
@@ -27,7 +27,8 @@ export class ApiError extends Error {
     this.validationFields = status === 422 && Array.isArray(detail) ? detail.flatMap(item => {
       if (!item || typeof item !== "object" || !Array.isArray(item.loc)) return [];
       const name: unknown = item.loc.at(-1);
-      return typeof name === "string" ? [{ name, type: typeof item.type === "string" ? item.type : "" }] : [];
+      const index = item.loc.at(-3) === "items" ? item.loc.at(-2) : undefined;
+      return typeof name === "string" ? [{ name, ...(typeof index === "number" ? { row: index } : {}), type: typeof item.type === "string" ? item.type : "" }] : [];
     }) : [];
   }
 }
@@ -95,6 +96,10 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  memberAttendance: (project_id: number, month: string, offset: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-attendance", {
+      params: { path: { project_id }, query: { month, offset, limit: 20 } }, signal,
+    })),
   memberProgress: (project_id: number, section: "acceptance" | "recruitment" | "output", offset: number, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-progress/{section}", {
       params: { path: { project_id, section }, query: { offset, limit: 20 } }, signal,
@@ -146,6 +151,8 @@ export const api = {
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/children", {
       params: { path: { project_id }, query }, signal,
     })),
+  closeProject: (project_id: number, body: Schema["ProjectManualClose"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/manual-close", { params: { path: { project_id } }, body })),
   project: (project_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/projects/{project_id}", {
@@ -250,6 +257,18 @@ export const api = {
         signal,
       }),
     ),
+  trialResources: (trial_id: number, kind: "recommendation" | "secondment", signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/trials/{trial_id}/resources", {
+      params: { path: { trial_id }, query: { kind } }, signal,
+    })),
+  recommendTrialPeople: (trial_id: number, body: Schema["RecommendationRequestInput"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/resource-recommendations", {
+      params: { path: { trial_id } }, body,
+    })),
+  requestTrialSecondment: (trial_id: number, body: Schema["SecondmentRequestInput"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/secondment-requests", {
+      params: { path: { trial_id } }, body,
+    })),
   projectFilterOptions: (kind: ProjectFilterKind, search: string, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/filter-options/{kind}", {
       params: { path: { kind }, query: { search, offset: 0, limit: 100 } }, signal,
@@ -352,6 +371,12 @@ export const api = {
     result(erpApi.POST("/api/v1/organization/positions", { body })),
   updatePosition: (position_id: number, body: Schema["PositionUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),
+  companies: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/organization/companies", { signal })),
+  createCompany: (body: Schema["CompanyInput"]) =>
+    result(erpApi.POST("/api/v1/organization/companies", { body })),
+  updateCompany: (company_id: number, body: Schema["CompanyUpdateInput"]) =>
+    result(erpApi.PATCH("/api/v1/organization/companies/{company_id}", { params: { path: { company_id } }, body })),
   customers: (query: Query, signal: AbortSignal) =>
     financialResponse(result(
       erpApi.GET("/api/v1/annotation-projects/customers", {

@@ -187,6 +187,10 @@ LATER_OPERATION_CODES = frozenset(
         "payroll.manage_commission_ledgers",
         "payroll.view_social_security",
         "payroll.manage_social_security",
+        "payroll.view_cost_grade_standards",
+        "payroll.manage_cost_grade_standards",
+        "payroll.view_cost_grade_mappings",
+        "payroll.publish_cost_grade_reevaluation",
         # Payroll Phase 2 (2.17.0) closed loops.
         "payroll.confirm_liability_bills",
         "payroll.confirm_profit_commissions",
@@ -231,8 +235,7 @@ LATER_OPERATION_CODES = frozenset(
         "annotation.extract_personnel_schedule",
         "annotation.leave_personnel_schedule",
         # Per-project member delegation (81e650c2, c7d6c7b5).
-        "annotation.delegate_project_member_trial_pass",
-        "annotation.delegate_project_member_trial_fail",
+        "annotation.delegate_project_member_management_link",
         "annotation.delegate_project_member_trial_review",
         "annotation.delegate_project_member_output_config",
         "annotation.delegate_project_member_acceptance",
@@ -301,6 +304,7 @@ LATER_OPERATION_CODES = frozenset(
         "payroll.export_tax_filing",
         "payroll.prepare_tax_filing",
         "annotation.view_project_cost_details",
+        "annotation.close_project_manually",
         # Organization maintenance.
         "organization.view_work_locations",
         "organization.create_work_location",
@@ -440,21 +444,16 @@ DEPENDENCIES = {
     "return_acceptance": ("annotation.view_project", "annotation.view_acceptance"),
     "view_acceptance_history": ("annotation.view_project", "annotation.view_acceptance"),
     "view_settlement_summary": ("annotation.view_project",),
-    "view_settlement_invoice": ("annotation.view_project",),
-    "view_settlement_receipt": ("annotation.view_project",),
-    "view_settlement_receivable": ("annotation.view_project",),
-    "create_settlement_invoice": ("annotation.view_project", "annotation.view_settlement_invoice"),
-    "reverse_settlement_invoice": ("annotation.view_project", "annotation.view_settlement_invoice"),
-    "create_settlement_receipt": ("annotation.view_project", "annotation.view_settlement_receipt"),
-    "allocate_settlement_receipt": (
-        "annotation.view_project",
-        "annotation.view_settlement_receipt",
-    ),
-    "reverse_settlement_receipt": ("annotation.view_project", "annotation.view_settlement_receipt"),
-    "reverse_settlement_allocation": (
-        "annotation.view_project",
-        "annotation.view_settlement_receipt",
-    ),
+    # 开票、回款台账与查看项目解绑（FIN-019，2026-12-28 产品口径）。
+    "view_settlement_invoice": (),
+    "view_settlement_receipt": (),
+    "view_settlement_receivable": (),
+    "create_settlement_invoice": ("annotation.view_settlement_invoice",),
+    "reverse_settlement_invoice": ("annotation.view_settlement_invoice",),
+    "create_settlement_receipt": ("annotation.view_settlement_receipt",),
+    "allocate_settlement_receipt": ("annotation.view_settlement_receipt",),
+    "reverse_settlement_receipt": ("annotation.view_settlement_receipt",),
+    "reverse_settlement_allocation": ("annotation.view_settlement_receipt",),
 }
 
 
@@ -464,7 +463,7 @@ def test_catalog_extends_43_operations_without_automatic_grants():
     assert len(BASE_BUSINESS_CODES) == 100
     assert "annotation.void_project" not in BUSINESS_CATALOG
     assert len(QUOTATION_AMENDMENT_SCOPES) == 5
-    assert len(LATER_OPERATION_CODES) == 155
+    assert len(LATER_OPERATION_CODES) == 159
     # Field-level finance codes are pinned by test_finance_field_permissions.
     assert len(FINANCE_PERMISSION_CODES) == 392
     assert all(
@@ -525,9 +524,12 @@ def test_catalog_extends_43_operations_without_automatic_grants():
         "approval.configure_project_approval",
         "approval.reassign_project_approval",
     }
-    assert len(BUSINESS_CATALOG) == 711
+    assert len(BUSINESS_CATALOG) == 715
     # 审批只读查询也已接入；回写与重试仍 pending，接入不代表自动授权。
-    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 709
+    assert sum(item.integration_status == "integrated" for item in BUSINESS_CATALOG.values()) == 713
+    assert services.business_permission_dependencies("annotation.close_project_manually") == (
+        "annotation.view_project",
+    )
     assert services.business_permission_dependencies("payroll.maintain_cost_grade_rates") == (
         "payroll.view_position_costs",
     )

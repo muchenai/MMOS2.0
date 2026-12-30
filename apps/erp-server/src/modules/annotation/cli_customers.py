@@ -19,7 +19,11 @@ from erp_server.cli_helpers import (
     write_spec,
 )
 from erp_server.command_contracts import OperationSpec, SensitivePreview
-from modules.iam.services import require_finance_workspace
+from modules.iam.services import (
+    finance_field_access,
+    require_finance_fields,
+    require_finance_workspace,
+)
 from modules.organization.services import lock_structure_mutation
 
 from .customer_companies_schemas import (
@@ -42,6 +46,7 @@ from .customer_contacts_schemas import (
     CustomerProjectPage,
     CustomerVisitCreate,
     CustomerVisitHistoryPage,
+    CustomerVisitLedger,
     CustomerVisitOut,
     CustomerVisitPage,
     CustomerVisitSummary,
@@ -113,6 +118,16 @@ class VisitPageInput(OffsetPageInput):
     visit_id: PositiveId
 
 
+class VisitLedgerInput(OffsetPageInput):
+    customer_id: PositiveId
+    company_id: PositiveId | None = None
+
+
+class VisitContactOptionsInput(SearchPageInput):
+    customer_id: PositiveId
+    company_id: PositiveId
+
+
 CustomerUpdateCliInput = strict_input_from(
     "CliCustomerUpdateInput",
     CustomerInput,
@@ -141,7 +156,11 @@ CustomerContactUpdateCliInput = strict_input_from(
 CustomerVisitCreateCliInput = strict_input_from(
     "CliCustomerVisitCreateInput",
     CustomerVisitCreate,
-    extra_fields={"contact_id": (PositiveId, ...)},
+    extra_fields={
+        "contact_id": (PositiveId, ...),
+        "customer_id": (PositiveId | None, None),
+        "company_id": (PositiveId | None, None),
+    },
 )
 CustomerVisitUpdateCliInput = strict_input_from(
     "CliCustomerVisitUpdateInput",
@@ -151,7 +170,7 @@ CustomerVisitUpdateCliInput = strict_input_from(
 
 
 # ---------------------------------------------------------------------------
-# Operation Specs (27 commands)
+# Operation Specs (29 commands)
 # ---------------------------------------------------------------------------
 
 _READ_SPECS: tuple[OperationSpec, ...] = (
@@ -280,6 +299,24 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         f"GET {_PREFIX}customer-projects",
         group="customer",
         title_zh="客户关联项目列表",
+    ),
+    read_spec(
+        "customer-visit.list",
+        "customer-visit:read",
+        VisitLedgerInput,
+        paged_output(CustomerVisitLedger),
+        f"GET {_PREFIX}customer-visits",
+        group="customer",
+        title_zh="客户拜访记录列表",
+    ),
+    read_spec(
+        "customer-visit.contact-options",
+        "customer-visit:read",
+        VisitContactOptionsInput,
+        paged_output(CustomerContactOptions),
+        f"GET {_PREFIX}customer-visit-contact-options",
+        group="customer",
+        title_zh="拜访联系人选项",
     ),
     read_spec(
         "customer-visit.history",
@@ -466,6 +503,10 @@ def cli_read(actor, command_id: str, params: dict):
         )
     if command_id == "customer-projects.list":
         return with_pagination(services.customer_projects(actor, **params), params)
+    if command_id == "customer-visit.list":
+        return with_pagination(services.customer_visit_ledger(actor, **params), params)
+    if command_id == "customer-visit.contact-options":
+        return with_pagination(services.customer_visit_contact_options(actor, **params), params)
     if command_id == "customer-visit.history":
         return with_pagination(
             services.customer_visit_history(
@@ -512,9 +553,13 @@ def cli_write(actor, command_id: str, params: dict):
         out = services.update_customer_contact(actor, contact_id, body)
         return {"contact_id": contact_id}, out
     if command_id == "customer-contact.visits.create":
-        contact_id = params["contact_id"]
-        body = {k: v for k, v in params.items() if k != "contact_id"}
-        out = services.create_customer_visit(actor, contact_id, body)
+        body = dict(params)
+        contact_id = body.pop("contact_id")
+        customer_id = body.pop("customer_id", None)
+        company_id = body.pop("company_id", None)
+        out = services.create_customer_visit(
+            actor, contact_id, body, customer_id=customer_id, company_id=company_id
+        )
         return {"visit_id": out["id"]}, out
     if command_id == "customer-visit.update":
         visit_id = params["visit_id"]
@@ -527,8 +572,12 @@ def cli_write(actor, command_id: str, params: dict):
 def cli_write_result(actor, command_id: str, reference: dict):
     from . import services
     from .models import CustomerContactVisit
+    from .use_cases.customer_access import require_customer_operation
     from .use_cases.customer_contacts import _require, _visit_out
 
+    if command_id in {"customer.sync.retry", "customer-company.sync.retry"}:
+        require_customer_operation(actor, "edit_customer", require_view=True)
+        require_finance_workspace(actor)
     if command_id in {"customer.create", "customer.update", "customer.sync.retry"}:
         return services.customer_detail(actor, reference["customer_id"])
     if command_id in {"customer-company.create", "customer-company.sync.retry"}:
@@ -541,7 +590,6 @@ def cli_write_result(actor, command_id: str, reference: dict):
             CustomerContactVisit.objects.select_related("contact__company"),
             pk=reference["visit_id"],
         )
-        services.customer_contact_detail(actor, visit.contact_id)
         return _visit_out(visit)
     raise ValueError(f"Unknown customer write result: {command_id}")
 
@@ -551,10 +599,22 @@ def cli_write_result(actor, command_id: str, reference: dict):
 # ---------------------------------------------------------------------------
 
 
+def _preview_field(actor, field, value, snapshot):
+    # Confirmation compares bindings and reuses saved impact. A revoked field
+    # must invalidate the old preview even if the underlying record is unchanged.
+    if finance_field_access(actor, "customer")[field]["read"] == "full":
+        return value, facts_digest(snapshot)
+    return None, facts_digest((snapshot, "hidden"))
+
+
 def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from .models import Customer, CustomerCompany
     from .use_cases.customer_access import require_customer_operation
-    from .use_cases.customer_companies import _require_unreferenced, company_snapshot
+    from .use_cases.customer_companies import (
+        _require_unreferenced,
+        company_snapshot,
+        require_company_write,
+    )
 
     spec = SPECS_BY_ID[command_id]
     canonical = spec.input_schema.model_validate(params).model_dump(mode="json", exclude_unset=True)
@@ -564,7 +624,6 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "customer.delete":
         require_customer_operation(actor, "delete_customer", require_view=True)
-        require_finance_workspace(actor)
         qs = Customer.objects.select_for_update() if lock else Customer.objects
         customer = get_object_or_404(qs, pk=canonical["customer_id"])
         if customer.version != canonical["version"]:
@@ -576,31 +635,27 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             "version": customer.version,
             "status": customer.status,
         }
+        name, digest = _preview_field(actor, "customer_name", customer.customer_name, state)
         return SensitivePreview(
             canonical,
             {
                 "customer_id": customer.pk,
                 "version": customer.version,
-                "facts_digest": facts_digest(state),
+                "facts_digest": digest,
             },
             {
                 "action": command_id,
                 "customer_id": customer.pk,
-                "name": customer.customer_name,
+                "name": name,
                 "version": customer.version,
             },
         )
 
     if command_id == "customer-company.update":
-        require_customer_operation(actor, "view_customers")
-        require_finance_workspace(actor)
-        body_keys = set(canonical) - {"company_id", "version"}
-        if not body_keys:
+        body = {key: value for key, value in canonical.items() if key != "company_id"}
+        require_company_write(actor, body, creating=False)
+        if set(body) == {"version"}:
             raise HttpError(422, "请提供需要修改的公司主体字段")
-        if "status" in body_keys:
-            require_customer_operation(actor, "set_customer_status", require_view=True)
-        if body_keys - {"status"}:
-            require_customer_operation(actor, "edit_customer", require_view=True)
         qs = CustomerCompany.objects.select_related("customer")
         company = get_object_or_404(
             qs.select_for_update() if lock else qs, pk=canonical["company_id"]
@@ -609,18 +664,18 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             raise HttpError(409, "公司主体资料已更新，请重新读取后保存")
         if company.status == "INACTIVE" and canonical.get("status") == "ACTIVE":
             raise HttpError(409, "已停用公司主体不能重新启用")
-        snap = company_snapshot(company)
+        status, digest = _preview_field(actor, "status", company.status, company_snapshot(company))
         return SensitivePreview(
             canonical,
             {
                 "company_id": company.pk,
                 "version": company.version,
-                "facts_digest": facts_digest(snap),
+                "facts_digest": digest,
             },
             {
                 "action": command_id,
                 "company_id": company.pk,
-                "from_status": company.status,
+                "from_status": status,
                 **{
                     k: v
                     for k, v in canonical.items()
@@ -633,7 +688,6 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 
     if command_id == "customer-company.delete":
         require_customer_operation(actor, "delete_customer", require_view=True)
-        require_finance_workspace(actor)
         qs = CustomerCompany.objects.select_related("customer")
         company = get_object_or_404(
             qs.select_for_update() if lock else qs, pk=canonical["company_id"]
@@ -641,18 +695,20 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         if company.version != canonical["version"]:
             raise HttpError(409, "公司主体资料已更新，请重新读取后删除")
         _require_unreferenced(company)
-        snap = company_snapshot(company)
+        name, digest = _preview_field(
+            actor, "customer_name", company.short_name, company_snapshot(company)
+        )
         return SensitivePreview(
             canonical,
             {
                 "company_id": company.pk,
                 "version": company.version,
-                "facts_digest": facts_digest(snap),
+                "facts_digest": digest,
             },
             {
                 "action": command_id,
                 "company_id": company.pk,
-                "name": company.short_name,
+                "name": name,
                 "version": company.version,
             },
         )
@@ -663,17 +719,20 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
 def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dict, impact: dict):
     from . import services
     from .use_cases.customer_access import require_customer_operation
+    from .use_cases.customer_companies import require_company_write
 
-    if command_id == "customer.delete":
+    if command_id in {"customer.delete", "customer-company.delete"}:
         require_customer_operation(actor, "delete_customer", require_view=True)
-        require_finance_workspace(actor)
-        return {"customer_id": params["customer_id"]}
+        if impact.get("name") is not None:
+            require_finance_fields(actor, "customer", ["customer_name"], action="view")
+        key = "customer_id" if command_id == "customer.delete" else "company_id"
+        return {key: params[key]}
     if command_id == "customer-company.update":
+        body = {key: value for key, value in params.items() if key != "company_id"}
+        require_company_write(actor, body, creating=False)
+        if impact.get("from_status") is not None:
+            require_finance_fields(actor, "customer", ["status"], action="view")
         return services.customer_company_detail(actor, params["company_id"])
-    if command_id == "customer-company.delete":
-        require_customer_operation(actor, "delete_customer", require_view=True)
-        require_finance_workspace(actor)
-        return {"company_id": params["company_id"]}
     raise ValueError(f"Unknown customer sensitive authorize_plan: {command_id}")
 
 
@@ -705,12 +764,10 @@ def sensitive_result(actor, command_id: str, reference: dict):
 
     if command_id == "customer.delete":
         require_customer_operation(actor, "delete_customer", require_view=True)
-        require_finance_workspace(actor)
         return {"customer_id": reference["customer_id"], "deleted": True}
     if command_id == "customer-company.update":
         return services.customer_company_detail(actor, reference["company_id"])
     if command_id == "customer-company.delete":
         require_customer_operation(actor, "delete_customer", require_view=True)
-        require_finance_workspace(actor)
         return {"company_id": reference["company_id"], "deleted": True}
     raise ValueError(f"Unknown customer sensitive result: {command_id}")

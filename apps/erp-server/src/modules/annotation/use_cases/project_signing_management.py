@@ -21,8 +21,8 @@ from ..models import Project, ProjectSigning, ProjectSigningRevision
 from ..models.project_flow import ProjectWorkItem
 from ..project_status import TERMINAL_PROJECT_STATUSES
 from ..signing_schemas import ProjectSigningUpdate
-from .access import visible_projects
-from .project_read_authorization import ProjectReadAuthorization
+from .access import project_for_actor, visible_projects
+from .project_read_authorization import ProjectReadAuthorization, member_permissions_for_project
 
 VIEW = "annotation.view_project_signing"
 MANAGE = "annotation.manage_project_signing"
@@ -159,8 +159,8 @@ def _name(actor):
     return user_display_names([actor.pk])[actor.pk] if actor else ""
 
 
-def signing_snapshot(row):
-    file = row.signing_file
+def signing_snapshot(row, *, member_only=False):
+    file = None if member_only else row.signing_file
     return {
         "required": row.required,
         "state": row.state,
@@ -168,20 +168,22 @@ def signing_snapshot(row):
         "aidp_project_id": row.aidp_project_id,
         "aidp_subproject_id": row.aidp_subproject_id,
         "signing_confirmed_at": row.signing_confirmed_at,
-        "signing_file_id": row.signing_file_id,
+        "signing_file_id": file.pk if file else None,
         "signing_file_name": file.original_name if file else "",
         "signing_file_content_type": file.content_type if file else "",
-        "remarks": row.remarks,
+        "remarks": "" if member_only else row.remarks,
     }
 
 
-def _result(actor, project, row, *, authorization=None):
+def _result(actor, project, row, *, authorization=None, member_only=False):
     auth = authorization or ProjectReadAuthorization(actor)
-    quote_read = auth.has_permission(
+    quote_read = not member_only and auth.has_permission(
         actor, "annotation.view_quotation", owner_person_id=project.pm_id
     )
     if row:
-        snapshot = signing_snapshot(row)
+        # A project grant covers the current signing facts, never files or revision snapshots.
+        snapshot = signing_snapshot(row, member_only=member_only)
+        revisions = () if member_only else row.revisions.all()
         history = [
             {
                 "id": rev.pk,
@@ -194,7 +196,7 @@ def _result(actor, project, row, *, authorization=None):
                 "before": rev.before,
                 "after": rev.after,
             }
-            for rev in row.revisions.all()
+            for rev in revisions
         ]
     else:
         required = project.customer.requires_quotation_signing
@@ -214,6 +216,7 @@ def _result(actor, project, row, *, authorization=None):
     return {
         **snapshot,
         "project_id": project.pk,
+        "evidence_restricted": member_only,
         "updated_by_name": _name(row.updated_by) if row else "",
         "updated_at": row.updated_at if row else None,
         "can_manage": can_manage_project_signing(actor, project, authorization=auth),
@@ -223,32 +226,28 @@ def _result(actor, project, row, *, authorization=None):
 
 
 def project_signing(actor, project_id):
-    project = signing_project(actor, project_id)
+    auth = ProjectReadAuthorization(actor)
+    project = project_for_actor(actor, project_id, authorization=auth, include_members=True)
+    owner = "self" if auth.person_id == project.pm_id else "other"
+    member_only = owner not in signing_scope_owners(actor, authorization=auth)
+    if member_only and "signing_read" not in member_permissions_for_project(
+        auth, actor, project_id
+    ):
+        raise PermissionDenied
     row = (
         ProjectSigning.objects.select_related("signing_file", "updated_by")
         .filter(project=project)
         .first()
     )
-    return _result(actor, project, row)
+    return _result(actor, project, row, authorization=auth, member_only=member_only)
 
 
 def _reevaluate_startup(actor, project):
     if project.flow_revision != 7 or project.status != "WAITING_START":
         return
-    from ..models.project_flow import ProjectFlowEvent
-    from .project_startup import enqueue_project_startup
+    from .project_startup import enqueue_project_startup, reset_project_startup_event
 
-    ProjectFlowEvent.objects.update_or_create(
-        source_key=f"startup:{project.pk}",
-        defaults={
-            "project": project,
-            "actor": actor,
-            "kind": "STARTUP",
-            "status": "PENDING",
-            "attempts": 0,
-            "error_code": "",
-        },
-    )
+    reset_project_startup_event(project, actor)
     enqueue_project_startup(project.pk)
 
 
@@ -285,7 +284,6 @@ def update_project_signing(actor, project_id, data, *, prepared=None):
         if receipt:
             if receipt.payload_hash != digest:
                 raise HttpError(409, "请求标识已用于其他签单资料")
-            _reevaluate_startup(actor, project)
             return _result(actor, project, existing)
     if prepared is None:
         prepared = prepare_file_reference(
@@ -305,7 +303,6 @@ def update_project_signing(actor, project_id, data, *, prepared=None):
         if receipt:
             if receipt.payload_hash != digest:
                 raise HttpError(409, "请求标识已用于其他签单资料")
-            _reevaluate_startup(actor, project)
             return _result(actor, project, row)
         validate_signing_change(row.state, row.version, payload)
         file = validate_file_reference(

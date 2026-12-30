@@ -3,12 +3,52 @@
 import ast
 import importlib.util
 import json
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_BASELINE = "scripts/legacy_retirement_baseline.json"
+AGENTS_FILE = "AGENTS.md"
+AGENTS_MAX_BYTES = 16384
+ALLOWED_LOCKFILE_PATHS = frozenset({"pnpm-lock.yaml", "apps/erp-server/uv.lock"})
+KNOWN_LOCKFILE_NAMES = frozenset(
+    {
+        "pnpm-lock.yaml",
+        "uv.lock",
+        "package-lock.json",
+        "yarn.lock",
+        "npm-shrinkwrap.json",
+        "bun.lock",
+        "bun.lockb",
+        "poetry.lock",
+        "Pipfile.lock",
+        "pdm.lock",
+    }
+)
+LOCKFILE_SCAN_IGNORED_DIRS = frozenset(
+    {
+        ".git",
+        "node_modules",
+        ".venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "dist",
+    }
+)
+SCHEME_PREFIX_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+MD_REF_DEF_RE = re.compile(r"(?m)^[ ]{0,3}\[([^\]\r\n]+)\]:[ \t]*(?:<([^>\r\n]+)>|([^\s\r\n]+))")
+MD_REF_USE_RE = re.compile(r"\[([^\]\r\n]+)\]\[([^\]\r\n]*)\]")
+INLINE_CODE_RE = re.compile(r"`([^`\r\n]+)`")
+BARE_URL_RE = re.compile(r"https?://[^\s<>\"'`\u3000-\u303f\uff00-\uffef]+")
+AGENTS_DOCS_LINK_RE = re.compile(
+    r"(?<![\w:/\\.-])(?:\./)?(docs/[^\s`\"'<>()\[\]*,;，。；：、（）【】《》]+\.md)(?![\w-]|\.\w)"
+)
 DJANGO_PERMISSION_CALLS = frozenset(
     {
         "has_perm",
@@ -118,7 +158,252 @@ def check_legacy_retirement_ratchet(root: Path | None = None) -> tuple[list[str]
     return errors, notes
 
 
-def main():
+def _is_lockfile_name(filename: str) -> bool:
+    return filename in KNOWN_LOCKFILE_NAMES or filename.endswith(".lock")
+
+
+def check_competing_lockfiles(root: Path | None = None) -> list[str]:
+    """Fail when unexpected lockfiles appear in the tree or git index, or scanning fails."""
+    base = root or ROOT
+    errors: list[str] = []
+    seen_bad: set[str] = set()
+
+    def record_if_disallowed(rel: str) -> None:
+        if rel not in ALLOWED_LOCKFILE_PATHS and rel not in seen_bad:
+            seen_bad.add(rel)
+            errors.append(
+                f"禁止提交竞争或非白名单锁文件：{rel}"
+                "（本仓仅允许 pnpm-lock.yaml 与 apps/erp-server/uv.lock）"
+            )
+
+    def on_walk_error(exc: OSError) -> None:
+        target = exc.filename or str(base)
+        errors.append(f"锁文件扫描失败（fail-closed）：无法读取 {target}（{exc.strerror or exc}）")
+
+    for dirpath, dirnames, filenames in os.walk(base, onerror=on_walk_error):
+        dirnames[:] = sorted(d for d in dirnames if d not in LOCKFILE_SCAN_IGNORED_DIRS)
+        for filename in sorted(filenames):
+            if _is_lockfile_name(filename):
+                rel = (Path(dirpath) / filename).relative_to(base).as_posix()
+                record_if_disallowed(rel)
+
+    if (base / ".git").exists():
+        try:
+            listed = subprocess.run(
+                ["git", "-C", str(base), "ls-files", "-z"],
+                capture_output=True,
+                check=False,
+            )
+        except OSError as exc:
+            errors.append(f"锁文件扫描失败（fail-closed）：无法执行 git ls-files（{exc}）")
+        else:
+            if listed.returncode != 0:
+                detail = listed.stderr.decode("utf-8", errors="replace").strip()
+                errors.append(
+                    f"锁文件扫描失败（fail-closed）：git ls-files 返回 {listed.returncode} {detail}"
+                )
+            else:
+                for rel in sorted(
+                    item for item in listed.stdout.decode("utf-8").split("\0") if item
+                ):
+                    if _is_lockfile_name(Path(rel).name):
+                        record_if_disallowed(rel)
+
+    return errors
+
+
+def _mask_span(chars: list[str], start: int, end: int) -> None:
+    for offset in range(start, end):
+        if chars[offset] not in "\r\n":
+            chars[offset] = " "
+
+
+def _normalize_repo_doc_ref(raw_target: str) -> str | None:
+    target = raw_target.strip()
+    if not target or target.startswith("//") or SCHEME_PREFIX_RE.match(target):
+        return None
+    path_part = target.split("#", 1)[0].split("?", 1)[0]
+    decoded = unquote(path_part)
+    while decoded.startswith("./"):
+        decoded = decoded[2:]
+    if decoded.startswith("docs/") and decoded.endswith(".md"):
+        return decoded
+    return None
+
+
+def _find_link_label_start(text: str, close_bracket: int) -> int | None:
+    depth = 0
+    pos = close_bracket - 1
+    while pos >= 0:
+        ch = text[pos]
+        if ch in "\r\n":
+            return None
+        if ch == "]":
+            depth += 1
+        elif ch == "[":
+            if depth == 0:
+                return pos
+            depth -= 1
+        pos -= 1
+    return None
+
+
+def _scan_markdown_links(text: str) -> tuple[list[str], str]:
+    """Extract raw Markdown link destinations and mask links (including labels) from text."""
+    targets: list[str] = []
+    masked = list(text)
+    pos = 0
+    length = len(text)
+    while True:
+        idx = text.find("](", pos)
+        if idx == -1:
+            break
+        cur = idx + 2
+        while cur < length and text[cur] in " \t":
+            cur += 1
+        if cur >= length:
+            break
+        dest_start = cur
+        if text[cur] == "<":
+            end_angle = text.find(">", cur + 1)
+            newline = text.find("\n", cur + 1)
+            if end_angle == -1 or (newline != -1 and newline < end_angle):
+                pos = idx + 2
+                continue
+            raw_target = text[cur + 1 : end_angle].strip()
+            close_paren = text.find(")", end_angle + 1)
+            span_end = close_paren + 1 if close_paren != -1 else end_angle + 1
+        else:
+            depth = 0
+            dest_end = cur
+            while dest_end < length:
+                ch = text[dest_end]
+                if ch in "\r\n":
+                    break
+                if ch == "\\" and dest_end + 1 < length:
+                    dest_end += 2
+                    continue
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif ch in " \t" and depth == 0:
+                    break
+                dest_end += 1
+            raw_target = text[dest_start:dest_end].strip()
+            span_end = dest_end
+            while span_end < length and text[span_end] not in ")\r\n":
+                span_end += 1
+            if span_end < length and text[span_end] == ")":
+                span_end += 1
+        targets.append(raw_target)
+        label_start = _find_link_label_start(text, idx)
+        mask_start = label_start if label_start is not None else idx + 2
+        _mask_span(masked, mask_start, span_end)
+        pos = max(span_end, idx + 2)
+    return targets, "".join(masked)
+
+
+def _extract_agents_docs_refs(text: str) -> list[str]:
+    """Extract in-repo docs/*.md references from Markdown links, ref-defs, code, and plain text."""
+    refs: list[str] = []
+    masked = list(text)
+    ref_defs: dict[str, str] = {}
+    for match in MD_REF_DEF_RE.finditer(text):
+        label = match.group(1).strip().lower()
+        raw_target = (match.group(2) or match.group(3) or "").strip()
+        ref_defs[label] = raw_target
+        normalized = _normalize_repo_doc_ref(raw_target)
+        if normalized is not None:
+            refs.append(normalized)
+        _mask_span(masked, match.start(), match.end())
+
+    md_targets, after_inline = _scan_markdown_links("".join(masked))
+    for raw_target in md_targets:
+        normalized = _normalize_repo_doc_ref(raw_target)
+        if normalized is not None:
+            refs.append(normalized)
+
+    masked_after_inline = list(after_inline)
+    for match in MD_REF_USE_RE.finditer(after_inline):
+        ref_key = (match.group(2) or match.group(1)).strip().lower()
+        if ref_key in ref_defs:
+            _mask_span(masked_after_inline, match.start(), match.end())
+
+    remaining = BARE_URL_RE.sub(
+        lambda match: " " * len(match.group(0)), "".join(masked_after_inline)
+    )
+    masked_after_code = list(remaining)
+    for match in INLINE_CODE_RE.finditer(remaining):
+        snippet = match.group(1).strip()
+        if not any(ch in snippet for ch in "*<>"):
+            normalized = _normalize_repo_doc_ref(snippet)
+            if normalized is not None:
+                refs.append(normalized)
+                _mask_span(masked_after_code, match.start(), match.end())
+
+    for match in AGENTS_DOCS_LINK_RE.findall("".join(masked_after_code)):
+        normalized = _normalize_repo_doc_ref(match)
+        if normalized is not None:
+            refs.append(normalized)
+    return list(dict.fromkeys(refs))
+
+
+def check_agents_doc(root: Path | None = None) -> list[str]:
+    """Enforce root AGENTS.md <=16384 B and validate single-line in-repo docs/*.md pointers."""
+    base = root or ROOT
+    agents_path = base / AGENTS_FILE
+    if not agents_path.is_file():
+        return [f"缺少根目录规则文件：{AGENTS_FILE}"]
+    raw = agents_path.read_bytes()
+    errors: list[str] = []
+    if len(raw) > AGENTS_MAX_BYTES:
+        errors.append(
+            f"{AGENTS_FILE} 体积超限：{len(raw)} B > {AGENTS_MAX_BYTES} B（16 KB 硬红线）"
+        )
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        errors.append(f"{AGENTS_FILE} 不是有效的 UTF-8 文本")
+        return errors
+    docs_root = (base / "docs").resolve()
+    for ref in _extract_agents_docs_refs(text):
+        rel_path = Path(ref)
+        if ".." in rel_path.parts or "\\" in ref or rel_path.is_absolute():
+            errors.append(f"{AGENTS_FILE} 引用了越界文档路径：{ref}")
+            continue
+        target = (base / rel_path).resolve()
+        if not target.is_relative_to(docs_root) or not target.is_file():
+            errors.append(f"{AGENTS_FILE} 引用了不存在的仓内文档：{ref}")
+    return errors
+
+
+def check_repo_hygiene(root: Path | None = None) -> int:
+    """Run stdlib-only lockfile and AGENTS.md hygiene checks (used by CI changes & static gate)."""
+    print("Competing lockfile check: repo", flush=True)
+    lockfile_errors = check_competing_lockfiles(root)
+    if lockfile_errors:
+        for error in lockfile_errors:
+            print(error, file=sys.stderr, flush=True)
+        return 1
+    print(f"AGENTS.md size and docs pointer check: {AGENTS_FILE}", flush=True)
+    agents_errors = check_agents_doc(root)
+    if agents_errors:
+        for error in agents_errors:
+            print(error, file=sys.stderr, flush=True)
+        return 1
+    return 0
+
+
+def main(argv: list[str] | None = None):
+    args = list(argv or ())
+    if args == ["--repo-hygiene-only"]:
+        return check_repo_hygiene()
+    if args:
+        print(f"Unknown arguments: {' '.join(args)}", file=sys.stderr, flush=True)
+        return 2
     backend = ROOT / "apps/erp-server"
     scopes = [
         (backend, ["."]),
@@ -158,8 +443,8 @@ def main():
         for error in ratchet_errors:
             print(error, file=sys.stderr, flush=True)
         return 1
-    return 0
+    return check_repo_hygiene()
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

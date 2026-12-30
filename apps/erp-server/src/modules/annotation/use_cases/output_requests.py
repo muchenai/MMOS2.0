@@ -74,6 +74,8 @@ def request_output_sync(actor, project_id, data):
         ):
             raise PermissionDenied
         return request_result(previous)
+    if project.status == "CLOSED" and hasattr(project, "manual_closure"):
+        raise HttpError(409, "项目已手动结束，不能同步产出")
     classified_at = timezone.now()
     classified_day = classified_at.astimezone(SHANGHAI).date()
     if payload["date_from"] > payload["date_to"] or payload["date_to"] > classified_day:

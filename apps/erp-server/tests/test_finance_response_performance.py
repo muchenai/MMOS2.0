@@ -124,6 +124,15 @@ def test_finance_selector_fixed_authorization_budget(ctx, mode, read):
     assert invoice.invoice_no == "INV-1"
 
 
+# 结算选项只看各自的结算权限；验收项目选项仍以查看项目为前提（FIN-019）。
+READ_CODES = {
+    ledger.settlement_receivables: "view_settlement_receivable",
+    settlement_options.settlement_invoice_options: "create_settlement_invoice",
+    settlement_options.settlement_allocation_options: "allocate_settlement_receipt",
+    acceptance_project_options: "view_project",
+}
+
+
 @pytest.mark.parametrize("read", READS)
 @pytest.mark.parametrize("revoke", ["permission", "deny", "login", "inactive"])
 def test_finance_selectors_refresh_authorization(ctx, read, revoke):
@@ -132,10 +141,11 @@ def test_finance_selectors_refresh_authorization(ctx, read, revoke):
     if read is settlement_options.settlement_invoice_options:
         invoice_candidate(ctx)
     assert read_options(read, ctx)["count"] == 1
+    code = READ_CODES[read]
     if revoke == "permission":
-        assigned["view_project"].delete()
+        assigned[code].delete()
     elif revoke == "deny":
-        grant_operation(ctx.person, "annotation.view_project", "all", effect="deny")
+        grant_operation(ctx.person, "annotation." + code, "all", effect="deny")
     elif revoke == "login":
         LoginGrant.objects.filter(user=ctx.actor).update(is_active=False)
     else:

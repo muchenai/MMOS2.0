@@ -24,7 +24,7 @@ beforeEach(() => {
 
 it.each([false, true])("keeps results blocked without an output reminder (can configure: %s)", (canConfigureOutput) => {
   render(<Actions trial={{ ...activeTrial, flow_revision: 7, output_binding_required: true, output_binding_valid: false, can_configure_output: canConfigureOutput }} />);
-  expect(screen.getByRole("button", { name: "试标通过" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "试标成功" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "试标失败" })).toBeDisabled();
   expect(screen.queryByText("请先上传并绑定产出表")).not.toBeInTheDocument();
   expect(screen.queryByText("预览或选择来源后仍需保存，保存成功才可登记结果。")).not.toBeInTheDocument();
@@ -48,17 +48,32 @@ async function chooseReason(label: string) {
   fireEvent.click(await screen.findByText(label));
 }
 
-it("lets a failure-only delegate select the responsible party without granting retrospective rights", async () => {
-  render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_record_result: false, can_record_failure_review: false }} />);
-  expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
+it("separates delegated review from both registration actions", () => {
+  const trial = {
+    ...activeTrial, flow_revision: 7, can_record_result: false, can_record_failure: false,
+    can_record_failure_review: false, can_complete_retrospective: false,
+  };
+  const { rerender } = render(<Actions trial={trial} />);
+  expect(screen.queryByRole("button", { name: "试标成功" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "试标失败" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "补交复盘" })).not.toBeInTheDocument();
+  rerender(<Actions trial={{ ...trial, failure_flow: "DIRECT", failure_category: "INTERNAL_NEED_REVIEW", can_complete_retrospective: true }} />);
+  expect(screen.getByRole("button", { name: "补交复盘" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "试标成功" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "试标失败" })).not.toBeInTheDocument();
+});
+
+it("lets PMO supply an optional review link on initial registration without follow-up review access", async () => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, can_complete_retrospective: false }} />);
+  expect(screen.getByRole("button", { name: "试标成功" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "试标失败" }));
   await chooseReason("人员能力不匹配");
   expect(screen.getByLabelText("责任方")).toBeInTheDocument();
-  expect(screen.queryByLabelText("复盘资料链接")).not.toBeInTheDocument();
+  fireEvent.change(await screen.findByLabelText("复盘资料链接"), { target: { value: "https://example.com/review" } });
   fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials/{trial_id}/result",
-    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason_code: "SELF_PERSONNEL_MISMATCH", responsibility_code: "HR_RECRUITMENT" }) }),
+    expect.objectContaining({ body: expect.objectContaining({ result: "FAILURE", failure_reason_code: "SELF_PERSONNEL_MISMATCH", responsibility_code: "HR_RECRUITMENT", material_url: "https://example.com/review" }) }),
   ));
 });
 
@@ -140,7 +155,7 @@ it("no longer offers result correction even when the server grants it", () => {
   render(<Actions />);
   expect(screen.queryByRole("button", { name: "更正试标结果" })).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "更正后结果" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "试标通过" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "试标成功" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "试标失败" })).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
@@ -172,6 +187,11 @@ it("keeps external evidence separate from review and validates the other reason"
   await screen.findByText("请填写此项");
   expect(post).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("补充说明"), { target: { value: "客户对应业务暂停" } });
+  fireEvent.change(screen.getByLabelText("佐证链接"), { target: { value: "ftp://example.com/notice" } });
+  fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
+  await screen.findByText("仅支持 HTTP(S) 链接");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("佐证链接"), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/result"),
     expect.objectContaining({ body: expect.objectContaining({
@@ -189,10 +209,80 @@ it("still requires a review link to complete an internal failure", async () => {
   fireEvent.click(dialog.getByRole("button", { name: "补交复盘" }));
   await screen.findByText("请填写此项");
   expect(post).not.toHaveBeenCalled();
+  fireEvent.change(dialog.getByLabelText("复盘资料链接"), { target: { value: "https://example.com/bad link" } });
+  fireEvent.click(dialog.getByRole("button", { name: "补交复盘" }));
+  await dialog.findByText("请输入有效的 HTTP(S) 链接");
+  expect(post).not.toHaveBeenCalled();
   fireEvent.change(dialog.getByLabelText("复盘资料链接"), { target: { value: "https://example.com/review" } });
   fireEvent.click(dialog.getByRole("button", { name: "补交复盘" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/retrospective/complete"),
     expect.objectContaining({ body: expect.objectContaining({
       material_url: "https://example.com/review", version: 1,
     }) })));
+});
+
+it.each([
+  ["BEFORE_START", "正常报价"],
+  ["DEFERRED_BEFORE_ACCEPTANCE", "延迟报价"],
+  ["", "—"],
+])("shows the read-only quotation timing %j before PMO confirms success", async (quotation_timing, label) => {
+  render(<Actions trial={{ ...activeTrial, flow_revision: 7, quotation_timing }} />);
+  expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "试标成功" }));
+  expect(await screen.findByText("确认试标成功？")).toBeInTheDocument();
+  expect(screen.getByText(`报价时点：${label}`)).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "确认成功" }));
+  await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/trials/{trial_id}/result",
+    expect.objectContaining({ body: expect.objectContaining({ result: "SUCCESS", version: 1 }) })));
+});
+
+const legacyReview = { ...activeTrial, flow_revision: 7, failure_flow: "", status: "RETROSPECTIVE", result: "FAILURE",
+  project_status: "RETROSPECTIVE", can_record_result: false, can_record_failure: false, can_record_failure_review: false,
+  can_complete_retrospective: true, failure_reason: "准确率未达标", responsibility: "项目交付组" };
+
+it("shows recorded legacy review facts read-only and submits only the review material", async () => {
+  render(<Actions trial={legacyReview} />);
+  fireEvent.click(screen.getByRole("button", { name: "提交失败复盘" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "提交失败复盘" }));
+  expect(dialog.getByText("准确率未达标")).toBeInTheDocument();
+  expect(dialog.getByText("项目交付组")).toBeInTheDocument();
+  expect(dialog.queryByRole("textbox", { name: "试标失败原因" })).not.toBeInTheDocument();
+  expect(dialog.queryByRole("textbox", { name: "责任方" })).not.toBeInTheDocument();
+  fireEvent.change(dialog.getByRole("textbox", { name: "复盘资料链接" }), { target: { value: "https://example.com/review" } });
+  fireEvent.click(dialog.getByRole("button", { name: "保存复盘信息" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete", {
+    params: { path: { trial_id: 1 } },
+    body: { version: 1, retrospective_content: "", material_url: "https://example.com/review", idempotency_key: expect.any(String) },
+  });
+});
+
+it("lets a legacy review fill a blank responsibility while the recorded reason stays read-only", async () => {
+  render(<Actions trial={{ ...legacyReview, responsibility: "" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "提交失败复盘" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "提交失败复盘" }));
+  expect(dialog.queryByRole("textbox", { name: "试标失败原因" })).not.toBeInTheDocument();
+  fireEvent.change(dialog.getByRole("textbox", { name: "责任方" }), { target: { value: " 交付组 " } });
+  fireEvent.click(dialog.getByRole("button", { name: "保存复盘信息" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  const body = post.mock.calls[0][1].body;
+  expect(body).toMatchObject({ responsibility: "交付组", material_url: "" });
+  expect(body).not.toHaveProperty("failure_reason");
+});
+
+it("keeps a pre-revision-7 recorded reason read-only while the review content is completed", async () => {
+  render(<Actions trial={{ ...legacyReview, flow_revision: 1, responsibility: "", failure_reason: "样本问题" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "提交失败复盘" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "提交失败复盘" }));
+  expect(dialog.getByText("样本问题")).toBeInTheDocument();
+  expect(dialog.queryByRole("textbox", { name: "试标失败原因" })).not.toBeInTheDocument();
+  expect(dialog.queryByRole("textbox", { name: "责任方" })).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "提交并结束项目" }));
+  await screen.findByText("请填写失败复盘内容");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(dialog.getByRole("textbox", { name: "失败复盘内容" }), { target: { value: "增加预检" } });
+  fireEvent.click(dialog.getByRole("button", { name: "提交并结束项目" }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  expect(post.mock.calls[0][1].body).toEqual({ version: 1, retrospective_content: "增加预检", material_url: "" });
 });

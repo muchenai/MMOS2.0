@@ -18,14 +18,13 @@ async function write(context: BrowserContext, path: string, data: unknown, metho
   return response.json();
 }
 
-for (const actorRole of ["pm1", "pmo"]) test(`trial failure requires review before one atomic submission for ${actorRole}`, async ({ browser }, testInfo) => {
+test("only PMO registers the pre-revision-7 failure with its required review", async ({ browser }, testInfo) => {
   test.setTimeout(90_000);
   const admin = await session(browser, "permission_admin");
   const pmo = await session(browser, "pmo");
   const pm = await session(browser, "pm1");
-  const actor = actorRole === "pmo" ? pmo : pm;
   try {
-    const title = `必填复盘-${actorRole}`;
+    const title = `必填复盘-${Date.now()}`;
     const customer = await write(admin, `${base}customers`, { project_prefix: `P${randomUUID().replace(/-/g, "").slice(0, 11).toUpperCase()}`, customer_name: `${title}客户` });
     const requirement = await write(pmo, `${base}requirements`, { name: title, customer_id: customer.customer_id, business_type: "文本", pricing_method: "计件" });
     const available = await write(pmo, `${base}requirements/${requirement.id}/submit`, { version: requirement.version });
@@ -33,22 +32,26 @@ for (const actorRole of ["pm1", "pmo"]) test(`trial failure requires review befo
     const ready = await write(pm, `${base}applications/${draft.id}`, { version: draft.version, start_date: "2026-10-13" }, "PATCH");
     const submitted = await write(pm, `${base}applications/${draft.id}/submit`, { version: ready.version });
     const approved = await write(pmo, `${base}applications/${draft.id}/review`, { version: submitted.version, decision: "APPROVE" });
-    const page = await actor.newPage();
+    const pmPage = await pm.newPage();
+    await pmPage.goto("/trials");
+    const pmRow = pmPage.getByRole("row", { name: new RegExp(title) });
+    await expect(pmRow).toBeVisible();
+    await expect(pmRow.getByRole("button", { name: /试标失败|试标成功/ })).toHaveCount(0);
+    const page = await pmo.newPage();
     const posts: string[] = [];
     page.on("request", request => { if (request.method() === "POST" && /\/trials\/\d+\//.test(request.url())) posts.push(new URL(request.url()).pathname); });
-    await page.goto(actorRole === "pm1" ? "/trials" : `/trials/${approved.project_id}`);
-    const entry = actorRole === "pm1" ? page.getByRole("row", { name: new RegExp(title) }) : page;
-    await entry.getByRole("button", { name: "试标失败", exact: true }).click();
+    await page.goto(`/trials/${approved.project_id}`);
+    await page.getByRole("button", { name: "试标失败", exact: true }).click();
     let dialog = page.getByRole("dialog", { name: "提交失败复盘", exact: true });
     await dialog.getByRole("button", { name: /取\s*消/ }).click();
     expect(posts).toHaveLength(0);
-    await entry.getByRole("button", { name: "试标失败", exact: true }).click();
+    await page.getByRole("button", { name: "试标失败", exact: true }).click();
     dialog = page.getByRole("dialog", { name: "提交失败复盘", exact: true });
     await dialog.getByRole("button", { name: "提交并结束项目", exact: true }).click();
     await expect(dialog.getByText("请填写试标失败原因", { exact: true })).toBeVisible();
     await expect(dialog.getByText("请填写失败复盘内容", { exact: true })).toBeVisible();
     expect(posts).toHaveLength(0);
-    expect((await (await actor.request.get(`${base}projects/${approved.project_id}`)).json()).status).toBe("TRIAL");
+    expect((await (await pm.request.get(`${base}projects/${approved.project_id}`)).json()).status).toBe("TRIAL");
     await dialog.getByLabel("试标失败原因", { exact: true }).fill("准确率未达到约定标准");
     await dialog.getByLabel("失败复盘内容", { exact: true }).fill("补齐样本校准与交叉复核，复盘本次规则理解偏差。");
     await dialog.getByLabel("复盘资料链接", { exact: true }).fill("https://example.test/review");
@@ -60,7 +63,7 @@ for (const actorRole of ["pm1", "pmo"]) test(`trial failure requires review befo
     expect(await response.json()).toMatchObject({ status: "FAILED", result: "FAILURE", project_status: "ENDED", retrospective_content: "补齐样本校准与交叉复核，复盘本次规则理解偏差。" });
     await expect(dialog).toHaveCount(0);
     expect(posts).toHaveLength(1);
-    expect((await (await actor.request.get(`${base}projects/${approved.project_id}`)).json()).status).toBe("ENDED");
+    expect((await (await pm.request.get(`${base}projects/${approved.project_id}`)).json()).status).toBe("ENDED");
     await page.reload();
     await expect(page.getByRole("button", { name: "试标失败", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "提交失败复盘", exact: true })).toHaveCount(0);

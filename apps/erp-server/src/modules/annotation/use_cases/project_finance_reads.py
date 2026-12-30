@@ -7,6 +7,7 @@ from .access import project_for_actor
 from .finance_projection import project_projection
 from .project_read_authorization import ProjectReadAuthorization
 from .settlement_access import require_operation
+from .settlement_scope import project_scoped_settlements
 
 
 def _project(actor, project_id, code):
@@ -17,6 +18,7 @@ def _project(actor, project_id, code):
     return actor, authorization
 
 
+@project_scoped_settlements()
 def project_settlement_invoices(actor, project_id, *, search="", offset=0, limit=50):
     actor, _ = _project(actor, project_id, "annotation.view_settlement_invoice")
     return _project_output(
@@ -27,6 +29,7 @@ def project_settlement_invoices(actor, project_id, *, search="", offset=0, limit
     )
 
 
+@project_scoped_settlements()
 def project_settlement_invoice_detail(actor, project_id, invoice_id):
     actor, authorization = _project(actor, project_id, "annotation.view_settlement_invoice")
     row = get_object_or_404(

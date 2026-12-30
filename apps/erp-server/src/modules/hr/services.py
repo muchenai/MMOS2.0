@@ -138,7 +138,9 @@ from .use_cases.manager_sync import (
 )
 from .use_cases.monthly_cost_labels import (
     apply_payroll_monthly_cost_label,
+    apply_payroll_monthly_cost_labels_batch,
     current_monthly_cost_labels,
+    effective_monthly_cost_labels_for_pricing,
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
     monthly_cost_labels,
@@ -1959,6 +1961,9 @@ from .use_cases.contract_scenarios import (  # noqa: E402
     batch_backfill_historical_contracts as batch_backfill_historical_contracts,
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
+    batch_create_social_security_confirmations as batch_create_social_security_confirmations,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
     compute_intern_probation_deduction as compute_intern_probation_deduction,
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
@@ -1969,6 +1974,9 @@ from .use_cases.contract_scenarios import (  # noqa: E402
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
     dispatch_cross_company_resign as dispatch_cross_company_resign,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    dispatch_cross_company_resign_batch as dispatch_cross_company_resign_batch,
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
     list_contract_scenario_options as list_contract_scenario_options,
@@ -1990,6 +1998,9 @@ from .use_cases.contract_scenarios import (  # noqa: E402
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
     preflight_cross_company_resign as preflight_cross_company_resign,
+)
+from .use_cases.contract_scenarios import (  # noqa: E402
+    preflight_cross_company_resign_batch as preflight_cross_company_resign_batch,
 )
 from .use_cases.contract_scenarios import (  # noqa: E402
     resolve_contract_company_api as resolve_contract_company_api,
@@ -2054,6 +2065,9 @@ __all__ += [
     "list_contract_scenario_options",
     "preflight_cross_company_resign",
     "dispatch_cross_company_resign",
+    "preflight_cross_company_resign_batch",
+    "dispatch_cross_company_resign_batch",
+    "batch_create_social_security_confirmations",
     "compute_intern_probation_deduction",
     "list_intern_retention_drafts",
     "create_intern_retention_draft",
@@ -2107,6 +2121,8 @@ __all__ += [
     "require_people_admin",
     "resolve_contract_type",
     "apply_payroll_monthly_cost_label",
+    "apply_payroll_monthly_cost_labels_batch",
+    "effective_monthly_cost_labels_for_pricing",
     "auto_initialize_person_payroll_bank_card",
     "is_cmb_bank_name",
     "payroll_trial_person_meta",

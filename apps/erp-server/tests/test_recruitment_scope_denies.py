@@ -85,6 +85,96 @@ def context(settings):
     return actor, person, records, commands, client
 
 
+@pytest.mark.parametrize("stage", ["TRIAL", "OPERATING"])
+def test_project_form_checks_current_stage_independently_from_hr_submission(context, stage):
+    from modules.annotation.models import Customer, Project, ProjectTrial
+
+    _, person, _, commands, client = context
+    project = Project.objects.create(
+        project_code="RECRUIT",
+        project_name="招聘项目",
+        pm=person,
+        is_legacy=False,
+        customer=Customer.objects.create(customer_name="招聘客户"),
+        project_origin="HISTORICAL_IMPORT",
+        status=stage,
+        first_started_at=timezone.now(),
+    )
+    trial = None
+    if stage == "TRIAL":
+        trial = ProjectTrial.objects.create(project=project, status="IN_PROGRESS")
+    grant_operation(person, "annotation.view_project", "self")
+    grant_operation(person, "annotation.view_trial", "self")
+    view = grant_operation(person, VIEW, "self")
+    submit = grant_operation(person, SUBMIT, "self")
+    params = {"trial_id": trial.pk} if trial else {"project_id": project.pk}
+    payload = {
+        "form": {**commands[0]["form"], "ownership_type": "PROJECT", "ownership_id": project.pk},
+        "source": "TRIAL" if trial else "PROJECT",
+        "idempotency_key": "project-recruitment",
+        **{"context_" + key: value for key, value in params.items()},
+    }
+    assert client.get(BASE + "/options").json()["capabilities"]["can_submit"]
+    assert not client.get(BASE + "/options", params).json()["capabilities"]["can_submit"]
+    assert client.post(BASE, payload, content_type="application/json").status_code == 403
+    submit.delete()
+    codes = ("annotation.request_trial_recruitment", "annotation.request_execution_recruitment")
+    wrong, right = codes[::-1] if trial else codes
+    mismatched = grant_operation(person, wrong, "self")
+    assert not client.get(BASE + "/options", params).json()["capabilities"]["can_submit"]
+    enabled = grant_operation(person, right, "self")
+    assert not client.get(BASE + "/options").json()["capabilities"]["can_submit"]
+    assert client.get(BASE + "/options", params).json()["capabilities"]["can_submit"]
+    assert client.get(BASE + "/options", {"project_id": project.pk}).json()["capabilities"][
+        "can_submit"
+    ]
+    mismatched.delete()
+    view.delete()
+    assert client.get(BASE + "/options").status_code == 403
+    assert client.get(BASE + "/options", params).json()["capabilities"]["can_submit"]
+    created = client.post(BASE, payload, content_type="application/json")
+    assert created.status_code == 200, created.content
+    assert not created.json()["capabilities"]["can_review"]
+    request_id = created.json()["id"]
+    detail = f"{BASE}/{request_id}"
+    RecruitmentRequest.objects.filter(pk=request_id).update(status="REJECTED")
+    assert client.get(detail).status_code == 404
+    assert client.get(detail, {"project_id": project.pk}).json()["capabilities"]["can_resubmit"]
+    assert client.get(BASE, {"project_id": project.pk}).json()["total"] == 1
+    revision = {**payload, "version": 1, "idempotency_key": "project-revised"}
+    revised = client.post(detail + "/resubmit", revision, content_type="application/json")
+    assert revised.status_code == 200, revised.content
+    if trial:
+        trial.status = "FAILED"
+        trial.result = "FAILURE"
+        trial.save()
+        Project.objects.filter(pk=project.pk).update(status="TRIAL_FAILED")
+        for url, body in ((BASE, payload), (detail + "/resubmit", revision)):
+            replay = client.post(url, body, content_type="application/json")
+            assert replay.status_code == 200, replay.content
+            data = replay.json()
+            assert (data["id"], data["status"], data["end_reason"]) == (
+                request_id,
+                "ENDED",
+                "TRIAL_FAILED",
+            )
+            assert not data["capabilities"]["can_submit"]
+            fresh = {**body, "idempotency_key": "new-after-failure"}
+            assert client.post(url, fresh, content_type="application/json").status_code == 403
+        row = RecruitmentRequest.objects.get(pk=request_id)
+        assert row.deliveries.count() == row.revisions.count() == 2
+    deny = grant_operation(person, SUBMIT, "self", effect="deny")
+    assert client.post(BASE, payload, content_type="application/json").status_code == 403
+    deny.delete()
+    enabled.delete()
+    assert client.post(BASE, payload, content_type="application/json").status_code == 403
+    assert (
+        client.post(detail + "/resubmit", revision, content_type="application/json").status_code
+        == 403
+    )
+    assert RecruitmentRequest.objects.filter(project=project).count() == 1
+
+
 @pytest.mark.parametrize("manager", [False, True])
 @pytest.mark.parametrize("scope", ["none", "self", "all", "all_except_self", "deny_all"])
 def test_read_scope_http_and_task_projection_agree(context, settings, manager, scope):

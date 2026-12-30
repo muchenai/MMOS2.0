@@ -90,6 +90,8 @@ export const FinanceFieldMatrix = memo(function FinanceFieldMatrix({ permissions
   };
   if (!financial.length) return null;
 
+  const hasCustomerFields = resources.some(([resource]) => resource === "customer");
+  const fieldGroup = hasCustomerFields ? "字段" : "财务字段";
   const allResourceKeys = resourceGroups.map(group => group.resource);
   const autoExpandAll = hasActiveSearch || (financial.length <= AUTO_EXPAND_FINANCE_LIMIT && resourceGroups.length <= AUTO_EXPAND_RESOURCE_LIMIT);
   const activeKeys = hasActiveSearch
@@ -97,12 +99,14 @@ export const FinanceFieldMatrix = memo(function FinanceFieldMatrix({ permissions
     : manualActiveKeys ?? (autoExpandAll ? allResourceKeys : []);
   const allExpanded = allResourceKeys.length > 0 && activeKeys.length >= allResourceKeys.length;
 
-  return <section className="finance-field-matrix" aria-label="财务字段矩阵">
-    {searchTerm === undefined && <Input.Search aria-label="搜索财务字段" placeholder="搜索字段名称或权限代码" value={search} onChange={e => setSearch(e.target.value)} allowClear />}
+  return <section className="finance-field-matrix" aria-label={`${fieldGroup}矩阵`}>
+    {searchTerm === undefined && <Input.Search aria-label={`搜索${fieldGroup}`} placeholder="搜索字段名称或权限代码" value={search} onChange={e => setSearch(e.target.value)} allowClear />}
     <Space wrap style={{ width: "100%", justifyContent: "space-between", marginBlock: 4 }}>
-      <Typography.Paragraph type="secondary" style={{ margin: 0 }}>字段访问还需模块、页面及依赖权限；各动作独立设置范围。</Typography.Paragraph>
+      <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+        {hasCustomerFields ? "客户字段需对应的客户操作权限，无需财务入口。其他字段仍需财务入口和业务权限。" : "字段访问还需模块、页面及依赖权限；各动作独立设置范围。"}
+      </Typography.Paragraph>
       {resourceGroups.length > 1 && !hasActiveSearch && <Button size="small" type="link" onClick={() => setManualActiveKeys(allExpanded ? [] : allResourceKeys)}>
-        {allExpanded ? "收起全部财务字段" : `展开全部财务字段（${resourceGroups.length} 组）`}
+        {allExpanded ? `收起全部${fieldGroup}` : `展开全部${fieldGroup}（${resourceGroups.length} 组）`}
       </Button>}
     </Space>
     <Collapse

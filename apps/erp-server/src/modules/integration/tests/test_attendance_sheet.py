@@ -49,7 +49,7 @@ def install_sheet(
     columns=11,
     revision="802",
     mutate=None,
-    render_options=("ToString",),
+    render_options=("UnformattedValue",),
 ):
     calls = []
     query_count = 0
@@ -104,6 +104,25 @@ def test_exact_template_preserves_values_and_actual_rows(monkeypatch):
     assert len(result.content_digest) == 64
     with pytest.raises(TypeError):
         result.rows[0].values["成员"] = "changed"
+
+
+def test_import_reads_computed_employee_number_and_preserves_raw_precision(monkeypatch):
+    values = template()
+    values[3][:4] = [
+        "000472",
+        [{"type": "text", "text": "合成"}, {"type": "text", "text": "人员甲"}],
+        ["线下"],
+        0.875,
+    ]
+    # Only UnformattedValue returns the FILTER result without display rounding.
+    calls = install_sheet(monkeypatch, values)
+    row = read().rows[0]
+    assert calls == ["sheet!A1:K6", "sheet!A1:K1"]
+    assert row.source_row == 4
+    assert row.values["员工编号"] == "000472"
+    assert row.values["成员"] == "合成人员甲"
+    assert row.values["员工类型（线上/线下）"] == "线下"
+    assert row.values["出勤总天数"] == 0.875
 
 
 def test_b80c9d_third_row_is_the_strict_source_header(monkeypatch):
@@ -193,7 +212,7 @@ def test_attendance_readers_reject_noncanonical_headers(
 ):
     values = template()
     values[2][index] = name
-    install_sheet(monkeypatch, values, render_options=("ToString", "Formula", "UnformattedValue"))
+    install_sheet(monkeypatch, values, render_options=("Formula", "UnformattedValue"))
     with pytest.raises(ProjectTableSourceError, match="^missing_attendance_columns$"):
         if reader == "selected_sheet":
             read()
@@ -255,7 +274,7 @@ def test_duplicate_headers_fail(monkeypatch):
 def test_missing_any_template_column_fails_whole_read(monkeypatch, index, reader):
     values = template()
     values[2][index] = ""
-    install_sheet(monkeypatch, values, render_options=("ToString", "Formula", "UnformattedValue"))
+    install_sheet(monkeypatch, values, render_options=("Formula", "UnformattedValue"))
     with pytest.raises(ProjectTableSourceError, match="^missing_attendance_columns$"):
         if reader == "selected_sheet":
             read()

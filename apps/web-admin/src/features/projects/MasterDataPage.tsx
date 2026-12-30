@@ -8,16 +8,18 @@ import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlo
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { api, type Capabilities, type PeopleQuery, type Schema } from "./api";
-import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT, hasBusinessAccess } from "./permissions";
+import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT, canEditCustomerProfile, canViewCustomerSummary, hasBusinessAccess } from "./permissions";
 import { FieldInputs } from "./Fields";
 import { type Field } from "./fieldDefinitions";
 import { EnumTag } from "../../shared/presentation/EnumTag";
 import { enumLabel } from "../../shared/presentation/enumPresentation";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { ResourceState } from "./ResourceState";
+import { CustomerSummaryPage } from "./CustomerSummaryPage";
 import { useMutation } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
 import { OnboardingContractStatus, PersonnelStage } from "../hr/PersonnelStatus";
+import { MonthlyCostLabelValue } from "../hr/MonthlyCostLabel";
 import { HistoricalPersonCheck } from "../hr/HistoricalPersonCheck";
 import { PeopleMaintenanceModal } from "../hr/PeopleMaintenanceModal";
 import { employmentTypeLabel } from "../hr/employmentTypeLabels";
@@ -266,7 +268,7 @@ function MasterForm({
     </>
   );
 }
-type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "manager_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending">;
+type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "manager_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending" | "cost_month">;
 type LinkFilters = Pick<LinkSchema["PersonLinkPeopleQuery"], "login_state" | "hr_state">;
 type PeopleViewState = {
   search: string;
@@ -301,7 +303,6 @@ function countAdvancedPeopleFilters(filters: PeopleFilters): number {
     Boolean(filters.personnel_stage),
     Boolean(filters.onboarding_contract_status),
     Boolean(filters.hire_from || filters.hire_to),
-    Boolean(filters.cost_label_pending),
   ].filter(Boolean).length;
 }
 
@@ -767,6 +768,34 @@ function LoadedMasterDataPage({
       </Button>
     </Space>
   ) : undefined;
+  const renderEditor = (reload: () => void) => edit !== undefined && editorAllowed && (
+    <MasterForm
+      key={edit?.id ?? "new"}
+      kind={kind}
+      fieldAccess={edit?.fieldAccess ?? capabilities.finance_fields?.customer}
+      row={edit}
+      category={category}
+      canSetStatus={kind === "customers" ? customerCan("set_customer_status") : can("set_person_status")}
+      canDelete={kind === "customers" && category !== "status" && customerCan("delete_customer")}
+      onSaved={() => {
+        setEdit(undefined);
+        reload();
+      }}
+      onDeleted={() => {
+        setEdit(undefined);
+        if (page > 1 && state.data.items.length === 1) onPageChange(page - 1);
+        else state.reload();
+      }}
+      onDenied={(error) => {
+        setEdit(undefined);
+        state.deny(error);
+      }}
+      onCancel={() => setEdit(undefined)}
+    />
+  );
+  if (kind === "customers" && !customerRead && canViewCustomerSummary(capabilities)) {
+    return <CustomerSummaryPage capabilities={capabilities} renderActions={reload => <>{actions}{renderEditor(reload)}</>} />;
+  }
   const advancedFilterCount = countAdvancedPeopleFilters(peopleFilters);
   const Shell = framedCustomers ? FrameContent : EntityListPage;
   const renderRowName = (value: string, row: Row) => {
@@ -779,13 +808,15 @@ function LoadedMasterDataPage({
       }
     }}>{value}</a> : value;
   };
-  const renderRowActions = (_: unknown, row: Row) => (
-    <Space>{(kind === "customers" ? customerCan("edit_customer") : legacyPeopleWrite && can("edit_person")) && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
-      {kind === "customers" && !customerCan("edit_customer") && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
+  const renderRowActions = (_: unknown, row: Row) => {
+    const editable = kind === "customers" ? canEditCustomerProfile(capabilities, row.fieldAccess) : legacyPeopleWrite && can("edit_person");
+    return <Space>
+      {editable && <Button onClick={() => { setCategory("data"); setEdit(row); }}>{kind === "customers" ? "管理客户" : "编辑人员"}</Button>}
+      {kind === "customers" && !editable && customerCan("delete_customer") && <CustomerDeleteButton row={row} onDeleted={state.reload} deny={state.deny} />}
       {legacyPeopleWrite && can("set_person_status") && <Button onClick={() => { setCategory("status"); setEdit(row); }}>启停人员</Button>}
       {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
-    </Space>
-  );
+    </Space>;
+  };
   const identityColumns: TableColumnsType<Row> = [
     { title: "姓名", dataIndex: "name", fixed: "left", width: 120, render: renderRowName },
     { title: "工号", dataIndex: "code", fixed: "left", width: 200, render: (value: string) => <CodeValue value={value} /> },
@@ -851,7 +882,7 @@ function LoadedMasterDataPage({
             { title: "转正日期", dataIndex: "conversionDate", width: 120, render: (value: string | null | undefined) => value ?? '—' },
           ] : []),
           { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", width: 248, ellipsis: true, render: (value: string | null | undefined) => value ?? "未分配" },
-          ...(standardPeople ? [{ title: "人员成本级别", width: 124, render: (_: unknown, row: Row) => row.monthlyCostLabel?.label || (row.monthlyCostLabel?.pending ? "待补标签" : "—") }] : []),
+          ...(standardPeople ? [{ title: "人员成本级别", width: 140, render: (_: unknown, row: Row) => <MonthlyCostLabelValue record={row.monthlyCostLabel} /> }] : []),
           { title: "工作地点", dataIndex: "workLocationName", width: 132, render: (value: string | null | undefined) => value ?? "未指定" },
           { title: "直属经理", dataIndex: "managerName", width: 116, render: (value: string | null | undefined) => value ?? "—" },
           ...(!standardPeople ? [
@@ -931,31 +962,7 @@ function LoadedMasterDataPage({
       )}
       {identityMode && <><Alert type="info" title="仅显示同时具备人员、集成读取权限的人员。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
       {identityMode && preview && <PersonLinkPreview personIds={selected} people={state.data.items.flatMap(row => row.identity && selected.includes(row.id) ? [row.identity] : [])} capabilities={capabilities} onClose={() => setPreview(false)} onApplied={state.reload} />}
-      {edit !== undefined && editorAllowed && (
-        <MasterForm
-          key={edit?.id ?? "new"}
-          kind={kind}
-          fieldAccess={edit?.fieldAccess ?? capabilities.finance_fields?.customer}
-          row={edit}
-          category={category}
-          canSetStatus={kind === "customers" ? customerCan("set_customer_status") : can("set_person_status")}
-          canDelete={kind === "customers" && category !== "status" && customerCan("delete_customer")}
-          onSaved={() => {
-            setEdit(undefined);
-            state.reload();
-          }}
-          onDeleted={() => {
-            setEdit(undefined);
-            if (page > 1 && state.data.items.length === 1) onPageChange(page - 1);
-            else state.reload();
-          }}
-          onDenied={(error) => {
-            setEdit(undefined);
-            state.deny(error);
-          }}
-          onCancel={() => setEdit(undefined)}
-        />
-      )}
+      {renderEditor(state.reload)}
       {kind === "customers" && !customerRead ? <Alert type="info" title="可新增客户，当前未授权查看客户列表。" /> : <>
       {ledgerSlot(slots?.filters, standardPeople ? (
         <section className="erp-filter-panel master-people-filter-panel" aria-label="筛选条件">
@@ -986,6 +993,36 @@ function LoadedMasterDataPage({
               onChange={value => onPeopleFilters({ ...peopleFilters, employment_type: value })}
               options={state.data.filterOptions?.employment_types.map(value => ({ value, label: employmentTypeLabel(value) ?? value }))}
             />
+            <Checkbox
+              checked={!!peopleFilters.cost_label_pending}
+              onChange={event =>
+                onPeopleFilters({
+                  ...peopleFilters,
+                  cost_label_pending: event.target.checked || undefined,
+                  cost_month: event.target.checked ? peopleFilters.cost_month : undefined,
+                })
+              }
+            >
+              仅看待补标签
+            </Checkbox>
+            {peopleFilters.cost_label_pending && (
+              <DatePicker
+                aria-label="待补标签核查月份"
+                picker="month"
+                format="YYYY-MM"
+                placeholder="核查月份（默认当月）"
+                allowClear
+                style={{ width: 170 }}
+                disabledDate={current => Boolean(current && current.isBefore(dayjs("2026-12-01"), "month"))}
+                value={peopleFilters.cost_month ? dayjs(peopleFilters.cost_month) : null}
+                onChange={value =>
+                  onPeopleFilters({
+                    ...peopleFilters,
+                    cost_month: value ? value.startOf("month").format("YYYY-MM-DD") : undefined,
+                  })
+                }
+              />
+            )}
             <Button onClick={() => onAdvancedOpen(!advancedOpen)} aria-expanded={advancedOpen}>
               {advancedFilterCount ? `高级筛选（${advancedFilterCount}）` : "高级筛选"} {advancedOpen ? <UpOutlined /> : <DownOutlined />}
             </Button>
@@ -1043,8 +1080,6 @@ function LoadedMasterDataPage({
                   onPeopleFilters({ ...peopleFilters, hire_from: nextFrom, hire_to: nextTo });
                 }}
               />
-              <Checkbox checked={!!peopleFilters.cost_label_pending}
-                onChange={event => onPeopleFilters({ ...peopleFilters, cost_label_pending: event.target.checked || undefined })}>仅看待补标签</Checkbox>
             </div>
           )}
         </section>

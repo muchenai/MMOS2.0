@@ -296,6 +296,8 @@ class PayrollCostGradeInfo(Schema):
     special_effective_from: str | None = None
     special_effective_to: str | None = None
     daily_rate: str | None = None
+    in_delivery_scope: bool | None = None
+    specialist_m_nonzero: bool | None = None
 
 
 class PayrollSpecialCostPlanRow(Schema):
@@ -557,10 +559,12 @@ class PayrollCardSwitchOut(Schema):
 
 class CostGradeCatalogItem(Schema):
     label: str
+    display_name: str | None = None
     daily_rate: str | None = None
     reference_salary_lower: int | None = None
     reference_salary_upper: int | None = None
     description: str
+    persona: str | None = None
     is_grade_band: bool
 
 
@@ -573,7 +577,7 @@ class PayrollSpecialCostPlanListOut(Schema):
 
 
 class PayrollSpecialCostPlanCreateIn(StrictSchema):
-    plan_name: NonEmpty = Field(max_length=128)
+    plan_name: NonEmpty = Field(max_length=64)
     label: NonEmpty = Field(max_length=64)
     effective_from: date
     effective_to: date

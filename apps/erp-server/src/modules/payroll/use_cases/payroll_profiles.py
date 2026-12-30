@@ -48,7 +48,6 @@ from ..models import (
     PayrollPersonProfile,
     PayrollProfileVersion,
     PayrollSensitiveAuditLog,
-    PayrollSpecialCostPlan,
 )
 from .payroll_access import (
     PERM_CHANGE_BANK_CARD,
@@ -62,8 +61,10 @@ from .payroll_access import (
 )
 from .payroll_audit import record_payroll_sensitive_audit
 from .payroll_cost_grading import (
+    active_special_cost_plans_on,
     effective_cost_grade_for_person,
     list_special_cost_plans,
+    profile_monthly_cost_grades,
     recalculate_cost_grade_for_version,
 )
 from .payroll_identity import decrypt_id_number, save_person_identity
@@ -476,19 +477,33 @@ def list_payroll_profiles(
         .order_by("-has_conflict", "person__employee_no", "pk")
     )
     current = _versions_on(today).filter(profile=OuterRef("pk"))
-    query = _profiles_on(query, today).alias(
-        active_entity=Coalesce(
-            Subquery(current.values("payroll_entity_id")[:1]),
-            F("payroll_entity_id"),
-            output_field=BigIntegerField(),
-        ),
-        active_entity_name=Coalesce(
-            Subquery(current.values("payroll_entity__name")[:1]), F("payroll_entity__name")
-        ),
-        active_grade=Coalesce(Subquery(current.values("position_grade")[:1]), F("position_grade")),
-        active_label=Coalesce(
-            Subquery(current.values("cost_label_snapshot")[:1]), F("current_cost_label")
-        ),
+    monthly = profile_monthly_cost_grades(OuterRef("person_id"), today)
+    special = active_special_cost_plans_on(OuterRef("person_id"), today)
+    query = (
+        _profiles_on(query, today)
+        .alias(
+            active_entity=Coalesce(
+                Subquery(current.values("payroll_entity_id")[:1]),
+                F("payroll_entity_id"),
+                output_field=BigIntegerField(),
+            ),
+            active_entity_name=Coalesce(
+                Subquery(current.values("payroll_entity__name")[:1]), F("payroll_entity__name")
+            ),
+            active_grade=Coalesce(
+                Subquery(current.values("position_grade")[:1]), F("position_grade")
+            ),
+        )
+        .annotate(
+            special_label=Subquery(special.values("label")[:1]),
+            monthly_source=Subquery(monthly.values("grade_source")[:1]),
+            applied_label=Coalesce(
+                Subquery(monthly.values("applied_label")[:1]),
+                F("special_label"),
+                Subquery(current.values("cost_label_snapshot")[:1]),
+                F("current_cost_label"),
+            ),
+        )
     )
     term = (search or "").strip()
     if term:
@@ -503,14 +518,7 @@ def list_payroll_profiles(
     if salary_line:
         query = query.filter(active_line=salary_line)
     if cost_label:
-        active_special_label = PayrollSpecialCostPlan.objects.filter(
-            person_id=OuterRef("person_id"),
-            is_active=True,
-            effective_from__lte=today,
-            effective_to__gte=today,
-            label=cost_label,
-        )
-        query = query.filter(Q(active_label=cost_label) | Exists(active_special_label))
+        query = query.filter(applied_label=cost_label)
     if has_conflict is True:
         query = query.filter(has_conflict=True)
     elif has_conflict is False:
@@ -525,15 +533,6 @@ def list_payroll_profiles(
                 "versions",
                 queryset=_versions_on(today),
                 to_attr="effective_versions_cache",
-            ),
-            Prefetch(
-                "person__special_cost_plans",
-                queryset=PayrollSpecialCostPlan.objects.filter(
-                    is_active=True,
-                    effective_from__lte=today,
-                    effective_to__gte=today,
-                ).order_by("-effective_from", "-pk"),
-                to_attr="active_special_plans_cache",
             ),
         )[offset : offset + limit]
     )
@@ -561,14 +560,8 @@ def list_payroll_profiles(
     items = []
     for profile in profiles:
         latest = profile.effective_versions_cache[0] if profile.effective_versions_cache else None
-        active_special = (
-            profile.person.active_special_plans_cache[0]
-            if getattr(profile.person, "active_special_plans_cache", None)
-            else None
-        )
         source = latest or profile
         label = latest.cost_label_snapshot if latest else profile.current_cost_label
-        effective_label = active_special.label if active_special else label
         assign = assignments.get(profile.person_id)
         dept_name = (
             assign.organization.organization_name
@@ -611,10 +604,11 @@ def list_payroll_profiles(
                 "retention_subsidy_active": profile.retention_subsidy_active,
                 "retention_subsidy_amount": _fmt_money(profile.retention_subsidy_amount),
                 "current_cost_label": label,
-                "effective_cost_label": effective_label,
-                "cost_source_mode": (
+                "effective_cost_label": profile.applied_label,
+                "cost_source_mode": profile.monthly_source
+                or (
                     PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
-                    if active_special
+                    if profile.special_label == profile.applied_label
                     else PayrollCostGradeLog.SourceMode.AUTO_STANDARD
                 ),
                 "payroll_card_summary": (

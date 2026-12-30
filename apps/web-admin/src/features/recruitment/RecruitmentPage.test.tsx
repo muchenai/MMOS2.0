@@ -370,6 +370,26 @@ it("protects dirty form on cancel/close and disables currently assigned HR when 
   expect(currentOpt.closest(".ant-select-item-option")).toHaveClass("ant-select-item-option-disabled");
 });
 
+it("applies scoped vertical-middle alignment and compact link button padding on the recruitment list table (UI-C01)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const css = readFileSync(resolve(import.meta.dirname, "recruitment.css"), "utf8");
+  expect(css).toMatch(/\.recruitment-list-table\s+\.ant-table-tbody\s*>\s*tr\s*>\s*td\.ant-table-cell\s*\{[^}]*vertical-align:\s*middle/);
+  expect(css).toMatch(/\.recruitment-list-table\s+\.ant-table-tbody\s+\.ant-btn-link\s*\{[^}]*height:\s*auto[^}]*padding:\s*0/);
+
+  list.mockResolvedValue({ items: [{ ...record, id: 468, capabilities: {} }], total: 1 });
+  options.mockResolvedValue({ hr_people: [], capabilities: {} });
+  const { container } = render(<AppProviders><RecruitmentPage path="/recruitment-requests" navigate={vi.fn()} /></AppProviders>);
+  const idButton = await screen.findByRole("button", { name: "#468" });
+  const viewButton = screen.getByRole("button", { name: /^查\s*看$/ });
+  const table = container.querySelector(".recruitment-list-table");
+  expect(table).not.toBeNull();
+  expect(table).toContainElement(idButton);
+  expect(table).toContainElement(viewButton);
+  expect(idButton).toHaveClass("ant-btn-link");
+  expect(viewButton).toHaveClass("ant-btn-link");
+});
+
 it("renders company-wide recruitment rows read-only when all write capabilities are false", async () => {
   const readonlyCaps = { can_submit: false, can_review: false, can_assign: false, can_reassign: false, can_resubmit: false, can_retry: false };
   list.mockResolvedValue({

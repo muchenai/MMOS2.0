@@ -153,7 +153,7 @@ _QUOTE_FIELDS = (
 QuotationCreateInput = _input(
     "QuotationCreateInput",
     quotation.QuotationCreate,
-    ("project_id", "submit", "idempotency_key", *_QUOTE_FIELDS),
+    ("project_id", "manual_closure_id", "submit", "idempotency_key", *_QUOTE_FIELDS),
     key=True,
 )
 QuotationUpdateInput = _input(

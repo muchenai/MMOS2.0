@@ -40,6 +40,7 @@ from .access import (
     require_pmo,
     require_project_operation,
     visible_projects,
+    with_project_relations,
 )
 from .application_people import role_snapshots
 from .creation import valid_pm
@@ -219,12 +220,12 @@ def projects(
             rows = rows.filter(started_on__lte=date_to)
         if date_from:
             rows = rows.filter(Q(ended_on__gte=date_from) | Q(ended_on__isnull=True))
-    rows = rows.select_related(
-        "customer", "requirement", "pm", "parent", "deputy_pm", "mentor_pm"
-    ).prefetch_related("role_assignments__person")
     count = rows.count()
+    from .acceptance_eligibility import supplementary_projects
+
     billing = AcceptanceBillingRequest.objects.filter(project_id=OuterRef("pk"))
-    rows = rows.annotate(
+    rows = with_project_relations(rows).annotate(
+        _can_supplement_acceptance=Exists(supplementary_projects().filter(pk=OuterRef("pk"))),
         _billing_pending=Exists(billing.filter(status="PENDING")),
         _billing_any=Exists(billing),
         _approved_execution_plan=Subquery(
@@ -312,7 +313,9 @@ def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
 
 @authorization_read_scope
 def project_detail(actor, project_id):
-    authorization = ProjectReadAuthorization(actor)
+    from .project_manual_close import can_close_manually, closure_result
+
+    authorization = ProjectReadAuthorization(actor, check_trial_role=True)
     project = project_for_actor(
         actor,
         project_id,
@@ -320,7 +323,17 @@ def project_detail(actor, project_id):
         include_members=True,
         with_relations=True,
     )
-    return project_result(actor, project, authorization=authorization)
+    result = project_result(actor, project, authorization=authorization)
+    result["can_manual_close"] = can_close_manually(actor, project, authorization)
+    closure = getattr(project, "manual_closure", None)
+    if closure:
+        if result["can_view_history"] or closure.history.changed_by_id == actor.pk:
+            result["manual_closure"] = closure_result(closure)
+        if result["quotation_summary"] is not None:
+            from .quotation_queries import can_supplement_quote
+
+            result["can_supplement_quote"] = can_supplement_quote(actor, project, authorization)
+    return result
 
 
 def _protected_history(actor, project, operations, statuses, *, authorization=None):
@@ -537,7 +550,6 @@ def update_project(actor, project_id, data):
             data.get("started_on", project.started_on),
             data.get("ended_on", project.ended_on),
         )
-    check_url(data.get("management_document_url", ""))
     if "project_name" in data:
         data["project_name"] = validate_project_name(data["project_name"], exclude_id=project.pk)
     from .feishu_project_master_sync import (
@@ -547,6 +559,16 @@ def update_project(actor, project_id, data):
 
     before_synced = {field: getattr(project, field) for field in SYNCED_PROJECT_FIELDS}
     before = project_snapshot(project)
+    if "management_document_url" in data and project.flow_revision == 7:
+        from .project_startup import persist_management_link
+        from .project_work_items import valid_management_url
+
+        url = data.pop("management_document_url").strip()
+        if not valid_management_url(url):
+            raise HttpError(422, "请填写有效管理文档链接")
+        persist_management_link(actor, project, url, save_project=False)
+    else:
+        check_url(data.get("management_document_url", ""))
     write_assignments(project, data, actor)
     for key, value in data.items():
         if key in {"pa_ids", "qa_lead_ids"}:
@@ -606,6 +628,10 @@ def reassign_project(actor, project_id, data):
         from .project_work_items import ensure_startup_work_items
 
         ensure_startup_work_items(project)
+    if project.flow_revision == 7:
+        from .project_work_items import sync_management_work
+
+        sync_management_work(project)
     if project.flow_revision == 7 and project.status == "TRIAL":
         from ..models import ProjectTrial
         from .trial_output import ensure_trial_output_work

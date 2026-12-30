@@ -97,8 +97,9 @@ button.commercial-stat-action:focus-visible { outline: 2px solid var(--ant-color
 .workflow-summary-3 .commercial-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 900px) { .workflow-summary .commercial-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 380px) { .workflow-summary .commercial-stat { padding: 12px; gap: 8px; } }
-.requirement-customer { display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
-.requirement-customer small { color: var(--mmos-muted); font-size: 12px; }
+.requirement-customer { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
+.requirement-customer-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.requirement-customer small { color: var(--mmos-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .commercial-project-copy-wrapper { flex: 0 0 auto; font-size: 13px; }
 .commercial-project-copy-wrapper.ant-typography .commercial-project-copy-error,
 .commercial-project-copy-wrapper.ant-typography .commercial-project-copy-error:hover { color: var(--status-red-text); }

@@ -34,7 +34,10 @@ type Action = keyof typeof titles;
 type Fields = Pick<Schema["TrialResultInput"], "failure_reason_code" | "responsibility_code" |
   "failure_description" | "evidence_text" | "evidence_url" | "material_url">;
 
-const linkRule = { pattern: /^https?:\/\/[^\s/]+/i, message: "请输入有效的 HTTP(S) 链接" };
+const linkRules = [
+  { type: "url" as const, message: "请输入有效的 HTTP(S) 链接" },
+  { pattern: /^https?:\/\//i, message: "仅支持 HTTP(S) 链接" },
+];
 const required = { required: true, whitespace: true, message: "请填写此项" };
 
 export function TrialFailureActions({ trial, mutation, missingOutput, changed }: {
@@ -107,11 +110,11 @@ export function TrialFailureActions({ trial, mutation, missingOutput, changed }:
             <Form.Item name="evidence_text" label="佐证说明">
               <Input.TextArea rows={2} maxLength={4000} />
             </Form.Item>
-            <Form.Item name="evidence_url" label="佐证链接" rules={[linkRule]}><Input maxLength={2000} /></Form.Item>
+            <Form.Item name="evidence_url" label="佐证链接" validateFirst rules={linkRules}><Input maxLength={2000} /></Form.Item>
           </>}
         </>}
         {(mode === "REVIEW" || (registration && code && !isExternal && trial.can_record_failure_review)) &&
-          <Form.Item name="material_url" label="复盘资料链接" rules={mode === "REVIEW" ? [required, linkRule] : [linkRule]}>
+          <Form.Item name="material_url" label="复盘资料链接" validateFirst rules={mode === "REVIEW" ? [required, ...linkRules] : linkRules}>
             <Input maxLength={2000} />
           </Form.Item>}
       </Form>

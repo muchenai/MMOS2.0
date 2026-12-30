@@ -18,6 +18,8 @@ BUSINESS_READS = {
     "output_read",
     "acceptance_read",
     "recruitment_read",
+    "signing_read",
+    "monthly_attendance_read",
 }
 
 
@@ -65,6 +67,101 @@ def put(client, url, version, *, pa=(), qa=(), overrides=()):
         },
         content_type="application/json",
     )
+
+
+def test_member_defaults_and_qa_delegation_follow_current_pm_ceiling(roster):
+    from modules.annotation.use_cases.member_permissions import member_keys
+
+    project, url, pm, pa, qa, _ = roster
+    writes = {
+        "management_link",
+        "output_config",
+        "trial_review",
+        "training_assess",
+        "acceptance",
+        "recruitment",
+    }
+    for key in writes | {"invoice"}:
+        grant_operation(pm[1], "annotation.delegate_project_member_" + key, "self")
+    assert member_keys(pa[0], project) == BUSINESS_READS | writes | {"invoice"}
+    assert member_keys(qa[0], project) == BUSINESS_READS | {"invoice"}
+    client = signed_in(pm[0])
+    saved = put(client, url, project.version, qa=["management_link", "invoice"])
+    assert saved.status_code == 200
+    assert member_keys(qa[0], project) == {"project_read", "management_link", "invoice"}
+    assert put(client, url, saved.json()["version"], qa=["receipt"]).status_code == 403
+    assert member_keys(qa[0], project) == {"project_read", "management_link", "invoice"}
+
+
+def test_historical_trial_grants_are_neither_exposed_nor_reusable(roster):
+    project, url, pm, pa, _, _ = roster
+    project.member_permission_defaults = {"PA": ["trial_pass", "trial_review"], "QA": []}
+    project.save(update_fields=["member_permission_defaults"])
+    project.role_assignments.filter(person=pa[1]).update(
+        permission_overrides={"trial_fail": True, "weekly_read": False}
+    )
+    editor = signed_in(pm[0])
+    data = editor.get(url).json()
+    assert data["defaults"] == {"PA": ["project_read", "trial_review"], "QA": ["project_read"]}
+    assert not {"trial_pass", "trial_fail"} & {a["key"] for a in data["actions"]}
+    assert next(m for m in data["members"] if m["person_id"] == pa[1].pk)["overrides"] == {
+        "weekly_read": False,
+    }
+    assert put(editor, url, data["version"], pa=["trial_pass"]).status_code == 422
+    assert (
+        put(editor, url, data["version"], overrides=[(pa[1], {"trial_fail": True})]).status_code
+        == 422
+    )
+
+
+def test_dual_role_personal_denial_beats_both_defaults_and_can_be_reset(roster):
+    from modules.annotation.use_cases.member_permissions import member_keys
+
+    project, url, pm, pa, qa, _ = roster
+    project.role_assignments.create(person=pa[1], role="QA")
+    grant_operation(pm[1], "annotation.delegate_project_member_management_link", "self")
+    client = signed_in(pm[0])
+    roles = {"pa": ["management_link"], "qa": ["management_link"]}
+    saved = put(
+        client,
+        url,
+        project.version,
+        **roles,
+        overrides=[(pa[1], {"management_link": False})],
+    )
+    assert saved.status_code == 200
+    assert "management_link" not in member_keys(pa[0], project)
+    assert "management_link" in member_keys(qa[0], project)
+    restored = put(client, url, saved.json()["version"], **roles, overrides=[(pa[1], {})])
+    assert restored.status_code == 200
+    assert "management_link" in member_keys(pa[0], project)
+    assert not project.role_assignments.exclude(permission_overrides={}).exists()
+
+
+def test_editing_one_member_preserves_unmentioned_personal_exceptions(roster):
+    project, url, pm, pa, qa, _ = roster
+    editor = signed_in(pm[0])
+    first = put(editor, url, project.version, overrides=[(pa[1], {"weekly_read": False})])
+    second = put(editor, url, first.json()["version"], overrides=[(qa[1], {"trial_read": True})])
+    assert {row["person_id"]: row["overrides"] for row in second.json()["members"]} == {
+        pa[1].pk: {"weekly_read": False},
+        qa[1].pk: {"trial_read": True},
+    }
+
+
+def test_personal_enable_under_company_denial_cannot_be_saved_for_later(roster):
+    project, url, pm, _, qa, _ = roster
+    grant_operation(pm[1], "annotation.delegate_project_member_management_link", "self")
+    deny = grant_operation(qa[1], "annotation.edit_project_basics", "all", effect="deny")
+    editor = signed_in(pm[0])
+    denied = put(editor, url, project.version, overrides=[(qa[1], {"management_link": True})])
+    assert denied.status_code == 403
+    deny.delete()
+    assert project.role_assignments.get(person=qa[1]).permission_overrides == {}
+    assert editor.get(url).json()["version"] == project.version
+    assert not BusinessOperation.objects.filter(
+        action="project.member_permissions_updated"
+    ).exists()
 
 
 def test_current_pm_sees_only_current_roster_and_separate_delegation_ceiling(roster):
@@ -202,25 +299,25 @@ def test_defaults_overrides_and_audit_stay_project_local_and_versioned(roster):
         project_origin="HISTORICAL_IMPORT",
     )
     second.role_assignments.create(person=pa[1], role="QA")
-    for key in ("trial_pass", "value", "receipt"):
+    for key in ("trial_review", "value", "receipt"):
         grant_operation(pm[1], "annotation.delegate_project_member_" + key, "self")
     editor = signed_in(pm[0])
     response = put(
         editor,
         url,
         project.version,
-        pa=["trial_pass", "value"],
+        pa=["trial_review", "value"],
         overrides=[(pa[1], {"value": False}), (qa[1], {"receipt": True})],
     )
     assert response.status_code == 200, response.content
     assert {m["person_id"]: set(m["effective"]) for m in response.json()["members"]} == {
-        pa[1].pk: {"project_read", "trial_pass"},
+        pa[1].pk: {"project_read", "trial_review"},
         qa[1].pk: {"project_read", "receipt"},
     }
     assert member_permissions.member_project_ids(qa[0], "receipt") == {project.pk}
     assert member_permissions.member_permissions_by_project(pa[0]) == {
-        project.pk: {"project_read", "trial_pass"},
-        second.pk: BUSINESS_READS,
+        project.pk: {"project_read", "trial_review"},
+        second.pk: BUSINESS_READS | {"value", "receipt"},
     }
     assert not member_permissions.member_allows(pa[0], project, "trial_fail")
     assert put(editor, url, project.version).status_code == 409
@@ -230,13 +327,13 @@ def test_defaults_overrides_and_audit_stay_project_local_and_versioned(roster):
     assert event.before["defaults"] != event.after["defaults"]
 
 
-def test_qa_writes_role_amounts_foreign_members_and_excess_ceiling_reject_atomically(roster):
+def test_retired_actions_foreign_members_and_excess_ceiling_reject_atomically(roster):
     project, url, pm, pa, qa, outsider = roster
     editor = signed_in(pm[0])
-    for key in ("trial_fail", "quote"):
+    for key in ("trial_review", "quote"):
         grant_operation(pm[1], "annotation.delegate_project_member_" + key, "self")
     for invalid in [
-        {"qa": ["quote"]},
+        {"qa": ["trial_pass"]},
         {"qa": ["trial_fail"]},
         {"overrides": [(qa[1], {"trial_fail": True})]},
         {"overrides": [(outsider[1], {"quote": True})]},
@@ -303,7 +400,7 @@ def test_unconfigured_pa_amounts_follow_company_ceiling_until_pm_saves_exact_def
     project, url, pm, pa, qa, _ = roster
     grant_operation(pm[1], "annotation.delegate_project_member_quote", "self")
     assert member_keys(pa[0], project) == BUSINESS_READS | {"quote"}
-    assert member_keys(qa[0], project) == BUSINESS_READS
+    assert member_keys(qa[0], project) == BUSINESS_READS | {"quote"}
     response = put(signed_in(pm[0]), url, project.version, qa=["weekly_read"], pa=["output_read"])
     assert response.status_code == 200
     grant_operation(pm[1], "annotation.delegate_project_member_cost", "self")
@@ -311,7 +408,7 @@ def test_unconfigured_pa_amounts_follow_company_ceiling_until_pm_saves_exact_def
     assert member_keys(qa[0], project) == {"project_read", "weekly_read"}
 
 
-def test_qa_exceptions_do_not_restore_writes_after_dual_role_changes(roster):
+def test_dual_role_override_survives_only_while_at_least_one_authorized_role_remains(roster):
     from modules.annotation.use_cases.member_permissions import member_keys
 
     project, url, pm, pa, _, _ = roster
@@ -327,9 +424,10 @@ def test_qa_exceptions_do_not_restore_writes_after_dual_role_changes(roster):
     assert saved.status_code == 200
     assert member_keys(pa[0], project) == {"project_read", "trial_review", "receipt"}
     project.role_assignments.filter(role="PA", person=pa[1]).delete()
-    assert member_keys(pa[0], project) == {"project_read", "receipt"}
-    project.role_assignments.create(person=pa[1], role="PA")
-    assert member_keys(pa[0], project) == {"project_read", "receipt"}
+    assert member_keys(pa[0], project) == {"project_read", "trial_review", "receipt"}
+    project.role_assignments.filter(person=pa[1]).delete()
+    project.role_assignments.create(person=pa[1], role="QA")
+    assert member_keys(pa[0], project) == {"project_read"}
 
 
 def test_denying_pm_action_and_disabling_member_account_revoke_existing_member_access(roster):
@@ -384,8 +482,8 @@ def test_section_company_veto_also_protects_forms_exposed_by_delegated_write(ros
     from modules.annotation.use_cases.member_permissions import member_keys
 
     project, url, pm, pa, _, _ = roster
-    grant_operation(pm[1], "annotation.delegate_project_member_trial_pass", "self")
-    saved = put(signed_in(pm[0]), url, project.version, pa=["trial_read", "trial_pass"])
+    grant_operation(pm[1], "annotation.delegate_project_member_trial_review", "self")
+    saved = put(signed_in(pm[0]), url, project.version, pa=["trial_read", "trial_review"])
     assert saved.status_code == 200
     grant_operation(pa[1], "annotation.view_trial", "all", effect="deny")
     assert member_keys(pa[0], project) == {"project_read"}

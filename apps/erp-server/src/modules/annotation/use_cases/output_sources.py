@@ -128,6 +128,10 @@ def output_allowed(
 
 
 def output_project(actor, project_id, *, write=False, lock=False):
+    if lock:
+        from modules.organization.services import lock_structure_mutation
+
+        lock_structure_mutation()
     rows = Project.objects.select_for_update(no_key=True) if lock else Project.objects
     project = get_object_or_404(rows, pk=project_id)
     if not output_allowed(actor, project, write=write):

@@ -11,10 +11,12 @@ export function AcceptanceTaxFields({
   required = false,
   amount,
   layout = "stack",
+  compact = false,
 }: {
   required?: boolean | (() => boolean);
   amount?: string | number | null;
   layout?: "stack" | "row";
+  compact?: boolean;
 }) {
   const basisItem = (
     <Form.Item
@@ -73,7 +75,7 @@ export function AcceptanceTaxFields({
             dependencies={["tax_basis", "amount"]}
             preserve={false}
             required={basis === "INCLUSIVE"}
-            extra={taxExtra}
+            extra={compact ? undefined : taxExtra}
             rules={[
               {
                 validator: (_, value) => {

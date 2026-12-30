@@ -5,3 +5,7 @@
 .position-costs .cost-note, .cost-import-fields .cost-note { color: var(--ant-color-text-secondary, #637185); font-size: 12px; }
 .position-costs .erp-filter-panel .ant-input-affix-wrapper { width: 220px; max-width: 100%; }
 .cost-import-fields { width: 100%; }
+.cost-grade-persona-expand { padding: 8px 12px; background: #fafcff; border-radius: 6px; }
+.cost-grade-persona-text { white-space: pre-wrap; line-height: 1.7; color: #334155; margin-top: 4px; }
+.cost-grade-persona-box { white-space: pre-wrap; line-height: 1.75; color: #1e293b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; }
+.cost-grade-band-error-row > td { background: #fff2f0 !important; }

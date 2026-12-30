@@ -22,11 +22,14 @@ export function ProjectCompactStages({ project, navigate, onDenied }: { project:
       const scopedQuote = project.member_only_read && item.key === "quotation";
       const href = scopedQuote ? `/projects/${project.project_id}/finance` : item.href;
       const inapplicable = item.stateLabel === "不适用";
+      const missingTrial = item.key === "trial" && project.trial_status === null;
+      const caption = item.key === "trial" && !denied && !inapplicable && project.trial_status === "SUCCEEDED"
+        ? item.stateLabel : shortLabels[item.key] ?? item.label;
       const description = `${label}：${inapplicable ? item.stateLabel : denied ? "无查看权限" : item.stateLabel}`;
       return <div className={`pd-stage pd-stage--${item.tone}`} key={item.key}>
         <Tooltip title={description} trigger={["hover", "focus"]}>
-          {denied || inapplicable ? <span className="pd-stage-body" aria-label={description} tabIndex={0}><i aria-hidden /><span>{shortLabels[item.key] ?? item.label}</span></span>
-            : <button type="button" aria-label={description} onClick={() => navigate(href)}><i aria-hidden /><span>{shortLabels[item.key] ?? item.label}</span></button>}
+          {denied || inapplicable || missingTrial ? <span className="pd-stage-body" aria-label={description} tabIndex={0}><i aria-hidden /><span>{caption}</span></span>
+            : <button type="button" aria-label={description} onClick={() => navigate(href)}><i aria-hidden /><span>{caption}</span></button>}
         </Tooltip>
       </div>;
     })}</nav>

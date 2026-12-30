@@ -14,6 +14,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { TrialOverview } from "./TrialOverview";
 import { RecruitmentEntry } from "../recruitment/RecruitmentEntry";
 import { TrialActions } from "./TrialActions";
+import { TrialResourceActions } from "./TrialResourceActions";
 import { ProjectFilterSelect, type ProjectFilterOption } from "./ProjectFilterSelect";
 import { hasMultipleTrialValues, loadTrialList, selectedTrialValues, trialFilterText } from "./trialListFilters";
 import { quotationApi } from "../quotations/api";
@@ -112,10 +113,7 @@ function useTrialQuotationResult(canViewQuotation: boolean, navigate: (path: str
     setQuotationNotice(undefined);
     quotationCheck.current?.abort();
     if (result?.result !== "SUCCESS") return;
-    if (result.project_status === "WAITING_START") {
-      navigate('/projects/' + result.project_id + '/startup/MANAGEMENT');
-      return;
-    }
+    if (result.project_status === "WAITING_START" || result.project_status === "OPERATING") return;
     if (!quotationAccess.current) return;
     const controller = new AbortController();
     quotationCheck.current = controller;
@@ -124,7 +122,7 @@ function useTrialQuotationResult(canViewQuotation: boolean, navigate: (path: str
       if (!controller.signal.aborted) navigate(`/quotations/${result.project_id}`);
     }, () => {
       if (!controller.signal.aborted)
-        setQuotationNotice("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
+        setQuotationNotice("已登记试标成功，报价页面暂时无法访问，可稍后从报价管理进入。");
     });
   };
   return { quotationNotice, afterResult };
@@ -369,6 +367,7 @@ export function TrialDetail({
       actions={
         <Space wrap size={[8, 6]}>
           <TrialActions trial={trial} onChanged={result => { state.reload(); afterResult(result); }} mutation={mutation} />
+          <TrialResourceActions key={trial.trial_id} trial={trial} />
           {trial.status !== "FAILED" && trial.status !== "RETROSPECTIVE" && trial.result !== "FAILURE" && (
             <RecruitmentEntry reservePlaceholder source="TRIAL" projectId={trial.project_id} trialId={trial.trial_id} />
           )}

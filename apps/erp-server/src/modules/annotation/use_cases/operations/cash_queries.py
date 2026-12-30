@@ -328,6 +328,14 @@ def serialize_entry(entry, *, history=False, actor=None):
     return result
 
 
+def _resolved_quotation_refunds():
+    # Only a recorded resolution consumes the released bank balance. A refund
+    # journal row alone does not prove the original receipt was released.
+    from ...models.quotation_amendments import QuotationAdjustmentResolution
+
+    return QuotationAdjustmentResolution.objects.filter(method="REFUND").values("request_hash")
+
+
 def _rows(*, include_source=True):
     from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery, Sum
     from django.db.models.functions import Coalesce
@@ -347,6 +355,10 @@ def _rows(*, include_source=True):
         .annotate(total=Sum("amount"))
         .values("total")
     )
+    posted_return = Q(returns__status="ACTIVE", returns__inclusion_state="POSTED") & (
+        ~Q(returns__source_kind="QUOTATION_REFUND")
+        | Q(returns__request_hash__in=_resolved_quotation_refunds())
+    )
     transfers = BankTransfer.objects.filter(status="ACTIVE")
     rows = (
         CashJournalEntry.objects.select_related("created_by", "bank_account")
@@ -361,13 +373,11 @@ def _rows(*, include_source=True):
             cash_returned_allocated=Subquery(returned_splits),
             cash_returned_income=Sum(
                 "returns__income",
-                filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED")
-                & ~Q(returns__source_kind="QUOTATION_REFUND"),
+                filter=posted_return,
             ),
             cash_returned_expense=Sum(
                 "returns__expense",
-                filter=Q(returns__status="ACTIVE", returns__inclusion_state="POSTED")
-                & ~Q(returns__source_kind="QUOTATION_REFUND"),
+                filter=posted_return,
             ),
         )
         .order_by("-business_date", "-id")
@@ -392,11 +402,13 @@ def returned_unallocated_cash(entry):
             - (entry.cash_returned_allocated or ZERO),
             ZERO,
         )
-    from django.db.models import Sum
+    from django.db.models import Q, Sum
 
     totals = (
         entry.returns.filter(status="ACTIVE", inclusion_state="POSTED")
-        .exclude(source_kind="QUOTATION_REFUND")
+        .filter(
+            ~Q(source_kind="QUOTATION_REFUND") | Q(request_hash__in=_resolved_quotation_refunds())
+        )
         .aggregate(income=Sum("income"), expense=Sum("expense"))
     )
     from ...models.cash_journal import CashJournalAllocation

@@ -471,6 +471,104 @@ def test_contacts_and_project_authority_do_not_grant_visits(contacts):
     assert "本次沟通" not in str(list(BusinessOperation.objects.values("before", "after")))
 
 
+@pytest.mark.parametrize("contacts_read", [True, False])
+@pytest.mark.parametrize("visits_read", [True, False])
+def test_visit_ledger_has_independent_scope_and_no_contact_directory(
+    contacts, settings, contacts_read, visits_read
+):
+    f = contacts
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="visit-reader")
+    if contacts_read:
+        grant_operation(person, "annotation.view_customer_contacts")
+    if visits_read:
+        grant_operation(person, "annotation.view_customer_visits")
+    contact = add_contact(f, "甲联系人")
+    entry = visit(f, contact["id"], "2026-12-11")
+    visit(f, add_contact(f, customer=f.other)["id"], "2026-12-12")
+    assert domain.customer_contacts(actor, customer_id=f.customer.pk)["count"] == int(contacts_read)
+    with pytest.raises(PermissionDenied):
+        domain.customer_visit_contact_options(actor, f.customer.pk, f.company.pk)
+    if not visits_read:
+        with pytest.raises(PermissionDenied):
+            domain.customer_visit_ledger(actor, f.customer.pk)
+        return
+    page = domain.customer_visit_ledger(actor, f.customer.pk)
+    assert page["count"] == 1
+    row = page["items"][0]
+    assert row["id"] == entry["id"] and row["content"] == "本次沟通"
+    assert row["contact_name"] == ("甲联系人" if contacts_read else None)
+    assert "contact_id" not in row and "taxpayer_id" not in row["company_snapshot"]
+    with pytest.raises(PermissionDenied):
+        domain.update_customer_visit(actor, entry["id"], {})
+    grant_operation(person, "annotation.view_customer_visits", effect="deny")
+    with pytest.raises(PermissionDenied):
+        domain.customer_visit_ledger(actor, f.customer.pk)
+
+
+def test_visit_manager_uses_only_scoped_candidates_and_keeps_historical_subject(contacts, settings):
+    from modules.annotation import cli_customers
+
+    f = contacts
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="visit-manager")
+    grant_operation(person, "annotation.view_customer_visits")
+    grant_operation(person, "annotation.manage_customer_visits")
+    first = add_contact(f, "候选甲")
+    second = models.CustomerCompany.objects.create(
+        customer=f.customer,
+        company_code="CO3",
+        short_name="主体乙",
+        full_name="主体乙",
+        taxpayer_id="T3",
+    )
+    other = domain.create_customer_contact(
+        f.actor, {"company_id": second.pk, "name": "候选乙", "idempotency_key": "second"}
+    )
+    visit(f, other["id"], "2026-12-12")
+    scoped = {"customer_id": f.customer.pk, "company_id": f.company.pk}
+    assert domain.customer_visit_contact_options(actor, **scoped, search="甲") == {
+        "count": 1,
+        "items": [{"id": first["id"], "name": "候选甲"}],
+    }
+    with pytest.raises(Http404):
+        domain.customer_contact_detail(actor, first["id"])
+    with pytest.raises(PermissionDenied):
+        domain.update_customer_contact(actor, first["id"], {})
+    with pytest.raises(HttpError, match="不一致"):
+        domain.customer_visit_ledger(actor, f.customer.pk, company_id=f.other_company.pk)
+    with pytest.raises(HttpError, match="不一致"):
+        domain.customer_visit_contact_options(actor, f.customer.pk, f.other_company.pk)
+    data = {"visit_date": "2026-12-11", "content": "甲拜访", "idempotency_key": "new-visit"}
+    with pytest.raises(HttpError, match="不一致"):
+        domain.create_customer_visit(actor, other["id"], data, **scoped)
+    entry = domain.create_customer_visit(actor, first["id"], data, **scoped)
+    reference, replayed = cli_customers.cli_write(
+        actor, "customer-contact.visits.create", {**scoped, "contact_id": first["id"], **data}
+    )
+    assert replayed["id"] == entry["id"]
+    assert (
+        cli_customers.cli_write_result(actor, "customer-contact.visits.create", reference) == entry
+    )
+    domain.update_customer_visit(
+        actor, entry["id"], {"version": 1, "visit_date": "2026-12-11", "content": "已更正"}
+    )
+    f.company.short_name = "新名"
+    f.company.save(update_fields=["short_name"])
+    filtered = domain.customer_visit_ledger(actor, **scoped)
+    assert filtered["count"] == 1
+    assert filtered["items"][0]["company_snapshot"]["short_name"] == "公司一"
+    assert filtered["items"][0]["content"] == "已更正"
+    assert (
+        cli_customers.cli_read(actor, "customer-visit.list", scoped)["items"] == filtered["items"]
+    )
+    candidates = cli_customers.cli_read(actor, "customer-visit.contact-options", scoped)
+    assert candidates["items"] == [{"id": first["id"], "name": "候选甲"}]
+    page = domain.customer_visit_ledger(actor, f.customer.pk, offset=1, limit=1)
+    assert page["count"] == 2 and page["items"][0]["id"] == entry["id"]
+    assert "已更正" not in str(list(BusinessOperation.objects.values("before", "after")))
+
+
 def test_explicit_visit_read_deny_blocks_manage_allow(contacts):
     f = contacts
     activate_granular_permissions()

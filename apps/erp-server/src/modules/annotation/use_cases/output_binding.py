@@ -1,7 +1,7 @@
 """One effective binding for startup conditions, documents and work evidence."""
 
 from ..models import ProjectOutputConfiguration
-from ..models.project_flow import ProjectFlowEvent, ProjectStartupLink
+from ..models.project_flow import ProjectStartupLink
 
 
 def validated_output_configurations():
@@ -42,7 +42,7 @@ def output_link_projection(project, historical=None):
 def publish_output_binding(actor, project, config):
     """Caller holds project lock and commits this alongside the validated config."""
     from ..models import ProjectTrial
-    from .project_startup import enqueue_project_startup
+    from .project_startup import enqueue_project_startup, reset_project_startup_event
     from .project_work_items import ensure_startup_work_items
     from .trial_output import ensure_output_repair_work, ensure_trial_output_work
 
@@ -62,18 +62,7 @@ def publish_output_binding(actor, project, config):
         return
     if project.pm_id:
         ensure_startup_work_items(project)
-    ProjectFlowEvent.objects.update_or_create(
-        source_key=f"startup:{project.pk}",
-        defaults=dict(
-            project=project,
-            actor=actor,
-            kind="STARTUP",
-            status="PENDING",
-            attempts=0,
-            processed_at=None,
-            error_code="",
-        ),
-    )
+    reset_project_startup_event(project, actor)
     enqueue_project_startup(project.pk)
 
 

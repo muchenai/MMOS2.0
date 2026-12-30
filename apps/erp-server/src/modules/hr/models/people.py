@@ -113,13 +113,27 @@ class Person(models.Model):
 
 
 class PersonMonthlyCostLabel(models.Model):
+    class LabelStatus(models.TextChoices):
+        AUTO_STANDARD = "AUTO_STANDARD", "常规自动生效"
+        SPECIAL_PLAN = "SPECIAL_PLAN", "特殊方案覆盖"
+        MANUAL = "MANUAL", "人工纠错覆盖"
+        CANCELLED = "CANCELLED", "已取消（转出至职能）"
+        PENDING = "PENDING", "待补标签（交付缺失）"
+        EXEMPT = "EXEMPT", "无标签（职能豁免）"
+
     person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="monthly_cost_labels")
     month = models.DateField()
     source_record_id = models.CharField(max_length=128, blank=True)
     delivery_line = models.CharField(max_length=128, blank=True)
     source_label = models.CharField(max_length=128, blank=True)
     manual_label = models.CharField(max_length=128, blank=True)
+    label_status = models.CharField(max_length=24, blank=True, default="")
+    write_source = models.CharField(max_length=64, blank=True, default="")
+    reason = models.CharField(max_length=500, blank=True, default="")
+    special_plan_id = models.BigIntegerField(null=True, blank=True)
+    special_daily_rate = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "hr_person_monthly_cost_label"

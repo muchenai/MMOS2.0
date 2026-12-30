@@ -147,21 +147,26 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     expect(approved.project_id).toBeTruthy();
 
     await pmPage.goto("/trials");
-    const failedRow = pmPage.getByRole("row", { name: /待办审核验收项目/ });
+    const pmRow = pmPage.getByRole("row", { name: /待办审核验收项目/ });
+    await expect(pmRow).toBeVisible();
+    await expect(pmRow.getByRole("button", { name: /试标失败|试标成功/ })).toHaveCount(0);
+    await pmoPage.goto("/trials");
+    const failedRow = pmoPage.getByRole("row", { name: /待办审核验收项目/ });
     await failedRow.getByRole("button", { name: "试标失败" }).click();
-    await pmPage.getByRole("textbox", { name: "试标失败原因" }).fill("试标验收未达标");
-    await pmPage.getByRole("textbox", { name: "失败复盘内容" }).fill("增加样本预检");
-    const recorded = pmPage.waitForResponse((response) =>
+    await pmoPage.getByRole("textbox", { name: "试标失败原因" }).fill("试标验收未达标");
+    await pmoPage.getByRole("textbox", { name: "失败复盘内容" }).fill("增加样本预检");
+    const recorded = pmoPage.waitForResponse((response) =>
       /\/trials\/\d+\/result$/.test(response.url()) && response.request().method() === "POST"
     );
-    await pmPage.getByRole("button", { name: "提交并结束项目" }).click();
+    await pmoPage.getByRole("button", { name: "提交并结束项目" }).click();
     expect((await recorded).status()).toBe(200);
     await expect(failedRow.getByText("试标失败已结束")).toBeVisible();
     const finished = await (await pmo.request.get(`${base}projects/${approved.project_id}`)).json();
     expect(finished.status).toBe("ENDED");
     expect(finished.ended_on).toBeTruthy();
     await pmPage.reload();
-    await expect(failedRow.getByRole("button", { name: "提交失败复盘" })).toHaveCount(0);
+    await expect(pmRow.getByText("试标失败已结束")).toBeVisible();
+    await expect(pmRow.getByRole("button", { name: "提交失败复盘" })).toHaveCount(0);
 
     const directDraft = await application(pmo, "PMO直接立项验收项目");
     if (!directDraft.can_direct_initiate) {
@@ -208,8 +213,8 @@ test("PM review, failed trial retrospective, and PMO direct initiation", async (
     expect(directResult.review_history).toHaveLength(0);
     await pmoPage.goto("/trials");
     const passedRow = pmoPage.getByRole("row", { name: /PMO直接立项验收项目/ });
-    await passedRow.getByRole("button", { name: "试标通过" }).click();
-    await pmoPage.getByRole("button", { name: "确认通过" }).click();
+    await passedRow.getByRole("button", { name: "试标成功" }).click();
+    await pmoPage.getByRole("button", { name: "确认成功" }).click();
     await expect.poll(async () =>
       (await (await pmo.request.get(`${base}projects/${directResult.project_id}`)).json()).status
     ).toBe("WAITING_QUOTE");

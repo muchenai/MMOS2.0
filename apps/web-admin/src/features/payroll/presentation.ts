@@ -37,9 +37,18 @@ export const VERSION_STATUS_META: Record<string, { label: string; color: string 
 };
 
 export const COST_SOURCE_LABELS: Record<string, string> = {
-  AUTO_STANDARD: '按公司标准自动定级',
-  SPECIAL_PLAN: '特殊成本方案优先',
-  SPECIAL_PLAN_EXPIRED: '特殊方案到期回退常规标准',
+  AUTO_STANDARD: '薪资变动自动定级',
+  SPECIAL_PLAN: '特殊方案启用',
+  SPECIAL_PLAN_EXPIRED: '特殊方案到期回退',
+  TRANSFER_INTERNAL: '交付内调岗换档',
+  TRANSFER_INTO_DELIVERY: '职能转入交付定级',
+  TRANSFER_OUT_FUNCTIONAL: '转出职能取消',
+  RULE_REEVALUATION: '规则改版批量重评',
+  MANUAL_OVERRIDE: '人工补填/纠错',
+  HISTORICAL_IMPORT: '历史导入',
+  LOCATION_CONFLICT: '实习生岗位与地点冲突待核',
+  FUNCTIONAL_EXEMPT: '无（职能豁免）',
+  CANCELLED_FUNCTIONAL: '已取消（转出至职能）',
 };
 
 export const CARD_ENTRYPOINT_LABELS: Record<string, string> = {

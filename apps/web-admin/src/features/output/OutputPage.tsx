@@ -413,7 +413,7 @@ function Workspace({
               ? clickableRow(() => navigate(`/outputs/projects/${row.project_id}`))
               : {}
           }
-          scroll={{ x: 1600 }}
+          scroll={{ x: 1510 }}
           dataSource={state.data.items}
           locale={{ emptyText: "暂无可访问项目，请确认项目分工及产出权限。" }}
           pagination={{
@@ -440,29 +440,29 @@ function Workspace({
             },
             {
               title: "人员条目",
-              width: 130,
+              width: 92,
               dataIndex: "person_entry_count",
               render: outputValue,
             },
             {
               title: "产出量",
-              width: 130,
+              width: 96,
               render: (_, row) => metric(row, "output_quantity"),
             },
             {
               title: "有效产出量",
-              width: 130,
+              width: 104,
               render: (_, row) => metric(row, "effective_quantity"),
             },
             {
               title: "待确认量",
-              width: 130,
+              width: 96,
               dataIndex: "pending_quantity",
               render: outputValue,
             },
             {
               title: "绑定状态",
-              width: 130,
+              width: 100,
               dataIndex: "source_status",
               render: (value) => (
                 <Tag
@@ -481,21 +481,21 @@ function Workspace({
             {
               title: "最近抓取",
               dataIndex: "last_successful_collection_at",
-              width: 175,
+              width: 152,
               render: formatDateTime,
             },
             {
               title: "同步状态",
-              width: 130,
+              width: 112,
               dataIndex: "sync_status",
               render: (value, row) => <Tag>{row.latest_job && row.latest_job.status === value ? outputJobStatus(row.latest_job) : jobStatuses[value] || "未连接"}</Tag>,
             },
             {
               title: "操作",
-              width: 300,
+              width: 348,
               fixed: "right",
               render: (_, row) => (
-                <Space wrap>
+                <Space size={4} wrap={false} className="oa-row-actions">
                   {canSource &&
                     (row.can_view_source ||
                       (canEdit && row.can_edit_source)) && (

@@ -22,24 +22,30 @@ class StaticChecksTests(unittest.TestCase):
 
         def run(command, **kwargs):
             calls.append((command, kwargs))
-            return subprocess.CompletedProcess(command, 0)
+            return subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
 
         with patch.object(MODULE.subprocess, "run", side_effect=run):
             self.assertEqual(MODULE.main(), 0)
-        self.assertEqual(len(calls), 6)
-        self.assertEqual(calls[0][1]["cwd"], MODULE.ROOT / "apps/erp-server")
-        self.assertEqual(calls[0][0][-1], ".")
-        self.assertIn("scripts/tests", calls[2][0])
-        self.assertIn("scripts/static_checks.py", calls[2][0])
-        self.assertIn("scripts/test-backend.py", calls[2][0])
-        self.assertIn("deploy/project-jobs", calls[2][0])
-        self.assertEqual(calls[4][0][-1], "tests/e2e")
-        for command, kwargs in calls:
+        ruff_calls = [
+            item for item in calls if item[0][:3] == [MODULE.sys.executable, "-m", "ruff"]
+        ]
+        git_calls = [item for item in calls if item[0][:1] == ["git"]]
+        self.assertEqual(len(ruff_calls), 6)
+        self.assertEqual(len(git_calls), 1)
+        self.assertEqual(len(calls), 7)
+        self.assertEqual(ruff_calls[0][1]["cwd"], MODULE.ROOT / "apps/erp-server")
+        self.assertEqual(ruff_calls[0][0][-1], ".")
+        self.assertIn("scripts/tests", ruff_calls[2][0])
+        self.assertIn("scripts/static_checks.py", ruff_calls[2][0])
+        self.assertIn("scripts/test-backend.py", ruff_calls[2][0])
+        self.assertIn("deploy/project-jobs", ruff_calls[2][0])
+        self.assertEqual(ruff_calls[4][0][-1], "tests/e2e")
+        for command, kwargs in ruff_calls:
             self.assertNotIn("*", " ".join(command))
             self.assertFalse(kwargs.get("shell", False))
             self.assertEqual(command[:3], [MODULE.sys.executable, "-m", "ruff"])
-        self.assertIn("--check", calls[1][0])
-        self.assertNotIn("--fix", calls[0][0])
+        self.assertIn("--check", ruff_calls[1][0])
+        self.assertNotIn("--fix", ruff_calls[0][0])
 
     def test_lint_failure_stops_gate_and_preserves_exit_code(self):
         with patch.object(
@@ -185,4 +191,232 @@ class LegacyRetirementRatchetTests(unittest.TestCase):
             patch.object(MODULE, "check_legacy_retirement_ratchet", return_value=(["grew"], [])),
         ):
             self.assertEqual(MODULE.main(), 1)
+        self.assertEqual(run.call_count, 6)
+
+
+class CompetingLockfileTests(unittest.TestCase):
+    DOCS = "docs"
+
+    def test_allows_canonical_pnpm_and_uv_lockfiles_and_ignores_vendor_dirs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+            write(root / "apps/erp-server/uv.lock", "version = 1\n")
+            write(root / "node_modules/pkg/package-lock.json", "{}\n")
+            write(root / "apps/erp-server/.venv/yarn.lock", "# ignored\n")
+            self.assertEqual(MODULE.check_competing_lockfiles(root), [])
+
+    def test_rejects_competing_and_non_allowlisted_lockfiles_everywhere(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+            write(root / "apps/erp-server/uv.lock", "version = 1\n")
+            write(root / "package-lock.json", "{}\n")
+            write(root / "apps/web-admin/yarn.lock", "# yarn lockfile v1\n")
+            write(root / "uv.lock", "version = 1\n")
+            write(root / "packages/ui/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+            write(root / "packages/ui/pdm.lock", "[metadata]\n")
+            write(root / self.DOCS / "yarn.lock", "# yarn under docs\n")
+            write(root / self.DOCS / "venv" / "yarn.lock", "# yarn under commitable venv\n")
+            errors = MODULE.check_competing_lockfiles(root)
+        joined = "\n".join(errors)
+        self.assertEqual(len(errors), 7)
+        for bad in (
+            "package-lock.json",
+            "apps/web-admin/yarn.lock",
+            "uv.lock",
+            "packages/ui/pnpm-lock.yaml",
+            "packages/ui/pdm.lock",
+            f"{self.DOCS}/yarn.lock",
+            f"{self.DOCS}/venv/yarn.lock",
+        ):
+            self.assertIn(bad, joined)
+
+    def test_git_tracked_lockfile_inside_ignored_dir_is_still_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            fake_ls = subprocess.CompletedProcess(
+                ["git"], 0, stdout=b"pnpm-lock.yaml\0node_modules/evil/yarn.lock\0", stderr=b""
+            )
+            with patch.object(MODULE.subprocess, "run", return_value=fake_ls):
+                errors = MODULE.check_competing_lockfiles(root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("node_modules/evil/yarn.lock", errors[0])
+
+    def test_walk_permission_error_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def fake_walk(top, onerror=None, **kwargs):
+                if onerror is not None:
+                    onerror(PermissionError(13, "Permission denied", str(root / "secret")))
+                return iter(())
+
+            with patch.object(MODULE.os, "walk", side_effect=fake_walk):
+                errors = MODULE.check_competing_lockfiles(root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("fail-closed", errors[0])
+
+    def test_repository_has_no_competing_lockfiles(self):
+        self.assertEqual(MODULE.check_competing_lockfiles(), [])
+
+    def test_competing_lockfile_failure_fails_static_gate(self):
+        with (
+            patch.object(
+                MODULE.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+            ) as run,
+            patch.object(MODULE, "check_service_boundaries", return_value=[]),
+            patch.object(MODULE, "check_legacy_retirement_ratchet", return_value=([], [])),
+            patch.object(
+                MODULE, "check_competing_lockfiles", return_value=["禁止提交竞争锁文件：yarn.lock"]
+            ),
+        ):
+            self.assertEqual(MODULE.main([]), 1)
+        self.assertEqual(run.call_count, 6)
+
+
+class AgentsDocGateTests(unittest.TestCase):
+    DOCS = "docs"
+
+    def test_accepts_agents_within_limit_and_existing_docs_pointers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / self.DOCS / "principles-and-goals.md", "# Principles\n")
+            write(root / self.DOCS / "runbooks" / "ci-pipeline.md", "# CI\n")
+            write(
+                root / "AGENTS.md",
+                "# Rules\n"
+                f"- [原则]({self.DOCS}/principles-and-goals.md)\n"
+                f"- [CI](./{self.DOCS}/runbooks/ci-pipeline.md#sec)\n"
+                f"- [{self.DOCS}/missing.md](https://example.com/{self.DOCS}/missing.md)\n"
+                f"- [{self.DOCS}/missing.md][ext]\n"
+                f"- 通配符描述 `{self.DOCS}/*.md` 不应误报\n"
+                f"- 外链 [query](https://example.org/?path={self.DOCS}/missing.md) 不误报\n"
+                f"- 含括号裸外链 https://example.com/v(1)/?path={self.DOCS}/missing.md 不误报\n"
+                f"- 历史路径 C:/MMOS2.0/{self.DOCS}/missing.md 不误报\n"
+                f"\n[ext]: https://example.com/{self.DOCS}/missing.md\n",
+            )
+            self.assertEqual(MODULE.check_agents_doc(root), [])
+
+    def test_rejects_agents_exceeding_16kb_hard_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / "AGENTS.md", "a" * (MODULE.AGENTS_MAX_BYTES + 1))
+            errors = MODULE.check_agents_doc(root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("16385 B > 16384 B", errors[0])
+
+    def test_accepts_agents_at_exact_16kb_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / "AGENTS.md", "a" * MODULE.AGENTS_MAX_BYTES)
+            self.assertEqual(MODULE.check_agents_doc(root), [])
+
+    def test_rejects_broken_docs_pointers_across_markdown_and_inline_forms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root / self.DOCS / "existing.md", "# ok\n")
+            missing = f"{self.DOCS}/missing-guide.md"
+            deleted = f"{self.DOCS}/runbooks/deleted.md"
+            unicode_md = f"{self.DOCS}/不存在.md"
+            unicode_inline = f"{self.DOCS}/行内缺失.md"
+            unicode_ref = f"{self.DOCS}/引用缺失.md"
+            unicode_plain = f"{self.DOCS}/纯文本缺失.md"
+            encoded_space = f"{self.DOCS}/broken%20link.md"
+            parens_missing = f"{self.DOCS}/not-there(v2).md"
+            write(
+                root / "AGENTS.md",
+                f"- [ok]({self.DOCS}/existing.md)\n"
+                f"- [broken]({missing})\n"
+                f"- `{deleted}`\n"
+                f"- [a]({unicode_md})\n"
+                f"- `{unicode_inline}`\n"
+                "- [指南][g]\n"
+                f"- 详见 {unicode_plain}。\n"
+                f"- [b]({encoded_space})\n"
+                f"- [d]({parens_missing})\n"
+                f"\n[g]: {unicode_ref}\n",
+            )
+            errors = MODULE.check_agents_doc(root)
+        joined = "\n".join(errors)
+        self.assertEqual(len(errors), 8)
+        for expected in (
+            missing,
+            deleted,
+            unicode_md,
+            unicode_inline,
+            unicode_ref,
+            unicode_plain,
+            f"{self.DOCS}/broken link.md",
+            parens_missing,
+        ):
+            self.assertIn(expected, joined)
+
+    def test_rejects_plaintext_and_encoded_path_traversal_independently(self):
+        for label, snippet in (
+            ("plaintext", f"- [escape]({self.DOCS}/../README.md)\n"),
+            ("percent_encoded", f"- [escape]({self.DOCS}/%2e%2e/README.md)\n"),
+            ("ref_encoded", f"- [escape][e]\n\n[e]: {self.DOCS}/%2e%2e/README.md\n"),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                write(root / "README.md", "# readme\n")
+                write(root / "AGENTS.md", snippet)
+                errors = MODULE.check_agents_doc(root)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("越界文档路径", errors[0])
+
+    def test_deleting_referenced_doc_triggers_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / self.DOCS / "local-dev-db.md"
+            write(target, "# DB\n")
+            write(root / "AGENTS.md", f"- [DB]({self.DOCS}/local-dev-db.md)\n")
+            self.assertEqual(MODULE.check_agents_doc(root), [])
+            target.unlink()
+            errors = MODULE.check_agents_doc(root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("local-dev-db.md", errors[0])
+
+    def test_missing_agents_file_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            errors = MODULE.check_agents_doc(Path(tmp))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("AGENTS.md", errors[0])
+
+    def test_repository_agents_doc_passes_gate(self):
+        self.assertEqual(MODULE.check_agents_doc(), [])
+
+    def test_repo_hygiene_cli_runs_without_ruff_and_is_wired_into_changes_job(self):
+        real_run = subprocess.run
+        commands = []
+
+        def spy_run(command, *args, **kwargs):
+            commands.append(command)
+            return real_run(command, *args, **kwargs)
+
+        with patch.object(MODULE.subprocess, "run", side_effect=spy_run):
+            self.assertEqual(MODULE.main(["--repo-hygiene-only"]), 0)
+        self.assertFalse(any("ruff" in cmd for cmd in commands))
+        workflow = (MODULE.ROOT / ".github/workflows/baseline.yml").read_text(encoding="utf-8")
+        changes_section = workflow.split("frontend-static:", 1)[0]
+        self.assertIn("scripts/static_checks.py --repo-hygiene-only", changes_section)
+
+    def test_agents_doc_failure_fails_static_gate(self):
+        missing = f"{self.DOCS}/missing.md"
+        with (
+            patch.object(
+                MODULE.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+            ) as run,
+            patch.object(MODULE, "check_service_boundaries", return_value=[]),
+            patch.object(MODULE, "check_legacy_retirement_ratchet", return_value=([], [])),
+            patch.object(MODULE, "check_competing_lockfiles", return_value=[]),
+            patch.object(
+                MODULE,
+                "check_agents_doc",
+                return_value=[f"AGENTS.md 引用了不存在的仓内文档：{missing}"],
+            ),
+        ):
+            self.assertEqual(MODULE.main([]), 1)
         self.assertEqual(run.call_count, 6)

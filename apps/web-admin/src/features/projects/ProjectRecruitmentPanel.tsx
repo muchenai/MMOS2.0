@@ -7,16 +7,23 @@ import { RecruitmentRequestDetail } from "../recruitment/RecruitmentRequestDetai
 import { recruitmentApi, type RecruitmentRequest } from "../recruitment/api";
 import { statuses, statusColors } from "../recruitment/recruitmentLabels";
 import { ProjectRecruitment } from "./ProjectRecruitment";
+import { ProjectMemberProgress } from "./ProjectMemberProgress";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import "./project-recruitment-dialog.css";
 
-export function ProjectRecruitmentPanel({ projectId }: { projectId: number }) {
-  // Remount all project-scoped state when the parent switches projects.
-  return <ProjectRecruitmentContent key={projectId} projectId={projectId} />;
+export function ProjectRecruitmentPanel({ projectId, memberActions, hasRecruitmentList }: {
+  projectId: number; memberActions?: string[]; hasRecruitmentList?: boolean;
+}) {
+  const memberOnly = Boolean(memberActions && !hasRecruitmentList);
+  const showProgress = memberActions?.includes("recruitment_read");
+  if (memberOnly && !memberActions?.includes("recruitment"))
+    return showProgress ? <ProjectMemberProgress key={projectId} projectId={projectId} section="recruitment" /> : null;
+  return <ProjectRecruitmentContent key={projectId} projectId={projectId}
+    showProgress={showProgress} memberOnly={memberOnly} />;
 }
 
-function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
+function ProjectRecruitmentContent({ projectId, showProgress, memberOnly }: { projectId: number; showProgress?: boolean; memberOnly: boolean }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>();
   const [page, setPage] = useState(1);
@@ -29,6 +36,7 @@ function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
   const hasFilters = Boolean(search || status);
   const clearFilters = () => { setSearch(""); setStatus(undefined); setPage(1); };
   return <section aria-label="项目招聘">
+    {showProgress && <ProjectMemberProgress key={state.data?.total} projectId={projectId} section="recruitment" />}
     <Space wrap style={{ marginBottom: 16 }}>
       <ControlledSearchInput aria-label="搜索招聘岗位" placeholder="岗位" value={search} onSearch={value => { setSearch(value); setPage(1); }} />
       <Select aria-label="招聘状态" placeholder="全部状态" allowClear value={status} style={{ width: 140 }} options={Object.entries(statuses).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); }} />
@@ -47,9 +55,9 @@ function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
         { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetailId(row.id)}>查看</Button> },
       ]}
     />}
-    <Collapse activeKey={history ? ["history"] : []} onChange={keys => setHistory(keys.includes("history"))} items={[
+    {!memberOnly && <Collapse activeKey={history ? ["history"] : []} onChange={keys => setHistory(keys.includes("history"))} items={[
       { key: "history", label: "历史记录", children: history && <ProjectRecruitment projectId={projectId} /> },
-    ]} />
+    ]} />}
     <Modal title={`招聘提报 #${detailId ?? ""}`} centered width={960} footer={null} destroyOnHidden
       className="project-recruitment-dialog" open={detailId !== undefined} onCancel={() => setDetailId(undefined)}>
       {detailId !== undefined && <RecruitmentRequestDetail key={detailId} id={detailId} projectId={projectId} inDialog onChanged={state.reload} />}

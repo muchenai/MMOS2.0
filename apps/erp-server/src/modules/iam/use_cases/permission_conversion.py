@@ -203,7 +203,7 @@ PROJECT_CODES = {VIEW, CHANGE, MANAGE, DIRECT, *FINANCIAL_MAPPINGS, *RETAINED_PR
 # This version certifies the implemented legacy mappings AND domain comparisons,
 # independently of the runtime callers' catalogue integration status. Extend only
 # when both conversion paths really cover the additional operations.
-CONVERTER_COVERAGE_VERSION = "team-history-explicit-grants.v32"
+CONVERTER_COVERAGE_VERSION = "manual-project-close.v33"
 # 公司维护没有对应旧权限，必须独立授予，禁止加入旧管理权限扩展。
 MANUAL_ONLY_OPERATIONS = (
     COMPLETION_CODES
@@ -253,6 +253,10 @@ MANUAL_ONLY_OPERATIONS = (
             "payroll.manage_commission_ledgers",
             "payroll.view_social_security",
             "payroll.manage_social_security",
+            "payroll.view_cost_grade_standards",
+            "payroll.manage_cost_grade_standards",
+            "payroll.view_cost_grade_mappings",
+            "payroll.publish_cost_grade_reevaluation",
             # These newer bank, personnel scheduling, recruitment, candidate sync,
             # and outing operations have no legacy permission source.
             "annotation.cancel_bank_imports",
@@ -347,6 +351,7 @@ MANUAL_ONLY_OPERATIONS = (
             "annotation.comment_operating_reports",
             "annotation.view_operating_finance",
             "annotation.view_project_cost_details",
+            "annotation.close_project_manually",
             "annotation.manage_operating_sources",
             "annotation.view_cash_journal",
             "annotation.manage_cash_journal",

@@ -137,16 +137,19 @@ export function StructureDeleteDialog({ kind, id, name, version, canSetStatus, o
   onClose: () => void; onSaved: () => void; onDenied: (error: Error) => void;
 }) {
   const mutation = useMutation(onDenied);
-  return <Modal open title={`删除${kind === 'department' ? '部门' : '职位'}`} okText="确认删除" cancelText="取消" confirmLoading={mutation.pending} okButtonProps={{ danger: true, disabled: !!mutation.error }}
+  const label = kind === 'department' ? '部门' : '职位';
+  return <Modal open title={`删除${label}`} okText="确认删除" cancelText="取消" confirmLoading={mutation.pending} okButtonProps={{ danger: true, disabled: !!mutation.error }}
     onCancel={() => { if (!mutation.pending) onClose(); }} onOk={() => {
       if (mutation.pending || mutation.error) return;
       const params = { params: { path: { object_id: id } }, body: { expected_version: version } };
       void mutation.run(() => kind === 'department' ? result(erpApi.DELETE('/api/v1/organization/structure/departments/{object_id}', params)) : result(erpApi.DELETE('/api/v1/organization/structure/positions/{object_id}', params)), onSaved);
     }}>
-    <p>确认删除“{name}”？有下级、人员、任职、权限或来源引用时不能删除。</p>
+    <p>即将删除{label}“{name}”。</p>
+    {/* 删除是软删除且没有恢复入口，确认前必须讲清后果。 */}
+    <p>删除后将从组织列表中移除，且不能恢复。有下级、人员、任职、权限或来源引用时不能删除{canSetStatus ? `；只是暂停使用，请改用「启停${label}」` : ''}。</p>
     {mutation.error && <Alert type="error" title={mutation.error.message}
       description={canSetStatus && mutation.error.message.includes("请先处理引用")
-        ? `如果只是停止使用，关闭弹窗后可从该行进入「启停${kind === 'department' ? '部门' : '职位'}」。`
+        ? `如果只是停止使用，关闭弹窗后可从该行进入「启停${label}」。`
         : "请取消并核对引用；版本变化时先刷新列表。"} />}
   </Modal>;
 }

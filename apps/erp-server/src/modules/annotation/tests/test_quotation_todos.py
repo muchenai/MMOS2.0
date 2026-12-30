@@ -14,6 +14,7 @@ from django.utils import timezone
 from tests.granular_helpers import (
     activate_granular_permissions,
     attach_company_fixture,
+    bind_project_pmo,
     create_ready_actor,
     grant_operation,
 )
@@ -81,12 +82,18 @@ def _grant_granular_quoter(person, *, write_scope="all", read_scope="all"):
     grant_operation(person, "annotation.perform_project_quotation", "all")
 
 
+def _grant_trial_registrar(person):
+    _grant_granular_quoter(person)
+    bind_project_pmo(person)
+    grant_operation(person, "annotation.view_trial")
+    grant_operation(person, "annotation.record_trial_result")
+
+
 def _grant_granular_pm(person):
     for code in (
         "view_project",
         "edit_project_basics",
         "view_trial",
-        "record_trial_result",
         "view_project_output_configuration",
         "manage_project_output_configuration",
         "view_operating_reports",
@@ -154,7 +161,7 @@ def test_rev7_ordinary_trial_pass_to_quote_to_startup_todos_end_to_end(settings)
     )
     activate_granular_permissions()
     _grant_granular_pm(pm_person)
-    _grant_granular_quoter(pmo_person)
+    _grant_trial_registrar(pmo_person)
 
     # 1. TRIAL: bind validated output -> TRIAL_OUTPUT done, NO OPERATING_RECONCILE created.
     _bind_output(pm_user, project)
@@ -165,7 +172,7 @@ def test_rev7_ordinary_trial_pass_to_quote_to_startup_todos_end_to_end(settings)
 
     # 2. Trial passes -> WAITING_QUOTE -> PROJECT_QUOTATION work item appears for PMO, not PM.
     services.record_trial_result(
-        pm_user,
+        pmo_user,
         trial.pk,
         {"version": trial.version, "result": "SUCCESS", "idempotency_key": str(uuid4())},
     )
@@ -241,12 +248,16 @@ def test_rev7_ordinary_trial_pass_to_quote_to_startup_todos_end_to_end(settings)
     # No OPERATING_RECONCILE / OUTPUT_REPAIR / STARTUP_OUTPUT should appear after quotation.
     source_operating_work_items(project.pk)
     assert not ProjectWorkItem.objects.filter(project=project, kind="OPERATING_RECONCILE").exists()
+    assert services.project_work_items(pm_user, pending_startup=True)["count"] == 0
+    assert services.operating_issues(pm_user)["count"] == 0
+
+    # 5. The startup worker advances from the validated source and effective quote alone.
+    services.evaluate_project_startup(project.pk)
+    project.refresh_from_db()
+    assert project.status == "OPERATING"
     pm_startup = services.project_work_items(pm_user, pending_startup=True)
     assert pm_startup["count"] == 1
     assert pm_startup["items"][0]["kind"] == "STARTUP_MANAGEMENT"
-    assert services.operating_issues(pm_user)["count"] == 0
-
-    # 5. Submit management link -> OPERATING.
     services.submit_project_startup_link(
         pm_user,
         project.pk,
@@ -343,15 +354,16 @@ def test_quotation_todo_permissions_scopes_denies_and_isolation(settings):
     activate_granular_permissions()
     _grant_granular_pm(pm_person)
     _grant_granular_pm(other_pm_person)
+    _grant_trial_registrar(pmo_person)
     _bind_output(pm_user, project)
     _bind_output(other_pm_user, other_project)
     services.record_trial_result(
-        pm_user,
+        pmo_user,
         trial.pk,
         {"version": trial.version, "result": "SUCCESS", "idempotency_key": str(uuid4())},
     )
     services.record_trial_result(
-        other_pm_user,
+        pmo_user,
         other_trial.pk,
         {"version": other_trial.version, "result": "SUCCESS", "idempotency_key": str(uuid4())},
     )
@@ -376,7 +388,6 @@ def test_quotation_todo_permissions_scopes_denies_and_isolation(settings):
     assert services.quotation_todo_count(self_quoter) == 1
 
     # Explicit deny on self -> sees only other_project (all_except_self).
-    _grant_granular_quoter(pmo_person, write_scope="all", read_scope="all")
     Project.objects.filter(pk=project.pk).update(pm=pmo_person)
     assert services.quotation_todo_count(pmo_user) == 2
     self_deny = grant_operation(pmo_person, "annotation.change_quotation", "self", effect="deny")
@@ -407,6 +418,7 @@ def test_quotation_todo_legacy_mode_terminal_close_and_reconcile_command(setting
         settings, suffix="leg"
     )
     attach_company_fixture(pmo_person)
+    bind_project_pmo(pmo_person)
     # Legacy mode grants.
     pm_user.user_permissions.add(
         *Permission.objects.filter(
@@ -430,7 +442,7 @@ def test_quotation_todo_legacy_mode_terminal_close_and_reconcile_command(setting
     )
     _bind_output(pm_user, project)
     services.record_trial_result(
-        pm_user,
+        pmo_user,
         trial.pk,
         {"version": trial.version, "result": "SUCCESS", "idempotency_key": str(uuid4())},
     )
@@ -621,9 +633,7 @@ def test_startup_work_items_retire_stale_output_and_isolate_operating_from_proje
 
     # Even BEFORE ensure_startup_work_items runs, pending_startup_rows excludes
     # OUTPUT_REPAIR/TRIAL_OUTPUT because validated_output_configurations() matches.
-    assert list(pending_startup_rows(f.actor).values_list("kind", flat=True)) == [
-        "STARTUP_MANAGEMENT"
-    ]
+    assert not pending_startup_rows(f.actor).exists()
 
     # ensure_startup_work_items retires OPEN STARTUP_OUTPUT, preserves DONE,
     # and closes stale TRIAL_OUTPUT & OUTPUT_REPAIR.
@@ -636,9 +646,7 @@ def test_startup_work_items_retire_stale_output_and_isolate_operating_from_proje
     assert done_startup.status == "DONE"
     assert stale_trial.status == "DONE"
     assert stale_repair.status == "DONE"
-    assert list(pending_startup_rows(f.actor).values_list("kind", flat=True)) == [
-        "STARTUP_MANAGEMENT"
-    ]
+    assert not pending_startup_rows(f.actor).exists()
 
     # OPERATING_RECONCILE / OPERATING_STAFFING are excluded from category="PROJECT", kept in "ALL".
     ProjectWorkItem.objects.create(
@@ -658,7 +666,62 @@ def test_startup_work_items_retire_stale_output_and_isolate_operating_from_proje
     }
     assert "OPERATING_RECONCILE" not in project_cat_kinds
     assert "OPERATING_RECONCILE" in all_cat_kinds
-    assert "STARTUP_MANAGEMENT" in project_cat_kinds
+    assert "STARTUP_MANAGEMENT" not in project_cat_kinds
+
+
+@pytest.mark.parametrize("fail_first", [False, True])
+def test_recovery_starts_old_deferred_trial_without_startup_event_once(settings, fail_first):
+    from modules.annotation.models import ProjectFlowEvent, ProjectStatusHistory
+
+    pm, owner, pmo, manager, project, trial = _rev7_trial_project(settings, suffix="oldwait")
+    activate_granular_permissions()
+    _grant_granular_pm(owner)
+    _grant_trial_registrar(manager)
+    project.requires_trial = True
+    project.quotation_timing = "DEFERRED_BEFORE_ACCEPTANCE"
+    project.save()
+    _bind_output(pm, project)
+    # Previously the trial evaluated startup directly, with only a management task left.
+    with patch(
+        "modules.annotation.use_cases.project_startup._missing", return_value=["MANAGEMENT"]
+    ):
+        services.record_trial_result(pmo, trial.pk, {"version": trial.version, "result": "SUCCESS"})
+    project.refresh_from_db()
+    assert project.status == "WAITING_START" and project.first_started_at is None
+    events = ProjectFlowEvent.objects.filter(source_key=f"startup:{project.pk}")
+    assert not events.exists()
+    assert services.recover_project_flow_events() == 0
+    task = ProjectWorkItem.objects.create(
+        project=project,
+        kind="STARTUP_MANAGEMENT",
+        source_key=f"startup:{project.pk}:MANAGEMENT",
+        assignee=owner,
+        title="提交项目管理表链接",
+    )
+    if fail_first:
+        with patch(
+            "modules.annotation.use_cases.delivery._transition",
+            side_effect=RuntimeError("injected transition failure"),
+        ):
+            assert services.recover_project_flow_events() == 1
+        failed = events.get()
+        assert failed.status == "FAILED" and failed.attempts == 1
+        settings.PROJECT_FLOW_RETRY_ATTEMPTS = 1
+        assert services.recover_project_flow_events() == 0
+        settings.PROJECT_FLOW_RETRY_ATTEMPTS = 2
+    assert services.recover_project_flow_events() == 1
+    assert services.recover_project_flow_events() == 0
+    project.refresh_from_db()
+    task.refresh_from_db()
+    assert project.status == "OPERATING" and project.first_started_at is not None
+    assert events.get().status == "COMPLETE"
+    assert task.status == "OPEN" and task.title == "补齐项目管理表"
+    assert (
+        ProjectStatusHistory.objects.filter(
+            project=project, from_status="WAITING_START", to_status="OPERATING"
+        ).count()
+        == 1
+    )
 
 
 @pytest.mark.parametrize(
@@ -668,33 +731,23 @@ def test_deferred_quote_does_not_rewind_project(settings, phase):
     pm, owner, pmo, manager, project, trial = _rev7_trial_project(settings, suffix="deferred")
     activate_granular_permissions()
     _grant_granular_pm(owner)
-    _grant_granular_quoter(manager)
+    _grant_trial_registrar(manager)
     project.requires_trial = True
     project.quotation_timing = "DEFERRED_BEFORE_ACCEPTANCE"
     project.save()
     _bind_output(pm, project)
-    services.record_trial_result(pm, trial.pk, {"version": trial.version, "result": "SUCCESS"})
+    services.record_trial_result(pmo, trial.pk, {"version": trial.version, "result": "SUCCESS"})
     project.refresh_from_db()
-    assert project.status == "WAITING_START"
-    assert services.project_startup(pm, project.pk)["missing_conditions"] == ["MANAGEMENT"]
+    assert project.status == "OPERATING"
+    assert services.project_startup(pm, project.pk)["missing_conditions"] == []
+    assert ProjectWorkItem.objects.filter(
+        project=project, kind="STARTUP_MANAGEMENT", status="OPEN"
+    ).exists()
     work = ProjectWorkItem.objects.get(project=project, kind="PROJECT_QUOTATION")
     assert work.is_deferred and work.status == "OPEN"
-    if phase != "WAITING_START":
-        services.submit_project_startup_link(
-            pm,
-            project.pk,
-            {
-                "kind": "MANAGEMENT",
-                "version": project.version,
-                "url": "https://example.org/doc",
-                "idempotency_key": str(uuid4()),
-            },
-        )
-        services.evaluate_project_startup(project.pk)
-        project.refresh_from_db()
-        assert project.status == "OPERATING"
-        if phase != "OPERATING":
-            Project.objects.filter(pk=project.pk).update(status=phase)
+    if phase != "OPERATING":
+        # Simulate the quote arriving while a project is in a different lifecycle phase.
+        Project.objects.filter(pk=project.pk).update(status=phase)
     todo = services.quotations(pmo, stage="WAITING_QUOTE")
     assert any(item["project_id"] == project.pk and item["is_deferred"] for item in todo["items"])
     draft = services.quotation_create(

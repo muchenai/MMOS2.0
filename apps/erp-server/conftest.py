@@ -19,6 +19,11 @@ from pathlib import Path
 import pytest
 
 DB_TEST_GROUPS = ("all", "non-transactional", "transactional")
+# Each file has a single transactional test that migrates an independent empty database.
+EMPTY_DATABASE_TESTS = (
+    "tests/test_permission_conversion.py",
+    "tests/test_person_link_acceptance.py",
+)
 BACKEND_ROOT = Path(__file__).resolve().parent
 LEGACY_MODE_ALLOWLIST = BACKEND_ROOT / "tests" / "legacy_mode_allowlist.txt"
 # Single tests that exercise LEGACY-only behaviour. They are deleted together with the LEGACY
@@ -164,7 +169,7 @@ def pytest_collection_modifyitems(config, items):
     if not items:
         return
     timings_option = config.getoption("--timings-file")
-    if not timings_option:
+    if not timings_option and not wanted:
         return
     timings = _load_round_timings(timings_option, group)
     rootdir = Path(str(config.rootpath))
@@ -179,4 +184,8 @@ def pytest_collection_modifyitems(config, items):
         grouped,
         key=lambda rel: (-_file_weight(rootdir, rel, timings), rel),
     )
+    if group == "transactional" and not any(timings.get(rel) for rel in grouped):
+        ordered_files = [rel for rel in EMPTY_DATABASE_TESTS if rel in grouped] + [
+            rel for rel in ordered_files if rel not in EMPTY_DATABASE_TESTS
+        ]
     items[:] = [item for rel in ordered_files for item in grouped[rel]]

@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Exists, OuterRef, Sum
 
 from modules.iam.services import user_display_names
 
@@ -42,6 +42,7 @@ def redact_acceptance_originals(row, vetoes):
         "evidence_file_name": "",
         "acceptance_file_name": "",
         "revisions": [],
+        "submitted_values": None,
         "can_view_history": False,
     }
 
@@ -61,14 +62,24 @@ def preserve_redacted_originals(actor, batch, data):
 
 
 def acceptance_read_rows(rows):
-    return rows.select_related(
-        "project__customer",
-        "project__pm",
-        "evidence_file",
-        "acceptance_file",
-        "billing_request",
-        "approval_group_member",
-    ).prefetch_related("events")
+    from .acceptance_eligibility import supplementary_projects
+
+    return (
+        rows.annotate(
+            _can_supplement_acceptance=Exists(
+                supplementary_projects().filter(pk=OuterRef("project_id"))
+            )
+        )
+        .select_related(
+            "project__customer",
+            "project__pm",
+            "evidence_file",
+            "acceptance_file",
+            "billing_request",
+            "approval_group_member",
+        )
+        .prefetch_related("events")
+    )
 
 
 class AcceptanceReadProjection:

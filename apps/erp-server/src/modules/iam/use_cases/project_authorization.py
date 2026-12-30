@@ -212,11 +212,13 @@ def _routing_subject(user, person, info, context):
     }
 
 
-def project_authorization_summary(actor, *, granular=False, permission_codes=()):
+def project_authorization_summary(
+    actor, *, granular=False, permission_codes=(), check_trial_role=False
+):
     """Evaluate one call's project capabilities; never retain a cross-request cache."""
     user, person, assignment, info, context, now = runtime_context(actor)
     policy = ProjectAuthorizationPolicy.objects.filter(pk=1).first()
-    return _project_summary(
+    summary = _project_summary(
         user,
         person,
         assignment,
@@ -227,6 +229,24 @@ def project_authorization_summary(actor, *, granular=False, permission_codes=())
         granular=granular,
         permission_codes=permission_codes,
     )
+    if check_trial_role:
+        # Approval permits a superuser exception. Recording trial results always
+        # requires the actual PMO role, including when the user is an admin.
+        summary["pmo_member"] = summary["reviewer_eligible"]
+        if user and user.is_superuser and summary["reviewer_eligible"]:
+            summary["pmo_member"] = reviewer_from_context(
+                user,
+                person,
+                assignment,
+                info,
+                context,
+                now,
+                policy,
+                granular,
+                summary["scopes"],
+                allow_superuser=False,
+            )
+    return summary
 
 
 def _project_summary(
@@ -494,22 +514,32 @@ def reviewer_qualified(actor, *, granular, now=None):
     )
 
 
-def reviewer_from_context(user, person, assignment, info, context, now, policy, granular, scopes):
+def reviewer_from_context(
+    user, person, assignment, info, context, now, policy, granular, scopes, *, allow_superuser=True
+):
     if not user or user.pk in context["access_ended_users"]:
         return False
-    if user.is_superuser:
+    if allow_superuser and user.is_superuser:
         return True
+    if not policy or not info or not info["login_ready"]:
+        return False
+    # Targeted IAM reads skip all bindings for administrators. For a role-only
+    # decision load just the policy bindings, without widening other IAM reads.
+    bindings = (
+        AuthorizationBinding.objects.filter(role_id=policy.role_id, is_active=True)
+        .filter(Q(person_id=person.pk) | Q(person_id__isnull=True))
+        .select_related("role")
+        if user.is_superuser
+        else context["bindings"]
+    )
     return bool(
-        policy
-        and info
-        and info["login_ready"]
-        and any(
+        any(
             binding.role_id == policy.role_id
             and (not granular or not binding.is_legacy_source)
             and binding.role.is_active
             and active(binding, now)
             and matches(binding, person, assignment, context)
-            for binding in context["bindings"]
+            for binding in bindings
         )
         and (
             granular

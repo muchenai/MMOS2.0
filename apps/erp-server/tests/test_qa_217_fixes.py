@@ -373,7 +373,7 @@ def test_trial_failure_and_delivery_prevent_inverted_end_date(settings):
     project.ended_on = None
     project.save(update_fields=["started_on", "ended_on"])
 
-    response = _record_result(pm, trial, **EXTERNAL)
+    response = _record_result(pmo, trial, **EXTERNAL)
     assert response.status_code == 200, response.content
     assert response.json()["project_status"] == PS.ENDED
 

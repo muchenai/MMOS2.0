@@ -70,7 +70,7 @@ const catalog = {
   quotation: {
     WAITING_QUOTE: attention("待报价"), DRAFT: neutral("草稿"),
     SUBMITTED: attention("待审核"), RETURNED: error("已退回"),
-    SUCCEEDED: success("报价成功"), LEGACY: neutral("历史流程"),
+    SUCCEEDED: success("报价成功"), TERMINATED: neutral("已终止"), LEGACY: neutral("历史流程"),
   },
   person: {
     ACTIVE: success("启用"), INACTIVE: neutral("停用"),

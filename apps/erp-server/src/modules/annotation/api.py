@@ -76,6 +76,8 @@ from .schemas import (
     ProjectCreate,
     ProjectFilterOptions,
     ProjectHistory,
+    ProjectManualClose,
+    ProjectManualCloseResult,
     ProjectOut,
     ProjectOverviewPage,
     ProjectOverviewSummary,
@@ -635,6 +637,13 @@ def create_project(request, payload: ProjectCreate):
 @router.get("projects/{project_id}", response={200: ProjectOut, **ERRORS})
 def project_detail(request, project_id: int):
     return services.project_detail(request.auth, project_id)
+
+
+@router.post(
+    "projects/{project_id}/manual-close", response={200: ProjectManualCloseResult, **ERRORS}
+)
+def close_project_manually(request, project_id: PositiveId, payload: ProjectManualClose):
+    return services.close_project_manually(request.auth, project_id, payload.model_dump())
 
 
 @router.get("projects/{project_id}/children", response={200: ProjectChildPage, **ERRORS})

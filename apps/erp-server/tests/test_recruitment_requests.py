@@ -1460,6 +1460,7 @@ def test_perm_hrd_008_all_scope_viewer_reads_all_requests_without_manager_positi
         ).status_code
         == 403
     )
+    # Resubmit looks up the current applicant's own requests, even with all-scope read access.
     assert (
         client.post(
             f"{base}/{req_a.pk}/resubmit",
@@ -1470,7 +1471,7 @@ def test_perm_hrd_008_all_scope_viewer_reads_all_requests_without_manager_positi
             },
             content_type="application/json",
         ).status_code
-        == 403
+        == 404
     )
     assert client.post(f"{base}/{req_a.pk}/retry").status_code == 403
 

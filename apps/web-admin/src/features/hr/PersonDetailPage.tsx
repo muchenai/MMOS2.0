@@ -190,8 +190,8 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
   const hasExplicitMissingSubTab = selectedTab === 'source-identity' && !activeSourceSubTab;
   const tabs = [
     { key: 'basic', label: '基本资料', children: row && <PersonBasicPanel row={row} monthlyCostLabel={row.monthly_cost_label &&
-      <MonthlyCostLabel key={`${id}-${row.monthly_cost_label.version}`} personId={id} record={row.monthly_cost_label}
-        options={row.monthly_cost_label_options ?? []} editable={!!row.can_edit_monthly_cost_label} reload={state.reload} deny={state.deny} />} /> },
+      <MonthlyCostLabel key={`${id}-${row.monthly_cost_label.version}`} personId={id} personName={row.name} record={row.monthly_cost_label}
+        options={row.monthly_cost_label_options ?? []} editable={!!row.can_edit_monthly_cost_label} showTimeline reload={state.reload} deny={state.deny} />} /> },
     { key: 'dossier', label: '人员档案', children: row && <PersonDossierPanel
       key={id}
       personId={id}

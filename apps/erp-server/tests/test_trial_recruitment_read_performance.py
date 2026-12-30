@@ -9,7 +9,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from tests import test_granular_project_operations as granular_projects
 
-from granular_helpers import grant_operation
+from granular_helpers import bind_project_pmo, grant_operation
 from modules.annotation import services
 from modules.annotation.models import Project, ProjectTrial
 from modules.annotation.use_cases.trials import _trial_result
@@ -22,6 +22,7 @@ ctx = granular_projects.ctx
 
 
 def _permissions(ctx, mode):
+    bind_project_pmo(ctx.person)
     if mode == "LEGACY":
         BusinessPermissionCutover.objects.filter(pk=1).update(mode="LEGACY")
         ctx.actor.user_permissions.add(
@@ -142,6 +143,7 @@ def test_historical_execution_demand_counts_have_bounded_queries(ctx, mode):
 
 
 def test_trial_detail_keeps_independent_buttons_with_bounded_queries(ctx):
+    bind_project_pmo(ctx.person)
     for code in ("view_project", "view_trial", "record_trial_result", "request_trial_recruitment"):
         grant_operation(ctx.person, "annotation." + code, "self")
     with CaptureQueriesContext(connection) as queries:
@@ -193,6 +195,7 @@ def test_trial_detail_matches_original_projection_across_active_and_closed_state
 
 
 def test_read_button_cannot_authorize_a_later_trial_write_after_revocation(ctx):
+    bind_project_pmo(ctx.person)
     for code in ("view_project", "view_trial"):
         grant_operation(ctx.person, "annotation." + code, "self")
     record = grant_operation(ctx.person, "annotation.record_trial_result", "self")
@@ -239,6 +242,7 @@ def test_next_trial_and_recruitment_reads_recheck_same_actor_identity(ctx, revok
 
 
 def test_trial_and_execution_history_recheck_project_scope(ctx):
+    bind_project_pmo(ctx.person)
     view = grant_operation(ctx.person, "annotation.view_project", "self")
     trial_view = grant_operation(ctx.person, "annotation.view_trial", "self")
     record = grant_operation(ctx.person, "annotation.record_trial_result", "self")
@@ -274,8 +278,11 @@ def test_execution_recruitment_demands_allows_assigned_members_with_recruitment_
 
     rows = services.execution_recruitment_demands(ctx.other, ctx.project.pk)
     assert [row["demand_id"] for row in rows] == [demand.pk]
+    assert rows[0]["requirement_text"] == "" and rows[0]["error_code"] == ""
+    assert rows[0]["confirmed_count"] == 1
 
-    role.permission_overrides = {"recruitment_read": False}
+    grant_operation(ctx.person, "annotation.delegate_project_member_recruitment", "self")
+    role.permission_overrides = {"recruitment_read": False, "recruitment": True}
     role.save(update_fields=["permission_overrides"])
     with pytest.raises(PermissionDenied):
         services.execution_recruitment_demands(ctx.other, ctx.project.pk)

@@ -163,6 +163,7 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
   const [reason, setReason] = useState("");
   const [reviewedVersion, setReviewedVersion] = useState<number>();
   const [customPreset, setCustomPreset] = useState(false);
+  const [inheritedPm, setInheritedPm] = useState<{ id: number; label: string }>();
   const mutation = useMutation(deny);
   const attempt = useRef<{ content: string; key: string } | null>(null);
   const snapshot = row?.snapshot ?? {};
@@ -178,6 +179,7 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
   const requiresTrial = Form.useWatch("requires_trial", form);
   const timing = Form.useWatch("quotation_timing", form);
   const parent = Form.useWatch("parent_id", form);
+  const selectedPmId = Form.useWatch("pm_id", form);
   const referenceId = Form.useWatch("source_requirement_id", form);
   const linkedId = source === "reference" ? referenceId : source === "claim" && row?.status !== "WITHDRAWN" ? row?.requirement_id : null;
   // A denied optional reference must be replaceable without reloading the whole form.
@@ -225,8 +227,22 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
     return api.saveUnifiedApplication(body);
   };
   const submit = (action: InputData["action"]) => {
-    if (action === "SAVE") void mutation.run(() => write(action), refresh);
-    else void form.validateFields().then(() => mutation.run(() => write(action), refresh)).catch(() => undefined);
+    if (action === "SAVE") {
+      if (pmo) {
+        void form.validateFields(["pm_id"])
+          .then(() => mutation.run(() => write(action), refresh))
+          .catch(() => { form.scrollToField("pm_id", { block: "center" }); });
+        return;
+      }
+      void mutation.run(() => write(action), refresh);
+      return;
+    }
+    void form.validateFields()
+      .then(() => mutation.run(() => write(action), refresh))
+      .catch((error: { errorFields?: { name: (string | number)[] }[] }) => {
+        const first = error?.errorFields?.[0];
+        if (first) form.scrollToField(first.name, { block: "center" });
+      });
   };
   const disableWrite = mutation.pending || !!staleSource || source === "reference" && !reference || type === "SUBPROJECT" && !preview;
   const sourceSnapshot = row?.requirement_input ?? snapshot;
@@ -261,9 +277,11 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
     append_attachment_file_ids:row?.pending_attachment_file_ids,
     source_requirement_id: row?.source_requirement_id, requirement_supplement: row?.requirement_supplement ?? "",
     project_type: child ? "SUBPROJECT" : "ORDINARY", parent_id: fixed ?? row?.parent_id,
+    ...(pmo ? { pm_id: (typeof snapshot.pm_id === "number" ? snapshot.pm_id : row?.responsible_pm_id) ?? undefined } : {}),
     requires_trial: snapshot.requires_trial ?? !child, quotation_timing: snapshot.quotation_timing ?? "BEFORE_START",
     auto_create_feishu_group: snapshot.auto_create_feishu_group ?? true, unit_price: row?.quotation?.unit_price,
   };
+  const pmInitialLabel = inheritedPm && selectedPmId === inheritedPm.id ? inheritedPm.label : String(snapshot.pm_name ?? "");
   return <div className="application-detail-page">
     <ObjectDetailPage title={String(snapshot.project_name || (pmo ? "直接立项" : "立项申请"))}
       status={row && <EnumTag domain="application" value={row.status} />}
@@ -342,11 +360,29 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
           <ProjectTypeFields fixed={!!fixed} allowChildren={allowChildren} parentName={String(preview?.snapshot.main_project_name ?? row?.parent_name ?? "")} />
           {preview && <Form.Item label=" " className="application-inline-action"><Button onClick={() => {
             const inherited = preview.snapshot;
-            form.setFieldsValue({ customer_id:typeof inherited.customer_id === "number" ? inherited.customer_id : null,
-              task_type:String(inherited.task_type ?? ""), security_level:String(inherited.security_level ?? ""),
-              execution_plan:String(inherited.execution_plan ?? "") });
+            const inheritedPmId =
+              typeof preview.default_pm_id === "number"
+                ? preview.default_pm_id
+                : preview.default_pm_id === undefined && typeof inherited.pm_id === "number"
+                  ? inherited.pm_id
+                  : undefined;
+            form.setFieldsValue({
+              customer_id: typeof inherited.customer_id === "number" ? inherited.customer_id : null,
+              task_type: String(inherited.task_type ?? ""),
+              security_level: String(inherited.security_level ?? ""),
+              execution_plan: String(inherited.execution_plan ?? ""),
+              ...(pmo && inheritedPmId !== undefined ? { pm_id: inheritedPmId } : {}),
+            });
+            if (pmo && inheritedPmId !== undefined) {
+              form.setFields([{ name: "pm_id", value: inheritedPmId, errors: [] }]);
+              const matchesSnapshotPm = inherited.pm_id == null || inherited.pm_id === inheritedPmId;
+              const pmName = matchesSnapshotPm && typeof inherited.pm_name === "string" ? inherited.pm_name.trim() : "";
+              const pmNo = matchesSnapshotPm && typeof inherited.pm_employee_no === "string" ? inherited.pm_employee_no.trim() : "";
+              const label = pmName && pmNo ? `${pmName} · ${pmNo}` : pmName;
+              setInheritedPm(label ? { id: inheritedPmId, label } : undefined);
+            }
           }}>带入主项目</Button></Form.Item>}
-          {pmo && <Form.Item name="pm_id" label="责任 PM" rules={[{required:true,message:"请选择责任 PM"}]}><PmoPmSelect initialLabel={String(snapshot.pm_name ?? "")} /></Form.Item>}
+          {pmo && <Form.Item name="pm_id" label="责任 PM" rules={[{required:true,message:"请选择责任 PM"}]}><PmoPmSelect initialLabel={pmInitialLabel} /></Form.Item>}
           <Form.Item name="project_name" label="项目名称" rules={[{required:true,whitespace:true,message:"请填写项目名称"}]}><Input maxLength={200} placeholder="请输入项目名称" /></Form.Item>
           <ApplicationBusinessFields applicationId={row?.id} snapshot={snapshot} peopleInherited={peopleInherited} loadPeople={loadPeople} tagMaxLength={1000} />
           <ProjectPlanFields />

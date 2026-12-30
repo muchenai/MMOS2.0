@@ -10,7 +10,7 @@ from modules.iam.services import (
 
 
 class ProjectReadAuthorization:
-    def __init__(self, actor, *, snapshot=None):
+    def __init__(self, actor, *, snapshot=None, check_trial_role=False):
         # A public read service may pass the calling service's same-call IAM summary.
         # Never reuse this object across requests or across a business mutation.
         self.granular = (
@@ -22,6 +22,7 @@ class ProjectReadAuthorization:
             else project_authorization_summary(
                 actor,
                 granular=self.granular,
+                check_trial_role=check_trial_role,
                 permission_codes=(
                     "annotation.assign_application_pm",
                     "approval.reassign_project_approval",
@@ -50,6 +51,7 @@ class ProjectReadAuthorization:
         self.scopes = summary["scopes"]
         self.denied_scopes = summary.get("denied_scopes", {})
         self.reviewer_eligible = summary["reviewer_eligible"]
+        self.pmo_member = summary.get("pmo_member", False)
         self.direct_eligibility = summary["direct_eligibility"]
         self.person_id = snapshot["person_id"] if snapshot is not None else active_person_id(actor)
         self.manager = (

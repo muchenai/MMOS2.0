@@ -321,7 +321,7 @@ def fadada_sign_task_event(request):
     logger.info(
         "fadada_callback event=%s task=%s onboarding=%s queued=%s ignored=%s",
         event.event or "-",
-        event.task_id,
+        event.task_id or "-",
         event.onboarding_id or "-",
         event.queued,
         event.ignored or "-",
