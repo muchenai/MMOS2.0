@@ -777,11 +777,17 @@ _STAGE_KEYS = ("人员阶段", "试用阶段", "试用状态", "在职阶段", "
 _EMP_TYPE_KEYS = ("用工类型", "员工类型", "人员类型", "聘用类型")
 _RESIGNATION_DATE_KEYS = (
     "最后工作日",
+    "最后工作日期",
     "离职日期",
     "实际离职日期",
     "离职时间",
     "离职生效日期",
     "停用日期",
+)
+# 仅在全部正式离职日期列均为空或无效时才降级读取，绝不覆盖正式日期。
+_ESTIMATED_RESIGNATION_DATE_KEYS = (
+    "预计最后工作日期（来自审批同步数据）",
+    "预计最后工作日",
 )
 
 
@@ -798,8 +804,30 @@ def _snapshot_value(snapshot, keys):
     return None
 
 
+def _extract_snapshot_date_by_keys(snapshot, keys):
+    if not isinstance(snapshot, dict):
+        return None
+    canonical_values = {}
+    for name, value in snapshot.items():
+        if value in (None, "", []):
+            continue
+        canonical_values.setdefault(_canonical_field_name(name), []).append(value)
+    for key in keys:
+        if key in snapshot and snapshot[key] not in (None, "", []):
+            dt = _extract_source_date(snapshot[key])
+            if dt is not None:
+                return dt
+        for value in canonical_values.get(_canonical_field_name(key), ()):
+            dt = _extract_source_date(value)
+            if dt is not None:
+                return dt
+    return None
+
+
 def _extract_snapshot_resignation_date(snapshot):
-    return _extract_source_date(_snapshot_value(snapshot, _RESIGNATION_DATE_KEYS))
+    return _extract_snapshot_date_by_keys(
+        snapshot, _RESIGNATION_DATE_KEYS
+    ) or _extract_snapshot_date_by_keys(snapshot, _ESTIMATED_RESIGNATION_DATE_KEYS)
 
 
 def _extract_snapshot_probation_status(snapshot):
