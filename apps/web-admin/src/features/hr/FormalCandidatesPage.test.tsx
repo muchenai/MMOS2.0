@@ -936,3 +936,17 @@ it("shows 签退记录与核对 tab with pending badge, jumps from candidate mod
   expect(await screen.findByRole("button", { name: "办理 候选甲" })).toBeVisible();
   expect(screen.getByRole("tab", { name: "签退记录与核对" })).toBeVisible();
 });
+
+it("uses @mmos/ui DateRangePicker with mobile calendar popup classes and keeps candidate tabs structure intact (MOB-02 & MOB-04)", async () => {
+  api.candidatePage.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20 });
+  const { container } = render(<FormalCandidatesPage syncPermissions={closedActions} />);
+  const startInput = await screen.findByPlaceholderText("到岗日期起");
+  expect(startInput.closest(".mmos-date-range-picker")).not.toBeNull();
+  expect(container.querySelector(".formal-candidates-tabs .ant-tabs-nav-wrap")).not.toBeNull();
+  expect(screen.getByRole("tab", { name: "候选人" })).toBeInTheDocument();
+  fireEvent.mouseDown(startInput);
+  fireEvent.click(startInput);
+  await waitFor(() => {
+    expect(document.querySelector(".mmos-calendar-popup.mmos-date-range-popup")).not.toBeNull();
+  });
+});

@@ -73,14 +73,89 @@ it("shows all onboarding anomalies with handoff and review reasons", async () =>
   render(<LocalOnboardingPage initialId={row.id} />);
   const dialog = within(await screen.findByRole("dialog"));
   const panel = within(dialog.getByRole("region", { name: "入职异常提醒" }));
-  fireEvent.click(panel.getByRole("button", { name: "展开全部 3 条" }));
+  fireEvent.click(panel.getByRole("button", { name: "展开全部 2 类待处理" }));
   expect(panel.getByText("企业账号未激活")).toBeInTheDocument();
   expect(panel.getByText("合同未签")).toBeInTheDocument();
+  expect(panel.getByText(/合同签署结果待核对/)).toBeInTheDocument();
+  // 已解决的历史记录默认折叠在底部「已解决历史（1 条）」
+  expect(panel.queryByText("入职资料不全")).not.toBeInTheDocument();
+  fireEvent.click(panel.getByRole("button", { name: "已解决历史（1 条）" }));
   expect(panel.getByText("入职资料不全")).toBeInTheDocument();
   expect(panel.getAllByText(/项目已结束，转交人事/)).toHaveLength(3);
-  expect(panel.getByText(/合同签署结果待核对/)).toBeInTheDocument();
   expect(panel.getAllByText("重点提醒")).toHaveLength(2);
-  expect(panel.getByText("无需发送")).toBeInTheDocument();
+  expect(panel.getByText(/无需发送/)).toBeInTheDocument();
+});
+
+it("groups same-kind anomalies across multiple recipients into one card and collapses resolved history", async () => {
+  const row: LocalOnboardingRow = {
+    id: 32, recruitment_number: "QA-32", person_name: "分组提醒人员", employee_no: "MCE00000032",
+    project: "项目A", training_passed_date: "2026-12-20", hiring_confirmed: true, registration_completed: false,
+    account: { status: "pending" }, contract_status: "unknown",
+    contract_launch: { status: "pending", task_id: null, missing: [] },
+    registration_blockers: ["account_activation"],
+    recruitment_link_verified: true, training_account_followup_required: false,
+    can_manage: true, can_simulate: false, can_prepare: true, can_request_account: true,
+    anomalies: [
+      {
+        id: 501, kind: "ACCOUNT_UNACTIVATED", state: "OPEN", recipient_role: "HR", recipient_user_id: 10,
+        recipient_name: "肖顺", reminder_date: "2026-12-29", priority: false, reason: "企业飞书账号尚未激活",
+        handoff_basis: null, resolved_at: null,
+        dispatches: [{ id: 1, channel: "INTERNAL_TODO", recipient_key: "hr:10", recipient_user_id: 10, state: "SENT", attempt_count: 1, queued_at: "2026-12-29T01:00:00Z", last_attempt_at: null, sent_at: "2026-12-29T01:00:05Z", provider_reference: null, failure_reason: null }],
+      },
+      {
+        id: 502, kind: "ACCOUNT_UNACTIVATED", state: "OPEN", recipient_role: "DEPARTMENT_MANAGER", recipient_user_id: null,
+        recipient_name: null, reminder_date: "2026-12-30", priority: true, reason: "企业飞书账号尚未激活",
+        handoff_basis: null, resolved_at: null,
+        dispatches: [{ id: 2, channel: "INTERNAL_TODO", recipient_key: "dm:0", recipient_user_id: null, state: "BLOCKED", attempt_count: 0, queued_at: "2026-12-30T01:00:00Z", last_attempt_at: null, sent_at: null, provider_reference: null, failure_reason: "未配置部门经理" }],
+      },
+      {
+        id: 503, kind: "INTENT_UNCONFIRMED", state: "RESOLVED", recipient_role: "HR", recipient_user_id: 10,
+        recipient_name: "肖顺", reminder_date: "2026-12-28", priority: false, reason: null,
+        handoff_basis: null, resolved_at: "2026-12-28T05:00:00Z",
+      },
+    ],
+  };
+  const navigate = vi.fn();
+  vi.mocked(hrApi.localOnboardingAccountsPage).mockReset().mockResolvedValue(pageOf([row]));
+  vi.mocked(hrApi.resolveOnboardingAnomaly).mockReset().mockResolvedValue({ ...row.anomalies![0], state: "RESOLVED", reason: null });
+  render(<LocalOnboardingPage initialId={row.id} navigate={navigate} canDispatchContracts />);
+  const dialog = within(await screen.findByRole("dialog"));
+
+  // 维护按钮收拢在入职概要区块内
+  const summarySection = within(dialog.getByRole("region", { name: "入职概要" }));
+  expect(summarySection.getByRole("button", { name: "维护入职意愿和任职信息" })).toBeInTheDocument();
+
+  // 同一类型的 2 条待处理通知合并为 1 张卡片，展示最新日期与各对象送达状态
+  const panel = within(dialog.getByRole("region", { name: "入职异常提醒" }));
+  expect(panel.getByText("待处理 1 类（2 条通知）")).toBeInTheDocument();
+  expect(panel.getAllByText("企业账号未激活")).toHaveLength(1);
+  expect(panel.getByText("提醒日期：2026-12-30")).toBeInTheDocument();
+  expect(panel.getByText("人事（肖顺） · 提醒已发送")).toBeInTheDocument();
+  expect(panel.getByText("部门经理 · 接收人待配置")).toBeInTheDocument();
+
+  // 已解决历史默认折叠，点击后展开
+  expect(panel.queryByText("入职意愿待确认")).not.toBeInTheDocument();
+  fireEvent.click(panel.getByRole("button", { name: "已解决历史（1 条）" }));
+  expect(panel.getByText("入职意愿待确认")).toBeInTheDocument();
+
+  // 合并卡片确认已解决会依次处理该组全部待处理记录
+  fireEvent.click(panel.getByRole("button", { name: /确认已解决/ }));
+  const confirmPop = await screen.findByText("确认已解决该入职异常？");
+  const popEl = confirmPop.closest(".ant-popover") as HTMLElement;
+  fireEvent.click(within(popEl).getByRole("button", { name: /确认已解决/ }));
+  await waitFor(() => {
+    expect(hrApi.resolveOnboardingAnomaly).toHaveBeenCalledWith(501);
+    expect(hrApi.resolveOnboardingAnomaly).toHaveBeenCalledWith(502);
+  });
+
+  // 建档条件与合同区提供快捷引导入口
+  const checksSection = within(dialog.getByRole("region", { name: "建档条件" }));
+  expect(checksSection.getByRole("button", { name: "办理/核对账号" })).toBeInTheDocument();
+  const dirSyncLink = checksSection.getByRole("link", { name: "去飞书同步中心" });
+  expect(dirSyncLink).toHaveAttribute("href", "/directory-sync");
+  expect(checksSection.getByRole("button", { name: "去发起电子合同" })).toBeInTheDocument();
+  const contractSection = within(dialog.getByRole("region", { name: "合同" }));
+  expect(contractSection.getByRole("button", { name: "发起电子合同" })).toBeInTheDocument();
 });
 
 it("keeps an empty anomaly section for rows from older API responses", async () => {

@@ -131,7 +131,7 @@ it.each(["BANK_RECEIPT", "INTERNAL_TRANSFER"])("reverses only the selected %s al
     operations: { ...capabilities.operations, "annotation.allocate_cash_entry": true, "annotation.reverse_settlement_allocation": true },
   };
   render(<AppProviders><ReceiptRecordPage id={3} capabilities={canRelease} navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "冲 销" }));
+  fireEvent.click(await screen.findByRole("button", { name: "冲销" }));
   const dialog = within(await screen.findByRole("dialog", { name: "冲销回款核销" }));
   if (source === "INTERNAL_TRANSFER") {
     expect(dialog.getByText(/仅释放本次核销金额.*原银行收入和转预收关系保留/)).toBeInTheDocument();
@@ -158,7 +158,7 @@ it("opens the invoice reversal confirmation dialog from invoice detail with invo
     operations: { ...capabilities.operations, "annotation.reverse_settlement_invoice": true },
   };
   render(<AppProviders><InvoiceRecordPage id={9} capabilities={canReverse} navigate={vi.fn()} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "冲 销" }));
+  fireEvent.click(await screen.findByRole("button", { name: "冲销" }));
   const dialog = await screen.findByRole("dialog", { name: "确认冲销发票" });
   expect(dialog.querySelector(".reverse-invoice-risk-alert")).toHaveClass("ant-alert-error");
   expect(within(dialog).getByText("SYNTHETIC-INV9")).toBeInTheDocument();

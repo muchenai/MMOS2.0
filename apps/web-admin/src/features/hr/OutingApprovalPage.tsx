@@ -377,14 +377,14 @@ export function OutingApprovalPage() {
           />
         )}
         {!showProgressBanner && state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
-        <Table<Schema["OutingRecord"]> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 960 }}
+        <Table<Schema["OutingRecord"]> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1180 }}
           locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
           pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
           columns={[
-            { title: "来源", width: 96, render: (_, row) => <Source value={row.source} /> },
+            { title: "来源", width: 92, render: (_, row) => <Source value={row.source} /> },
             {
               title: "飞书单号",
-              width: 148,
+              width: 144,
               ellipsis: true,
               render: (_, row) =>
                 row.serial_number ? (
@@ -397,6 +397,7 @@ export function OutingApprovalPage() {
             },
             {
               title: "申请人",
+              width: 112,
               ellipsis: true,
               render: (_, row) => {
                 const label = formatOutingApplicant(row);
@@ -404,19 +405,34 @@ export function OutingApprovalPage() {
                 return reason ? <Tooltip title={reason}><span>{label}</span></Tooltip> : label;
               },
             },
-            { title: "开始时间", render: (_, row) => stamp(row.start_at) },
-            { title: "结束时间", render: (_, row) => stamp(row.end_at) },
-            { title: "时长（小时）", render: (_, row) => row.duration_hours ?? "—" },
-            { title: "飞书审批状态", render: (_, row) => row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
-            { title: "MMOS 记录状态", render: (_, row) => labels[row.status] },
+            {
+              title: "开始时间",
+              width: 156,
+              onCell: () => ({ style: { whiteSpace: "nowrap" } }),
+              render: (_, row) => stamp(row.start_at),
+            },
+            {
+              title: "结束时间",
+              width: 156,
+              onCell: () => ({ style: { whiteSpace: "nowrap" } }),
+              render: (_, row) => stamp(row.end_at),
+            },
+            { title: "时长（小时）", width: 104, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_, row) => row.duration_hours ?? "—" },
+            { title: "飞书审批状态", width: 112, render: (_, row) => row.feishu_status ? labels[row.feishu_status] ?? row.feishu_status : "—" },
+            { title: "MMOS 记录状态", width: 116, render: (_, row) => labels[row.status] },
             {
               title: "操作",
+              key: "actions",
+              width: 188,
+              fixed: "right",
+              onCell: () => ({ style: { whiteSpace: "nowrap" } }),
               render: (_, row) => (
-                <Space size={4}>
-                  <Button type="link" style={{ paddingInline: 4 }} onClick={() => setDetail(row.id)}>查看详情</Button>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+                  <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => setDetail(row.id)}>查看详情</Button>
                   {row.can_rematch && (
                     <Button
                       type="link"
+                      size="small"
                       style={{ paddingInline: 4 }}
                       loading={rematchRow.pending && rematchingId === row.id}
                       onClick={() => {
@@ -441,7 +457,7 @@ export function OutingApprovalPage() {
                       重新匹配
                     </Button>
                   )}
-                </Space>
+                </div>
               ),
             },
           ]} />

@@ -561,4 +561,16 @@ describe('SocialSecurityWorkbenchPage & PersonBenefitsPanel social linkage', () 
     expect(await screen.findByRole('button', { name: /回执办结/ })).toBeEnabled();
     expect(screen.queryByRole('button', { name: /标记已提交/ })).not.toBeInTheDocument();
   });
+
+  it('uses @mmos/ui DatePicker with mmos-calendar-popup and YYYY-MM format for month selector (MOB-03)', async () => {
+    render(<SocialSecurityWorkbenchPage search="?month=2026-11&tab=profiles" />);
+    const monthInput = await screen.findByLabelText('归属月份');
+    expect(monthInput).toHaveValue('2026-11');
+    expect(monthInput.closest('.mmos-date-picker')).not.toBeNull();
+    fireEvent.mouseDown(monthInput);
+    fireEvent.click(monthInput);
+    await waitFor(() => {
+      expect(document.querySelector('.mmos-calendar-popup')).not.toBeNull();
+    });
+  });
 });

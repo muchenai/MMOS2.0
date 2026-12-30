@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, DatePicker, Descriptions, Flex, Segmented, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
-import { ClampedCellText, clickableRow } from "@mmos/ui";
+import { ClampedCellText, DateRangePicker, clickableRow } from "@mmos/ui";
 import { approvalPath, hrApi } from "./api";
 import { useMutation, useResource } from "../projects/useResource";
 import { formatDateTime } from "../../shared/presentation/dateTime";
@@ -597,8 +597,9 @@ export function PersonAttendanceRecords({
             )}
           </>
         ) : (
-          <DatePicker.RangePicker
+          <DateRangePicker
             aria-label="出勤日期区间"
+            style={{ width: 256, maxWidth: "100%" }}
             value={[dayjs(from), dayjs(through)]}
             allowClear={false}
             onChange={(value) => {

@@ -88,6 +88,24 @@
   background: var(--ant-color-bg-container, #fff);
 }
 
+.onboarding-dialog__summary {
+  display: grid;
+  gap: 8px;
+}
+
+.onboarding-dialog__summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.onboarding-dialog__danger-row {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .onboarding-dialog__panel {
   display: grid;
   gap: 10px;
@@ -140,6 +158,18 @@
 
 .onboarding-anomaly-card__actions {
   flex-shrink: 0;
+}
+
+.onboarding-anomaly-card__recipients {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.onboarding-anomaly-resolved {
+  padding-top: 4px;
+  border-top: 1px dashed var(--ant-color-border-secondary, #e6edf7);
 }
 
 .onboarding-anomaly-card__meta {

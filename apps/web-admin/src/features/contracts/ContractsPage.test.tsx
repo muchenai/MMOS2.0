@@ -1157,3 +1157,18 @@ it('prevents orphan wrapping on code/type/status/date columns and adds single-li
   fireEvent.mouseOver(partyBCell);
   await waitFor(() => expect(screen.getAllByRole('tooltip').some(tip => tip.textContent === longPartyB)).toBe(true));
 });
+
+it('uses @mmos/ui DateRangePicker with mobile-safe calendar popup classes on onboarding contracts (MOB-02)', async () => {
+  get.mockResolvedValue({
+    data: { items: [], total: 0, page: 1, page_size: 20, filter_options: { contract_types: [] } },
+    response: new Response(),
+  });
+  render(<AppProviders><OnboardingContracts navigate={vi.fn()} /></AppProviders>);
+  const startInput = await screen.findByPlaceholderText('签署日期起');
+  expect(startInput.closest('.mmos-date-range-picker')).not.toBeNull();
+  fireEvent.mouseDown(startInput);
+  fireEvent.click(startInput);
+  await waitFor(() => {
+    expect(document.querySelector('.mmos-calendar-popup.mmos-date-range-popup')).not.toBeNull();
+  });
+});

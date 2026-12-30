@@ -590,3 +590,103 @@ it('allows dispatch-only role into batches tab without falling into HistoricalCo
   expect(await screen.findByRole('button', { name: '批量发送合同' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '关联法大大已有合同' })).toBeInTheDocument();
 });
+
+it('collapses secondary template row actions into More dropdown and preserves no-space 2-char buttons', async () => {
+  render(
+    <AppProviders>
+      <HrContractsWorkspace
+        navigate={vi.fn()}
+        canViewOnboarding={false}
+        canReadHistory={false}
+        canViewTemplates
+        canManageTemplates
+        canDispatchContracts
+      />
+    </AppProviders>,
+  );
+
+  expect(await screen.findByText('全职劳动合同')).toBeInTheDocument();
+  // Two-character button must NOT insert space under AppProviders
+  expect(screen.getByRole('button', { name: '刷新' })).toBeInTheDocument();
+  // Inline actions keep primary actions only; 上传新版 / 停用 are collapsed inside 更多
+  expect(screen.getByRole('button', { name: '查看与配置' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '批量发送' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '上传新版' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '停用' })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: '更多操作 全职劳动合同' }));
+  expect(await screen.findByText('上传新版')).toBeInTheDocument();
+  expect(await screen.findByText('停用')).toBeInTheDocument();
+});
+
+it('renders high-contrast enabled signing entity rows, muted disabled rows, and copyable corp open id', async () => {
+  get.mockImplementation((path: string) => {
+    if (path === '/api/v1/hr/contract-signing-entities') {
+      return Promise.resolve({
+        data: {
+          items: [
+            {
+              id: 1,
+              company_id: 101,
+              company_name: '重庆沐晨人工智能科技有限公司',
+              fadada_corp_open_id: 'corp-enabled-001',
+              default_seal_id: 'seal-001',
+              cross_page_seal_id: '',
+              silent_sign_enabled: true,
+              legal_representative: '张明',
+              registered_address: '重庆市渝北区',
+              contact_phone: '023-60000000',
+              is_enabled: true,
+              dispatch_ready: true,
+              last_verified_at: null,
+              last_verify_result: {},
+              updated_at: '2026-12-18T10:00:00+08:00',
+            },
+            {
+              id: 2,
+              company_id: 102,
+              company_name: '历史停用主体公司',
+              fadada_corp_open_id: 'corp-disabled-002',
+              default_seal_id: 'seal-002',
+              cross_page_seal_id: '',
+              silent_sign_enabled: false,
+              legal_representative: '李四',
+              registered_address: '成都市高新区',
+              contact_phone: '',
+              is_enabled: false,
+              dispatch_ready: false,
+              last_verified_at: null,
+              last_verify_result: {},
+              updated_at: '2026-12-18T10:00:00+08:00',
+            },
+          ],
+          company_options: [],
+        },
+        response: new Response(),
+      });
+    }
+    return Promise.resolve({ data: { total: 0, page: 1, page_size: 20, contract_types: [], items: [] }, response: new Response() });
+  });
+
+  render(
+    <AppProviders>
+      <HrContractsWorkspace
+        navigate={vi.fn()}
+        canViewOnboarding={false}
+        canReadHistory={false}
+        canViewTemplates
+        canManageTemplates
+      />
+    </AppProviders>,
+  );
+
+  fireEvent.click(screen.getByRole('tab', { name: '签约主体设置' }));
+  const enabledName = await screen.findByText('重庆沐晨人工智能科技有限公司');
+  const disabledName = await screen.findByText('历史停用主体公司');
+  expect(enabledName.closest('tr')).toHaveClass('signing-entity-row--enabled');
+  expect(disabledName.closest('tr')).toHaveClass('signing-entity-row--disabled');
+
+  // Copyable corp open id renders copy button
+  const corpCode = screen.getByText('corp-enabled-001');
+  expect(corpCode.closest('.ant-typography')?.querySelector('.ant-typography-copy')).not.toBeNull();
+});

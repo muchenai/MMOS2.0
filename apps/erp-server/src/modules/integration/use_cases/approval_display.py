@@ -5,7 +5,7 @@ import json
 import re
 from collections import Counter
 from contextlib import contextmanager
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -1283,3 +1283,108 @@ def approved_attendance_display_records(*, person_ids, approval_codes):
     if getattr(settings, "FEISHU_APPROVAL_APP_PROFILE", "legacy") == "hr":
         qs = qs.filter(config__in=outing_configs())
     return qs.select_related("person_mapping", "source_event").order_by("pk")
+
+
+_BEIJING = ZoneInfo("Asia/Shanghai")
+
+
+def _parse_resignation_last_workday(effective_at, outing_fields) -> date | None:
+    """从离职审批元数据提取最后工作日：优先 effective_at（北京时间减 1 天），其次 last_workday。"""
+    if effective_at is not None:
+        local_date = (
+            effective_at.astimezone(_BEIJING).date()
+            if effective_at.tzinfo is not None
+            else effective_at.date()
+        )
+        return local_date - timedelta(days=1)
+    if not isinstance(outing_fields, dict):
+        return None
+    raw = outing_fields.get("last_workday")
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            return date.fromisoformat(text)
+        if re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})",
+            text,
+        ):
+            return datetime.fromisoformat(text).astimezone(_BEIJING).date()
+    except (ValueError, OverflowError):
+        return None
+    return None
+
+
+def approved_resignation_approval_dates(person_ids) -> dict[int, date]:
+    """只读读取已安全绑定且最新状态为 APPROVED 的历史离职审批最后工作日（不写库、不改写人员状态）。
+
+    仅筛选当前 RESIGNATION 定义、严格复用 display_events / latest_display_ids / bound_metadata
+    口径，排除 REVERTED / CANCELED / REJECTED / PENDING / DELETED 或绑定失效的记录。
+    同一人若有多条已通过未撤销离职审批，按 (最后工作日, 最新事件版本, 记录主键) 确定性取最新一条。
+    """
+    target_ids = sorted({int(pid) for pid in person_ids if pid is not None})
+    if not target_ids:
+        return {}
+    mapping = DISPLAY_MAPPINGS.get("RESIGNATION")
+    if mapping is None or not mapping.approval_code:
+        return {}
+    resignation_code = mapping.approval_code
+
+    base_meta = bound_metadata().filter(
+        status="READ",
+        approval_code=resignation_code,
+        person_mapping__person_id__in=target_ids,
+        source_event_id__isnull=False,
+    )
+    if not base_meta.exists():
+        return {}
+
+    latest_ids = latest_display_ids()
+    if not latest_ids:
+        return {}
+
+    newer = display_events().filter(
+        Q(event_version__gt=OuterRef("event_version"))
+        | Q(event_version=OuterRef("event_version"), pk__gt=OuterRef("pk")),
+        tenant_id=OuterRef("tenant_id"),
+        instance_code=OuterRef("instance_code"),
+    )
+    latest_approved_events = (
+        display_events()
+        .filter(
+            pk__in=latest_ids,
+            approval_code=resignation_code,
+            approval_status__iexact="APPROVED",
+        )
+        .filter(~Exists(newer))
+    )
+    rows = (
+        base_meta.filter(
+            source_event_id__in=Subquery(latest_approved_events.values("pk")),
+            config_id=F("source_event__config_id"),
+            instance_code=F("source_event__instance_code"),
+            approval_code=F("source_event__approval_code"),
+        )
+        .select_related("person_mapping", "source_event")
+        .order_by("pk")
+    )
+
+    best: dict[int, tuple[tuple[date, int, int], date]] = {}
+    for row in rows:
+        outing_fields = row.outing_fields if isinstance(row.outing_fields, dict) else {}
+        feishu_status = outing_fields.get("feishu_status")
+        if feishu_status is not None and str(feishu_status).strip().upper() != "APPROVED":
+            continue
+        last_workday = _parse_resignation_last_workday(row.effective_at, outing_fields)
+        if last_workday is None:
+            continue
+        person_id = row.person_mapping.person_id
+        event_version = int(row.source_event.event_version or 0)
+        rank = (last_workday, event_version, row.pk)
+        prev = best.get(person_id)
+        if prev is None or rank > prev[0]:
+            best[person_id] = (rank, last_workday)
+    return {person_id: day for person_id, (_, day) in best.items()}

@@ -119,7 +119,7 @@ it("supports keyword, select filters, and reset in CandidateArrivals", async () 
     ),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "重 置" }));
+  fireEvent.click(screen.getByRole("button", { name: "重置" }));
   await waitFor(() =>
     expect(api.arrivals).toHaveBeenLastCalledWith(
       { day: today, unsigned: false },
@@ -190,7 +190,7 @@ it("resets page to 1 when filtering CandidateCheckouts and supports reset", asyn
     ),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "重 置" }));
+  fireEvent.click(screen.getByRole("button", { name: "重置" }));
   await waitFor(() =>
     expect(api.checkouts).toHaveBeenLastCalledWith(
       { page: 1, page_size: 20 },

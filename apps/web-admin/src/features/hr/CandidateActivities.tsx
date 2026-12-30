@@ -24,7 +24,7 @@ import {
 import { useMutation, useResource } from "../projects/useResource";
 import { formatSourceTime } from "./candidateSourceLabels";
 import { hrApi } from "./api";
-import { ClampedCellText, copyNameText } from "@mmos/ui";
+import { ClampedCellText, copyNameText, DateRangePicker } from "@mmos/ui";
 import { CandidateProfileValue } from "./CandidateProfileGroups";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 import "./formal-candidates.css";
@@ -569,7 +569,7 @@ export function CandidateCheckouts({
               <Input placeholder="姓名或电话号码" maxLength={128} allowClear />
             </Form.Item>
             <Form.Item name="submitted_range" label="提交日期">
-              <DatePicker.RangePicker allowEmpty={[true, true]} placeholder={["提交日期起", "提交日期止"]} />
+              <DateRangePicker allowEmpty={[true, true]} placeholder={["提交日期起", "提交日期止"]} />
             </Form.Item>
             <Form.Item name="intention" label="培训意向">
               <Select allowClear placeholder="全部意向" options={checkoutIntentionOptions} />
@@ -621,7 +621,7 @@ export function CandidateCheckouts({
         sticky
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 1580 }}
+        scroll={{ x: 1660 }}
         pagination={{
           current: page,
           total: state.data?.total ?? 0,
@@ -632,7 +632,7 @@ export function CandidateCheckouts({
           {
             title: "姓名",
             dataIndex: "name",
-            width: 140,
+            width: 128,
             render: (value, row) =>
               row.candidate_id && navigate ? (
                 <Button
@@ -652,8 +652,14 @@ export function CandidateCheckouts({
                 value
               ),
           },
-          { title: "电话号码", dataIndex: "phone", width: 130 },
-          { title: "提交时间", dataIndex: "submitted_at", width: 150, render: formatSourceTime },
+          {
+            title: "电话号码",
+            dataIndex: "phone",
+            width: 138,
+            onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
+            onCell: () => ({ style: { whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" } }),
+          },
+          { title: "提交时间", dataIndex: "submitted_at", width: 152, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatSourceTime },
           {
             title: "培训意向",
             dataIndex: "intention",

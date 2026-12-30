@@ -79,7 +79,12 @@ class ResignationFact:
     last_working_date: date
     change_id: int | None
     evidence_id: int | None
-    source_type: Literal["RESIGNATION", "RESIGNATION_SCHEDULED", "FEISHU_PERSONNEL_SOURCE"]
+    source_type: Literal[
+        "RESIGNATION",
+        "RESIGNATION_SCHEDULED",
+        "FEISHU_RESIGNATION_APPROVAL",
+        "FEISHU_PERSONNEL_SOURCE",
+    ]
     source_version: int | None
     # 同一审批多条结果时的取舍顺序：已生效优先，其次结果版本，最后变动编号。
     rank: tuple[int, int, int]
@@ -506,20 +511,39 @@ def _collect_resignations(people_by_id):
     if left_without_mmos:
         from modules.integration import services as integration_services
 
-        for person_id, leave_date in integration_services.personnel_snapshot_resignation_dates(
-            left_without_mmos
-        ).items():
+        # 兜底优先级（仅针对已离职且无 MMOS 离职/待生效记录的人员）：
+        # 1. 可追溯的已通过未撤销飞书离职审批（FEISHU_RESIGNATION_APPROVAL）
+        # 2. 已核实飞书人员主库快照离职日期（FEISHU_PERSONNEL_SOURCE）
+        # 两者互补且按 person_id 排重，避免同一人重复计入。
+        approval_dates = integration_services.approved_resignation_approval_dates(left_without_mmos)
+        for person_id, leave_date in approval_dates.items():
             chosen.append(
                 ResignationFact(
                     person_id=person_id,
                     last_working_date=leave_date,
                     change_id=None,
                     evidence_id=None,
-                    source_type="FEISHU_PERSONNEL_SOURCE",
+                    source_type="FEISHU_RESIGNATION_APPROVAL",
                     source_version=None,
                     rank=(0, 0, 0),
                 )
             )
+        remaining_without_approval = [pk for pk in left_without_mmos if pk not in approval_dates]
+        if remaining_without_approval:
+            for person_id, leave_date in integration_services.personnel_snapshot_resignation_dates(
+                remaining_without_approval
+            ).items():
+                chosen.append(
+                    ResignationFact(
+                        person_id=person_id,
+                        last_working_date=leave_date,
+                        change_id=None,
+                        evidence_id=None,
+                        source_type="FEISHU_PERSONNEL_SOURCE",
+                        source_version=None,
+                        rank=(0, 0, 0),
+                    )
+                )
 
     chosen.sort(key=lambda item: (item.person_id, item.last_working_date, item.rank), reverse=True)
     latest: dict[int, ResignationFact] = {}

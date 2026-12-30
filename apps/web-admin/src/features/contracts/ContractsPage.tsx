@@ -2,9 +2,9 @@ import { canReadField } from "../../shared/finance/fieldAccess";
 const Table = financeTable("contract");
 import { financeTable } from "../../shared/finance/FinanceTable";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, Modal, Pagination, Select, Space, Table as AntTable, Tooltip, message } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Empty, Input, Modal, Pagination, Select, Space, Table as AntTable, Tooltip, message } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { EntityListPage, FilterPanel, PageState, ScrollableListPage, SummaryCards } from '@mmos/ui';
+import { DateRangePicker, EntityListPage, FilterPanel, PageState, ScrollableListPage, SummaryCards } from '@mmos/ui';
 import { formatAmount } from '../../shared/presentation/formatAmount';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
@@ -195,7 +195,7 @@ export function OnboardingContracts({
       <Select aria-label="筛选执行状态" placeholder="执行状态" allowClear value={executionStatus}
         style={{ width: 140 }} onChange={value => setView(prev => ({ ...prev, executionStatus: value, page: 1 }))}
         options={Object.entries(executionLabels).map(([value, label]) => ({ value, label }))} />
-      <DatePicker.RangePicker aria-label="筛选签署日期" allowEmpty={[true, true]}
+      <DateRangePicker aria-label="筛选签署日期" allowEmpty={[true, true]}
         placeholder={["签署日期起", "签署日期止"]} value={signedRange}
         onChange={dates => setView(prev => ({
           ...prev,

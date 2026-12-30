@@ -44,8 +44,20 @@
   box-shadow: var(--mmos-shadow-overlay);
 }
 .ant-modal .ant-modal-header { background: transparent; }
+.ant-drawer-mask {
+  backdrop-filter: none;
+}
+.ant-drawer:not(.erp-mobile-navigation) .ant-drawer-section,
+.ant-drawer:not(.erp-mobile-navigation) .ant-drawer-content {
+  background-color: var(--mmos-surface, #ffffff);
+  opacity: 1;
+}
 .ant-drawer:not(.erp-mobile-navigation) .ant-drawer-header {
+  background-color: var(--mmos-surface, #ffffff);
   background-image: var(--mmos-atmosphere-filter);
   border-bottom-color: var(--mmos-atmosphere-line);
 }
-.ant-drawer:not(.erp-mobile-navigation) .ant-drawer-body { background-image: var(--mmos-atmosphere-surface); }
+.ant-drawer:not(.erp-mobile-navigation) .ant-drawer-body {
+  background-color: var(--mmos-surface, #ffffff);
+  background-image: var(--mmos-atmosphere-surface);
+}

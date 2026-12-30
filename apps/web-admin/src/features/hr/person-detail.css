@@ -16,6 +16,7 @@
 .person-detail__issue { margin-bottom: 16px; }
 .person-detail .ant-tabs-content-holder { min-height: 260px; }
 .person-detail .ant-tabs-tabpane { padding-top: 8px; }
+.person-detail__tabs > .ant-tabs-nav .ant-tabs-tab { padding-inline: 2px; }
 .person-detail .person-identity > .ant-space { display: flex; justify-content: flex-end; margin-bottom: 16px; }
 .person-detail .person-identity details { margin-top: 16px; color: var(--mmos-muted); overflow-wrap: anywhere; }
 .person-dossier__source { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: #f5f8fc; }
