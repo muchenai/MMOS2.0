@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from datetime import date
 
@@ -123,34 +124,43 @@ def effective_position_mappings_map(
     return result
 
 
+def _normalize_department_name(name: str | None) -> str:
+    return re.sub(r"[\s\u3000]+", "", name or "")
+
+
+def _find_default_delivery_departments() -> list[Organization]:
+    """按去除全部空白字符（含半角/全角空格）后的归一化名称匹配默认交付部门。"""
+    targets = {
+        normalized
+        for name in DEFAULT_DELIVERY_DEPARTMENT_NAMES
+        if (normalized := _normalize_department_name(name))
+    }
+    if not targets:
+        return []
+    candidates = Organization.objects.filter(
+        organization_type="DEPARTMENT",
+        deleted_at__isnull=True,
+    ).order_by("organization_id")
+    return [
+        dept for dept in candidates if _normalize_department_name(dept.organization_name) in targets
+    ]
+
+
 def default_delivery_departments_list() -> list[dict]:
     """复用默认交付部门识别逻辑返回默认交付部门列表；未找到时返回空列表。"""
-    delivery_roots = list(
-        Organization.objects.filter(
-            organization_type="DEPARTMENT",
-            deleted_at__isnull=True,
-            organization_name__in=DEFAULT_DELIVERY_DEPARTMENT_NAMES,
-        ).order_by("organization_id")
-    )
     return [
         {
             "organization_id": dept.organization_id,
             "organization_name": dept.organization_name,
             "include_descendants": True,
         }
-        for dept in delivery_roots
+        for dept in _find_default_delivery_departments()
     ]
 
 
 def seed_default_cost_grade_mappings_for_month(month: date = DECEMBER) -> dict[str, int]:
     """幂等初始化指定月份的默认交付部门范围（AI数据交付中心）与精确岗位映射基线。"""
-    delivery_roots = list(
-        Organization.objects.filter(
-            organization_type="DEPARTMENT",
-            deleted_at__isnull=True,
-            organization_name__in=DEFAULT_DELIVERY_DEPARTMENT_NAMES,
-        ).order_by("organization_id")
-    )
+    delivery_roots = _find_default_delivery_departments()
     if not delivery_roots:
         return {"departments": 0, "mappings": 0}
     scope_ver, _ = CostGradeDeliveryScopeVersion.objects.get_or_create(
