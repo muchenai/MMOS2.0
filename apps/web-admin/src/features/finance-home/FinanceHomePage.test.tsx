@@ -61,10 +61,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 it('summarises every ledger the account can read and opens the matching lists', async () => {
+  serve({ [BANKS]: { ...bodies[BANKS], total_balance: '50000017153.99' } });
   const navigate = vi.fn();
   render(<FinanceHomePage capabilities={capabilities(ALL, fullFields())} navigate={navigate} />);
-  const figures = within(screen.getByRole('region', { name: '资金与应收' }));
-  fireEvent.click(await figures.findByRole('button', { name: '账户总余额 1,000.00元' }));
+  const figuresRegion = screen.getByRole('region', { name: '资金与应收' });
+  const figures = within(figuresRegion);
+  expect(figuresRegion).toHaveClass('finance-home-figures');
+  expect(screen.getByRole('region', { name: '待我处理' })).not.toHaveClass('finance-home-figures');
+  fireEvent.click(await figures.findByRole('button', { name: '账户总余额 50,000,017,153.99元' }));
   expect(navigate).toHaveBeenLastCalledWith('/finance/banking');
   fireEvent.click(await figures.findByRole('button', { name: '本月净收支 200.00元' }));
   expect(navigate).toHaveBeenLastCalledWith('/workbench/cash?from=2026-11-01&to=2026-11-30');

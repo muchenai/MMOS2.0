@@ -260,6 +260,7 @@ async function installFixtures(page: Page, mode: "PM" | "PA" | "HR") {
           can_reconcile_duplicates: false,
           default_owner_pm_id: mode === "PA" ? 8 : 3,
           selectable_months: ["2026-11", "2026-10"],
+          template_headers: ["员工编号*", "成员*", "员工类型\n（线上/线下）*", "出勤总天数*", "提成/绩效\n（特殊项目，非人事核算）", "项目负责人*", "项目编号*", "所在项目*", "其他额外发放金额\n（如有，请在I列备注）", "备注"],
         },
         [prefix + "/months/owners"]: {
           total: mode === "PA" ? 2 : 1,

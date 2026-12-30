@@ -175,19 +175,19 @@ export function PayrollEntitiesPage() {
             loading={state.loading}
             dataSource={visibleItems}
             pagination={false}
-            scroll={{ x: 1080 }}
+            scroll={{ x: 1386 }}
             locale={{ emptyText: '暂无公司发薪主体' }}
             columns={[
               { title: '主体编码', dataIndex: 'code', width: 130 },
               {
                 title: '公司名称',
                 dataIndex: 'name',
-                width: 200,
+                width: 240,
                 render: (value: string, row) => (
-                  <Space size={6}>
-                    <Typography.Text strong>{value}</Typography.Text>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                    <ClampedCellText text={value} lines={1} />
                     {!row.is_enabled && <Tag>已停用</Tag>}
-                  </Space>
+                  </div>
                 ),
               },
               {
@@ -213,7 +213,12 @@ export function PayrollEntitiesPage() {
                 title: '最近更新',
                 dataIndex: 'updated_at',
                 width: 170,
-                render: (value: string, row) => `${formatDateTime(value)}${row.updated_by_name ? ` · ${row.updated_by_name}` : ''}`,
+                render: (value: string, row) => (
+                  <>
+                    <span style={{ whiteSpace: 'nowrap' }}>{formatDateTime(value)}</span>
+                    {row.updated_by_name && <ClampedCellText text={row.updated_by_name} lines={1} secondary />}
+                  </>
+                ),
               },
               {
                 title: '操作',

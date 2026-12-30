@@ -11,6 +11,17 @@ import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 import { MonthSource } from "./MonthSource";
 const api = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("./api", () => ({ monthApi: api }));
+it("preserves the source template line breaks and offers a blank download", () => {
+  const headers = ["员工编号*", "成员*", "员工类型\n（线上/线下）*"];
+  render(
+    <AppProviders>
+      <MonthSource ownerId={3} month="2026-12" headers={headers} onCreated={vi.fn()} onDenied={vi.fn()} />
+    </AppProviders>,
+  );
+  expect(screen.getByRole("link", { name: "下载模板" })).toHaveAttribute("download", "月度出勤模板.xlsx");
+  fireEvent.click(screen.getByText("查看固定 10 列模板要求"));
+  expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(headers);
+});
 it("does not navigate to a late submitted change after permission revocation", async () => {
   let resolve!: (value: unknown) => void;
   api.create.mockImplementation(
@@ -25,6 +36,7 @@ it("does not navigate to a late submitted change after permission revocation", a
       <MonthSource
         ownerId={3}
         month="2026-10"
+        headers={[]}
         onCreated={created}
         onDenied={() => {}}
       />

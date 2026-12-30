@@ -10,7 +10,7 @@ type Label = NonNullable<Schema['PersonDetail']['monthly_cost_label']>;
 export type MonthlyCostLabelDisplay = Pick<Label, 'label' | 'pending' | 'status'> | null | undefined;
 
 export const FUNCTIONAL_OVERRIDE_WARNING =
-  '该人员本月归属职能部门，按规则职能岗位不做成本分级；仅在存在历史交付错账追溯时允许例外维护';
+  '该人员本月归属职能部门或缺少交付依据。职能岗位不做成本分级。请核对归属，仅在追溯历史交付错账时确认例外维护。';
 
 export function MonthlyCostLabelValue({ record }: { record?: MonthlyCostLabelDisplay }) {
   if (record?.label) return <>{record.label}</>;
@@ -66,7 +66,7 @@ export function MonthlyCostLabel(props: Props) {
   return <LabelEditor {...props} close={() => setEditing(false)} />;
 }
 
-function LabelEditor({ personId, record, options, reload, deny, close }: Props & { close: () => void }) {
+function LabelEditor({ personId, personName, record, options, reload, deny, close }: Props & { close: () => void }) {
   const [month, setMonth] = useState(record.month.slice(0, 7));
   const [selection, setSelection] = useState<string>();
   const [reason, setReason] = useState('');
@@ -152,6 +152,7 @@ function LabelEditor({ personId, record, options, reload, deny, close }: Props &
             disabledDate={current => Boolean(current && current.isBefore(dayjs('2026-12-01'), 'month'))}
             style={{ width: 140 }}
             onChange={value => {
+              setFunctionalConfirmOpen(false);
               setMonth(value ? value.format('YYYY-MM') : '');
               setSelection(undefined);
               setReason('');
@@ -165,6 +166,7 @@ function LabelEditor({ personId, record, options, reload, deny, close }: Props &
             style={{ minWidth: 156 }}
             value={selected || undefined}
             onChange={val => {
+              setFunctionalConfirmOpen(false);
               setSelection(val);
               mutation.reset();
             }}
@@ -231,7 +233,7 @@ function LabelEditor({ personId, record, options, reload, deny, close }: Props &
           type="warning"
           showIcon
           title={FUNCTIONAL_OVERRIDE_WARNING}
-          description={`将把 ${month} 的成本级别例外维护为「${selected ?? ''}」，本次操作将记入高敏审计日志。`}
+          description={`${personName || '该人员'} ${month} 的成本级别将从「${effective?.label || '无'}」调整为「${selected}」。本次操作将记入高敏审计日志。`}
         />
       </Modal>
     </>

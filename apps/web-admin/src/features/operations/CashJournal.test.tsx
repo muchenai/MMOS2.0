@@ -23,7 +23,7 @@ it('shows signed cash amounts in one journal column and respects each row’s fi
   const incomeOnly = { ...fullFinanceAccess('cash'), expense: { read: 'hidden' as const, editable: false, exportable: false } };
   const expenseOnly = { ...fullFinanceAccess('cash'), income: { read: 'hidden' as const, editable: false, exportable: false } };
   const items = [
-    { ...entry, id: 1, summary: '收入样本', income: '12.3', expense: '0' },
+    { ...entry, id: 1, summary: '收入样本', income: '17153.9', expense: '0', balance_before: '50000000000.00', balance: '50000017153.90' },
     { ...entry, id: 2, summary: '支出样本', income: '0', expense: '7' },
     { ...entry, id: 3, summary: '零额样本', income: '0', expense: '0.00' },
     { ...entry, id: 4, summary: '可见收入', income: '51', expense: '0', field_access: incomeOnly },
@@ -34,19 +34,21 @@ it('shows signed cash amounts in one journal column and respects each row’s fi
   get.mockImplementation(async (path: string) => ok(path.endsWith('/cash-journal') ? { items, total: items.length } : { items: [], count: 0 }));
   render(<AppProviders><CashJournalPage fieldAccess={fullFinanceAccess('cash')} /></AppProviders>);
   await screen.findByText('收入样本');
+  expect(screen.getByText('50,000,000,000.00')).toBeInTheDocument();
+  expect(screen.getByText('50,000,017,153.90')).toBeInTheDocument();
   const headers = screen.getAllByRole('columnheader');
   const amountColumn = headers.indexOf(screen.getByRole('columnheader', { name: '收支（元）' }));
   expect(screen.queryByRole('columnheader', { name: '收入（元）' })).not.toBeInTheDocument();
   expect(screen.queryByRole('columnheader', { name: '支出（元）' })).not.toBeInTheDocument();
   for (const [summary, value] of [
-    ['收入样本', '+12.30'], ['支出样本', '-7.00'], ['零额样本', '0.00'],
+    ['收入样本', '+17,153.90'], ['支出样本', '-7.00'], ['零额样本', '0.00'],
     ['可见收入', '+51.00'], ['可见支出', '-23.40'],
     ['受限支出', '无权限'], ['受限收入', '无权限'],
   ]) {
     const row = screen.getByRole('row', { name: new RegExp(summary) });
     expect(within(row).getAllByRole('cell')[amountColumn].textContent).toBe(value);
   }
-  expect(screen.queryByText(/9876\.54|5432\.19/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/9,?876\.54|5,?432\.19/)).not.toBeInTheDocument();
 });
 
 it('keeps the shared cash records table in separate income and expense columns by default', async () => {
@@ -54,7 +56,7 @@ it('keeps the shared cash records table in separate income and expense columns b
   const row = await screen.findByRole('row', { name: /合同回款/ });
   const headers = screen.getAllByRole('columnheader');
   const data = within(row).getAllByRole('cell');
-  expect(data[headers.indexOf(screen.getByRole('columnheader', { name: '收入（元）' }))].textContent).toBe('10000.00');
+  expect(data[headers.indexOf(screen.getByRole('columnheader', { name: '收入（元）' }))].textContent).toBe('10,000.00');
   expect(data[headers.indexOf(screen.getByRole('columnheader', { name: '支出（元）' }))].textContent).toBe('0.00');
   expect(screen.queryByRole('columnheader', { name: '收支（元）' })).not.toBeInTheDocument();
 });
@@ -198,14 +200,14 @@ it("distinguishes hidden cash fields from authorized zero and false", async () =
   get.mockResolvedValue(ok({ ...entry, field_access: fields }));
   render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><CashDetail entryId={1} canManage={false} onClose={vi.fn()} onChanged={vi.fn()} /></ConfigProvider></AppProviders>);
   await waitFor(() => expect(screen.getByText("金额不可查看")).toBeVisible());
-  expect(screen.queryByText("10000.00")).not.toBeInTheDocument();
+  expect(screen.queryByText(/10,?000\.00/)).not.toBeInTheDocument();
   expect(screen.queryByText("否", { exact: true })).not.toBeInTheDocument();
   expect(screen.queryByText(/收入 ¥|支出 ¥/)).not.toBeInTheDocument();
 });
 
 async function selectTarget() {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "关联业务" }));
-  fireEvent.click(await screen.findByTitle("发票 INV-A 验收 A · 甲项目 · 待关联 10000.00 CNY"));
+  fireEvent.click(await screen.findByTitle("发票 INV-A 验收 A · 甲项目 · 待关联 10,000.00 CNY"));
 }
 function input(label: string, value: string) { fireEvent.change(screen.getByLabelText(label), { target: { value } }); }
 
@@ -214,7 +216,7 @@ it("creates one actual income with a controlled allocation and retains the unall
   render(<AppProviders><CashJournalEditor fieldAccess={fullFinanceAccess("cash")} open canManage direction="income" onClose={vi.fn()} onSaved={saved} /></AppProviders>);
   input("实际收付日期", "2026-10-25"); input("摘要", "客户回款"); input("付款人", "客户甲"); input("本次实际收入（元）", "10000");
   await selectTarget(); input("本次关联金额（元）", "6000");
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("保存后未关联：4000.00 元"));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("保存后未关联：4,000.00 元"));
   await waitFor(() => expect(screen.getByLabelText("银行账户")).not.toBeDisabled());
   fireEvent.mouseDown(screen.getByLabelText("银行账户")); fireEvent.click(await screen.findByText(/测试账户/));
   fireEvent.click(screen.getByRole("button", { name: "保存日记账" }));
@@ -332,7 +334,7 @@ it("shows current business links without exposing historical snapshots", async (
   render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
   const current = await screen.findByRole("region", { name: "关联业务" });
   expect(within(current).getByRole("link", { name: "INV-A（新页打开）" })).toHaveAttribute("href", "/invoices/10");
-  expect(within(current).getByText("6000.00")).toBeInTheDocument();
+  expect(within(current).getByText("6,000.00")).toBeInTheDocument();
   expect(screen.queryByText("操作历史")).not.toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "版本 1 的业务分配" })).not.toBeInTheDocument();
   expect(screen.queryByText("receivable/21")).not.toBeInTheDocument();
@@ -356,7 +358,7 @@ it("keeps legacy cash read only while its historical source is unverified", asyn
   render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
   expect(await screen.findByText("待核对")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "关联业务" })).not.toBeInTheDocument();
-  expect(screen.getByText("收入 ¥10000.00")).toBeInTheDocument();
+  expect(screen.getByText("收入 ¥10,000.00")).toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 });
 
@@ -467,8 +469,10 @@ it.each([
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText(action, { exact: true })).toBeInTheDocument();
   expect(dialog.closest(".ant-modal-wrap")).toHaveClass("ant-modal-centered");
-  expect(within(dialog).getByLabelText(amount)).toBeInTheDocument();
-  expect(within(dialog).getByLabelText(counterparty)).toBeInTheDocument();
+  expect(within(dialog).getByText("请选择银行账户")).toBeInTheDocument();
+  expect(within(dialog).getByLabelText("摘要")).toHaveAttribute("placeholder", "请输入摘要");
+  expect(within(dialog).getByLabelText(amount)).toHaveAttribute("placeholder", action === "登记收入" ? "请输入收入金额" : "请输入支出金额");
+  expect(within(dialog).getByLabelText(counterparty)).toHaveAttribute("placeholder", `请输入${counterparty}`);
   expect(within(dialog).queryByLabelText(otherAmount)).not.toBeInTheDocument();
   fireEvent.change(within(dialog).getByLabelText("摘要"), { target: { value: "尚未提交的草稿" } });
   fireEvent.click(within(dialog).getByRole("button", { name: /取\s*消/ }));
@@ -541,7 +545,7 @@ it.each([1, null])('offers allocation corrections only for bank-owned expense fa
   const allocation = { id: 'c83bf4f2-3789-4855-9dd6-739ce94208dd', finance_approval_id: 31, amount: '6000.00', category: 'PROJECT_PAYMENT' };
   get.mockResolvedValue(ok({ ...entry, income: '0.00', expense: '10000.00', bank_account_id: bankAccount, inclusion_state: 'POSTED', allocations: [allocation] }));
   render(<AppProviders><CashDetail entryId={1} canManage onClose={vi.fn()} onChanged={vi.fn()} /></AppProviders>);
-  expect(await screen.findByText('支出 ¥10000.00')).toBeInTheDocument();
+  expect(await screen.findByText('支出 ¥10,000.00')).toBeInTheDocument();
   if (bankAccount) {
     expect(screen.getByRole('button', { name: '修改关联' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '解除关联' })).toBeInTheDocument();

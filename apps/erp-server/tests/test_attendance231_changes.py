@@ -966,6 +966,54 @@ def test_worker_cannot_publish_after_unconfirmed_change_cancelled_during_io(
     assert not models.AttendanceMonthEffective.objects.exists()
 
 
+def test_month_read_reports_only_mismatched_header_letters_and_clears_on_retry(
+    month_case, monkeypatch
+):
+    from ninja.testing import TestClient
+
+    from modules.annotation.attendance_month_api import router
+    from modules.integration.attendance_headers import parse_attendance_values
+
+    f = month_case
+    original = integration.read_attendance_sheet_source
+    header = [name.replace("\n", "") for name in integration.attendance_source_columns()]
+    header[2] = "员工类型（线上/线下） *"
+
+    def malformed(_locator):
+        parse_attendance_values([[], [], header])
+
+    monkeypatch.setattr(integration, "read_attendance_sheet_source", malformed)
+    result = f.submit()
+    client = TestClient(router)
+    url = f"/attendance/month-changes/{result['id']}"
+    detail = client.get(url, auth=f.actor).json()
+    assert detail["error_code"] == "missing_attendance_columns"
+    assert detail["header_error_columns"] == ["C", "E", "I"]
+    assert detail["can_retry"] and not detail["can_confirm"]
+    assert not models.AttendanceMonthEffective.objects.exists()
+
+    monkeypatch.setattr(integration, "read_attendance_sheet_source", original)
+    queued = changes.retry_attendance_month_change(
+        f.actor, result["id"], {"version": result["version"], "idempotency_key": str(uuid4())}
+    )
+    assert not queued["header_error_columns"] and not queued["error_code"]
+    changes.read_attendance_month_change(result["id"])
+    preview = client.get(url, auth=f.actor).json()
+    assert preview["status"] == "PREVIEW" and not preview["header_error_columns"]
+
+
+def test_month_read_denied_is_not_a_header_error_or_a_transient_failure(month_case, monkeypatch):
+    def denied(_locator):
+        raise integration.ProjectTableSourceError("source_permission_denied")
+
+    monkeypatch.setattr(integration, "read_attendance_sheet_source", denied)
+    result = month_case.submit()
+    assert result["status"] == "FAILED" and result["error_code"] == "source_permission_denied"
+    assert result["header_error_columns"] == []
+    assert result["can_retry"] and not result["can_confirm"]
+    assert not models.AttendanceMonthEffective.objects.exists()
+
+
 def test_worker_read_errors_have_finite_attempts(month_case, monkeypatch):
     def fail(_locator):
         raise RuntimeError("synthetic upstream failure")

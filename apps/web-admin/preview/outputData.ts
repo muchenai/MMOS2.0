@@ -308,6 +308,7 @@ export function outputPreview(url: URL, params: Record<string, string>, pages: R
       can_read: true, can_submit: true, can_manage_scope: true, can_view_summary: true,
       can_reconcile_duplicates: true, default_owner_pm_id: previewProjects[0].pm_id,
       selectable_months: ['2026-11', '2026-10'],
+      template_headers: ['员工编号*', '成员*', '员工类型\n（线上/线下）*', '出勤总天数*', '提成/绩效\n（特殊项目，非人事核算）', '项目负责人*', '项目编号*', '所在项目*', '其他额外发放金额\n（如有，请在I列备注）', '备注'],
     };
   if (path === 'output-projects') return page(detailProjects.map(factProject));
   if (path === 'output-sources')

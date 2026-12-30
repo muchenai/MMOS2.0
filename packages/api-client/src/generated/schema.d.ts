@@ -18204,6 +18204,8 @@ export interface components {
             default_owner_pm_id: number | null;
             /** Selectable Months */
             selectable_months: string[];
+            /** Template Headers */
+            template_headers: string[];
         };
         /** AttendanceMonthChangeOut */
         AttendanceMonthChangeOut: {
@@ -18226,6 +18228,8 @@ export interface components {
             error_code: string;
             /** Error Count */
             error_count: number;
+            /** Header Error Columns */
+            header_error_columns: string[];
             /** Id */
             id: number;
             /**

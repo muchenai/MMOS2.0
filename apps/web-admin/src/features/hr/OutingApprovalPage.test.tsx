@@ -133,15 +133,17 @@ it("passes occurred_from and occurred_to when filtering outing approvals by date
   const startInput = await screen.findByPlaceholderText("外出日期起");
   const endInput = screen.getByPlaceholderText("外出日期止");
   fireEvent.mouseDown(startInput);
+  fireEvent.click(startInput);
+  await waitFor(() => expect(document.querySelectorAll(".mmos-date-range-popup .ant-picker-date-panel")).toHaveLength(2));
   fireEvent.change(startInput, { target: { value: "2026-12-01" } });
   fireEvent.keyDown(startInput, { key: "Enter", code: "Enter" });
   fireEvent.mouseDown(endInput);
-  fireEvent.change(endInput, { target: { value: "2026-12-08" } });
+  fireEvent.change(endInput, { target: { value: "2027-01-08" } });
   fireEvent.keyDown(endInput, { key: "Enter", code: "Enter" });
   await waitFor(() => expect(get).toHaveBeenLastCalledWith(
     "/api/v1/integrations/feishu/outing-approvals",
     expect.objectContaining({
-      params: { query: expect.objectContaining({ occurred_from: "2026-12-01", occurred_to: "2026-12-08", offset: 0 }) },
+      params: { query: expect.objectContaining({ occurred_from: "2026-12-01", occurred_to: "2027-01-08", offset: 0 }) },
     }),
   ));
   fireEvent.click(screen.getByRole("button", { name: "清除条件" }));

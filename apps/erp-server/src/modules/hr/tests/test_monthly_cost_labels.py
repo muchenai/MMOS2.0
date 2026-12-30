@@ -39,6 +39,53 @@ def login(client, actor):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("delivery_line", [None, "职能"])
+def test_exempt_fill_and_later_corrections_require_confirmation_without_scope(
+    editor, client, delivery_line
+):
+    _, person = editor
+    if delivery_line:
+        services.import_monthly_cost_label(
+            person_id=person.pk,
+            month=MONTH,
+            label="",
+            delivery_line=delivery_line,
+            source_record_id="rec-functional",
+        )
+    detail = client.get(f"/api/v1/hr/people/{person.pk}").json()["monthly_cost_label"]
+    assert detail["status"] == "EXEMPT"
+    assert detail["requires_functional_confirmation"] is True
+
+    url = f"/api/v1/hr/people/{person.pk}/monthly-cost-label"
+    audits = BusinessOperation.objects.filter(
+        action="person.monthly_cost_label_corrected", after__functional_override=True
+    )
+    for count, (month, old, new) in enumerate(
+        [("2026-12-01", "", "L0"), ("2026-12-01", "L0", "L1"), ("2027-01-01", "L1", "L2")]
+    ):
+        current = client.get(url, {"month": month}).json()
+        assert current["label"] == old
+        assert current["requires_functional_confirmation"] is True
+        body = {
+            "month": month,
+            "label": new,
+            "expected_version": current["version"],
+            "reason": "追溯历史交付错账",
+        }
+        rejected = client.put(url, body, content_type="application/json")
+        assert rejected.status_code == 409
+        assert "归属职能部门" in rejected.json()["detail"]
+        assert client.get(url, {"month": month}).json() == current
+        assert audits.count() == count
+        body["confirm_functional_override"] = True
+        saved = client.put(url, body, content_type="application/json")
+        assert saved.status_code == 200
+        assert saved.json()["label"] == new
+        assert saved.json()["requires_functional_confirmation"] is True
+        assert audits.count() == count + 1
+
+
+@pytest.mark.django_db
 def test_grade_carries_forward_until_next_confirmation_and_rejects_stale_edits(editor, client):
     _, person = editor
     url = f"/api/v1/hr/people/{person.pk}/monthly-cost-label"
@@ -185,7 +232,13 @@ def test_role_write_intersects_existing_people_scope(client, settings, role_name
         permission = Permission.objects.get(content_type__app_label="hr", codename=code)
         role.permissions.add(permission)
         PermissionScope.objects.create(binding=binding, permission=permission, scope=scope)
-    body = dict(month=str(MONTH), label="QA", expected_version=0, reason="测试授权范围人工纠错")
+    body = dict(
+        month=str(MONTH),
+        label="QA",
+        expected_version=0,
+        reason="测试授权范围人工纠错",
+        confirm_functional_override=True,
+    )
     url = f"/api/v1/hr/people/{employee.pk}/monthly-cost-label"
     assert client.get(f"/api/v1/hr/people/{employee.pk}").json()["can_edit_monthly_cost_label"]
     assert client.put(url, body, content_type="application/json").status_code == 200

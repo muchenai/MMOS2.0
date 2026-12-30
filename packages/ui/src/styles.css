@@ -675,6 +675,8 @@ body {
   }
   .erp-mobile-menu.ant-btn {
     display: inline-flex;
+    flex-shrink: 0;
+    padding-inline: 8px;
   }
   .erp-topbar {
     padding: 0 12px;
@@ -694,7 +696,20 @@ body {
     padding-inline: 4px;
   }
   .erp-breadcrumbs {
-    max-width: 100%;
+    overflow: hidden;
+  }
+  .erp-breadcrumbs ol {
+    width: 100%;
+    padding-inline: 0;
+  }
+  .erp-breadcrumbs ol > li:not(:last-child) {
+    display: none;
+  }
+  .erp-breadcrumbs ol > li:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .erp-user-name {
     display: none;

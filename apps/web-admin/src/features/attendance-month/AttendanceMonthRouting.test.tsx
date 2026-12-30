@@ -16,6 +16,7 @@ const caps = {
   can_reconcile_duplicates: false,
   default_owner_pm_id: 3,
   selectable_months: ["2026-11", "2026-10"],
+  template_headers: [],
 };
 beforeEach(() => {
   sessionStorage.clear();

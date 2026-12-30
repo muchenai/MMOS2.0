@@ -176,6 +176,13 @@ def effective_monthly_cost_labels_for_pricing(person_ids, month):
     return result
 
 
+def _requires_functional_confirmation(in_scope: bool | None, delivery_line: str) -> bool:
+    # 未配置月度范围时沿用待补清单的交付线口径。补填后状态变为 MANUAL，归属不变。
+    if in_scope is None:
+        return delivery_line not in DELIVERY_LINES
+    return not in_scope
+
+
 def current_monthly_cost_labels(person_ids, *, month=None):
     if not person_ids:
         return {}
@@ -187,7 +194,9 @@ def current_monthly_cost_labels(person_ids, *, month=None):
         in_scope = in_scope_map.get(person_id, False) if configured else None
         if person_id not in labels:
             labels[person_id] = empty_monthly_cost_label(target_month, in_delivery_scope=in_scope)
-        labels[person_id]["requires_functional_confirmation"] = in_scope is False
+        labels[person_id]["requires_functional_confirmation"] = _requires_functional_confirmation(
+            in_scope, labels[person_id]["delivery_line"]
+        )
     return labels
 
 
@@ -467,37 +476,32 @@ def save_person_monthly_cost_label(
     if len(clean_reason) < 5 or len(clean_reason) > 200:
         raise HttpError(422, "纠错原因须为 5–200 字")
 
-    # F08 职能人员防误打标签强确认保护
     configured, in_scope_map = _people_in_delivery_scope_map([person_id], month)
-    is_functional_override = False
-    if configured and not in_scope_map.get(person_id, False):
-        if not confirm_functional_override:
-            raise HttpError(
-                409,
-                "该人员本月归属职能部门，按规则职能岗位不做成本分级；"
-                "仅在存在历史交付错账追溯时允许例外维护，请二次确认后提交",
-            )
-        is_functional_override = True
-
+    in_scope = in_scope_map.get(person_id, False) if configured else None
     row = PersonMonthlyCostLabel.objects.filter(person_id=person_id, month=month).first()
     if row is None:
         inherited = _project_monthly_cost_labels([person_id], month, in_scope_map).get(
             person_id
-        ) or empty_monthly_cost_label(
-            month, in_delivery_scope=in_scope_map.get(person_id) if configured else None
-        )
+        ) or empty_monthly_cost_label(month, in_delivery_scope=in_scope)
         row = PersonMonthlyCostLabel(
             person_id=person_id, month=month, delivery_line=inherited["delivery_line"], version=0
         )
         before = {**_snapshot(row), **inherited}
     else:
-        if (
-            row.manual_label == label
-            and row.label_status == PersonMonthlyCostLabel.LabelStatus.MANUAL
-            and row.reason == clean_reason
-        ):
-            return {**_projection(row), "requires_functional_confirmation": is_functional_override}
         before = _snapshot(row)
+    is_functional_override = _requires_functional_confirmation(in_scope, row.delivery_line)
+    if is_functional_override and not confirm_functional_override:
+        raise HttpError(
+            409,
+            "该人员本月归属职能部门或缺少交付依据。职能岗位不做成本分级。"
+            "请核对归属，仅在追溯历史交付错账时确认例外维护。",
+        )
+    if (
+        row.manual_label == label
+        and row.label_status == PersonMonthlyCostLabel.LabelStatus.MANUAL
+        and row.reason == clean_reason
+    ):
+        return {**_projection(row), "requires_functional_confirmation": is_functional_override}
     if expected_version != before["version"]:
         raise HttpError(409, "人员成本标签已更新，请刷新后重试")
     row.manual_label = label

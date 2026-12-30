@@ -4,7 +4,6 @@ import { ConfigProvider } from 'antd';
 import { AppProviders } from '../../app/AppProviders';
 import { fullFinanceAccess } from '../../test/financeFixtures';
 import { legacyCapabilities } from '../../test/fixtures';
-import { fillDateInput } from '../../test/dateInput';
 import PositionCostsPage from './PositionCostsPage';
 
 const { get, put } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
@@ -125,7 +124,11 @@ it('changes the selected month while preserving the inherited standard month bad
   await screen.findByRole('row', { name: /L3\s/ });
   const monthInput = screen.getByLabelText('适用月份');
   await waitFor(() => expect(monthInput).toHaveValue('2026-12'));
-  fillDateInput(monthInput, '2027-02');
+  fireEvent.click(monthInput);
+  const nextYear = await screen.findByRole('button', { name: '下一年' });
+  expect(nextYear.closest('.mmos-calendar-popup')).toBeInTheDocument();
+  fireEvent.click(nextYear);
+  fireEvent.click(await screen.findByTitle('2027-02'));
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith(
       standardsEndpoint,

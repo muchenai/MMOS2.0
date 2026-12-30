@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Empty, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
-import { ScrollableListPage } from '@mmos/ui';
+import { MonthInput, ScrollableListPage } from '@mmos/ui';
 import type { components } from '@mmos/api-client';
 import { createUuid } from '../../../shared/api/idempotencyKey';
 import { erpApi } from '../../../shared/api/client';
 import { ApiError, result, type Capabilities } from '../../projects/api';
-import { COMMISSION_ROLE_LABELS as roles, formatPayrollMoney, formatPayrollPercent } from '../presentation';
+import { formatAmount } from '../../../shared/presentation/formatAmount';
+import { COMMISSION_ROLE_LABELS as roles, formatPayrollPercent } from '../presentation';
 import CommissionEditor from './CommissionEditor';
 
 type S = components['schemas'];
@@ -45,7 +46,7 @@ const tabs = [
   { key: 'losses', label: 'PM 亏损台账' },
   { key: 'allocations', label: '角色分配明细' },
 ];
-const money = (v: string | null | undefined, empty = '待核实') => formatPayrollMoney(v, empty);
+const money = (v: string | null | undefined, empty = '待核实') => formatAmount(v, empty);
 const pct = (v: string | number | null | undefined, empty = '待核实') => formatPayrollPercent(v, empty);
 const errorText = (e: unknown) => (e instanceof Error ? e.message : '请求失败，请刷新核对状态');
 
@@ -76,7 +77,7 @@ function humanizeToken(raw: string) {
 }
 
 function formatAllocationBasis(basis: string) {
-  return basis.replace(/个人归属利润 (-?\d+(?:\.\d+)?)/g, (_, num: string) => `个人归属利润 ${formatPayrollMoney(num, num)}`);
+  return basis.replace(/个人归属利润 (-?\d+(?:\.\d+)?)/g, (_, num: string) => `个人归属利润 ${formatAmount(num)}`);
 }
 
 // 统一转译待处理异常并合并同项目/同类型的重复条目，避免暴露内部前缀与编号。
@@ -273,13 +274,12 @@ function Workbench({ capabilities, month, changeMonth }: { capabilities: Capabil
         <Space wrap align="center">
           <Space size={6} align="center">
             <span>工资归属月</span>
-            <DatePicker
+            <MonthInput
               aria-label="工资归属月"
-              picker="month"
               allowClear={false}
               disabled={!!busy}
-              value={dayjs(month)}
-              onChange={v => v && changeMonth(v.format('YYYY-MM'))}
+              value={month}
+              onChange={v => v && changeMonth(v)}
             />
           </Space>
           <Select

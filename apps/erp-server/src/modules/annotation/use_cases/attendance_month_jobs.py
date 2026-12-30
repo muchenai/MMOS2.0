@@ -77,6 +77,7 @@ def read_change(change_id):
         change.save()
     source_rows = None
     error = ""
+    header_errors = []
     try:
         snapshot = integration.read_attendance_sheet_source(
             integration.ProjectTableLocator(**change.source_snapshot["locator"])
@@ -108,6 +109,7 @@ def read_change(change_id):
         safe = {
             "incomplete_source",
             "invalid_attendance_headers",
+            "source_permission_denied",
             "source_too_large",
             "invalid_source_rows",
             "missing_attendance_columns",
@@ -116,6 +118,10 @@ def read_change(change_id):
         }
         candidate = getattr(exc, "code", None) or str(exc)
         error = candidate if candidate in safe else "source_read_failed"
+        if error == "missing_attendance_columns" and isinstance(
+            exc, integration.ProjectTableSourceError
+        ):
+            header_errors = integration.attendance_header_error_columns(exc.missing_columns)
     with transaction.atomic():
         change = _change_lock(change_id)
         if (
@@ -133,6 +139,7 @@ def read_change(change_id):
             transient = error == "source_read_failed" and change.attempt < 3
             change.status = "QUEUED" if transient else "FAILED"
             change.error_code = error
+            change.missing_columns = header_errors if error == "missing_attendance_columns" else []
             change.lease_token = ""
             change.lease_expires_at = None
             change.dispatch_status = "READY"

@@ -42,6 +42,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { ClampedCellText, ScrollableListPage } from '@mmos/ui';
+import { formatPayrollYuan } from './presentation';
 import { payrollApi, type PayrollSensitiveRevealOut } from './api';
 import {
   socialSecurityApi,
@@ -1064,6 +1065,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                 <Statistic
                   title="个人五险合计"
                   prefix="¥"
+                  precision={2}
                   value={overview?.personal_total ?? '0.00'}
                 />
               </Card>
@@ -1073,6 +1075,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                 <Statistic
                   title="公司承担五险合计"
                   prefix="¥"
+                  precision={2}
                   value={overview?.company_total ?? '0.00'}
                 />
               </Card>
@@ -1235,7 +1238,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                         dataIndex: 'contribution_base',
                         width: 120,
                         align: 'right',
-                        render: (v: string) => `¥${v}`,
+                        render: formatPayrollYuan,
                       },
                       {
                         title: '身份证号（脱敏）',
@@ -1681,7 +1684,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                             type={importPreview.can_confirm && !previewDirty ? 'success' : 'warning'}
                             showIcon
                             title={`预检汇总（${importPreview.payroll_entity_name} · ${importPreview.default_month}）：共 ${importPreview.file_count} 个文件，新增明细 ${importPreview.new_detail_rows} 条，跳过重复 ${importPreview.skipped_duplicate_rows} 条，补缴 ${importPreview.backpay_row_count} 条，税票 ${importPreview.tax_receipt_count} 条`}
-                            description={`本次新增个人扣款合计 ¥${importPreview.personal_total}，公司承担合计 ¥${importPreview.company_total}，税票汇总 ¥${importPreview.tax_receipt_total}。`}
+                            description={`本次新增个人扣款合计 ${formatPayrollYuan(importPreview.personal_total)}，公司承担合计 ${formatPayrollYuan(importPreview.company_total)}，税票汇总 ${formatPayrollYuan(importPreview.tax_receipt_total)}。`}
                           />
 
                           <Table
@@ -1794,7 +1797,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           : 'info'
                       }
                       showIcon
-                      title={`费款所属月 ${ledgerData.fee_month} 总额交叉核验：按人明细合计 ¥${ledgerData.detail_grand_total}（个人 ¥${ledgerData.personal_total} + 公司 ¥${ledgerData.company_total}）｜ 重庆税票汇总 ¥${ledgerData.tax_receipt_total}（${ledgerData.tax_receipt_count} 张）｜ 差额 ¥${ledgerData.tax_receipt_diff}`}
+                      title={`费款所属月 ${ledgerData.fee_month} 总额交叉核验：按人明细合计 ${formatPayrollYuan(ledgerData.detail_grand_total)}（个人 ${formatPayrollYuan(ledgerData.personal_total)} + 公司 ${formatPayrollYuan(ledgerData.company_total)}）｜ 重庆税票汇总 ${formatPayrollYuan(ledgerData.tax_receipt_total)}（${ledgerData.tax_receipt_count} 张）｜ 差额 ${formatPayrollYuan(ledgerData.tax_receipt_diff)}`}
                       description="注：重庆 10 列税票表仅作主体级总额交叉核验，绝不重复计入按人五险扣款。"
                     />
                   )}
@@ -1894,35 +1897,35 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           dataIndex: 'personal_pension',
                           width: 105,
                           align: 'right',
-                          render: v => `¥${v}`,
+                          render: formatPayrollYuan,
                         },
                         {
                           title: '个人医疗(含大额)',
                           dataIndex: 'personal_medical',
                           width: 130,
                           align: 'right',
-                          render: v => `¥${v}`,
+                          render: formatPayrollYuan,
                         },
                         {
                           title: '个人失业',
                           dataIndex: 'personal_unemployment',
                           width: 100,
                           align: 'right',
-                          render: v => `¥${v}`,
+                          render: formatPayrollYuan,
                         },
                         {
                           title: '个人合计',
                           dataIndex: 'personal_total',
                           width: 110,
                           align: 'right',
-                          render: v => <strong>¥{v}</strong>,
+                          render: v => <strong>{formatPayrollYuan(v)}</strong>,
                         },
                         {
                           title: '公司承担合计',
                           dataIndex: 'company_total',
                           width: 120,
                           align: 'right',
-                          render: v => `¥${v}`,
+                          render: formatPayrollYuan,
                         },
                         {
                           title: '标记与对账状态',
@@ -2062,7 +2065,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       <Alert
                         type="warning"
                         showIcon
-                        title={`离职逾期社保费用合计 ¥${ledgerData?.overdue_expense_total ?? '0.00'}（${ledgerData?.overdue_expense_count ?? 0} 人）`}
+                        title={`离职逾期社保费用合计 ${formatPayrollYuan(ledgerData?.overdue_expense_total ?? '0.00')}（${ledgerData?.overdue_expense_count ?? 0} 人）`}
                         description="员工已于费款所属月前离职且无下月薪资可扣，逾期未停保产生的个人与单位五险费用依法全部由公司承担，严禁向离职员工追缴或流向负实发算薪。"
                       />
                       <Table
@@ -2097,21 +2100,21 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                             dataIndex: 'personal_amount',
                             width: 145,
                             align: 'right',
-                            render: v => `¥${v}`,
+                            render: formatPayrollYuan,
                           },
                           {
                             title: '单位部分',
                             dataIndex: 'company_amount',
                             width: 115,
                             align: 'right',
-                            render: v => `¥${v}`,
+                            render: formatPayrollYuan,
                           },
                           {
                             title: '公司承担总费用',
                             dataIndex: 'total_amount',
                             width: 130,
                             align: 'right',
-                            render: v => <strong>¥{v}</strong>,
+                            render: v => <strong>{formatPayrollYuan(v)}</strong>,
                           },
                           {
                             title: '说明',
@@ -2142,7 +2145,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           dataIndex: 'paid_amount',
                           width: 120,
                           align: 'right',
-                          render: v => <strong>¥{v}</strong>,
+                          render: v => <strong>{formatPayrollYuan(v)}</strong>,
                         },
                         {
                           title: '费款所属期',
@@ -2314,7 +2317,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
               items={[
                 { key: 'emp_no', label: '员工工号', children: historyDrawerProfile.employee_no || '—' },
                 { key: 'entity', label: '参保主体', children: historyDrawerProfile.payroll_entity_name },
-                { key: 'base', label: '当前基数', children: `¥${historyDrawerProfile.contribution_base}` },
+                { key: 'base', label: '当前基数', children: formatPayrollYuan(historyDrawerProfile.contribution_base) },
                 { key: 'status', label: '参保状态', children: historyDrawerProfile.status_label },
               ]}
             />
@@ -2330,14 +2333,14 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   dataIndex: 'previous_base',
                   width: 110,
                   align: 'right',
-                  render: v => (v != null ? `¥${v}` : '建档初始'),
+                  render: v => (v != null ? formatPayrollYuan(v) : '建档初始'),
                 },
                 {
                   title: '新基数',
                   dataIndex: 'new_base',
                   width: 110,
                   align: 'right',
-                  render: v => <strong>¥{v}</strong>,
+                  render: v => <strong>{formatPayrollYuan(v)}</strong>,
                 },
                 { title: '调基原因', dataIndex: 'reason' },
                 { title: '操作人', dataIndex: 'changed_by_name', width: 100 },

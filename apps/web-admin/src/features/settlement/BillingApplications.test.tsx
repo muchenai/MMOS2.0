@@ -13,13 +13,14 @@ const application = { id: 9, version: 4, status: "SUBMITTED", company_id: 31, co
 const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.resetAllMocks(); window.history.replaceState(null, "", "/invoices"); get.mockResolvedValue(ok(application)); post.mockResolvedValue(ok({ id: 20 })); });
 it("submits three accepted batches as one previewed PMO application", async () => {
-  get.mockResolvedValue(ok({ count: 3, items: members }));
+  get.mockResolvedValue(ok({ count: 3, items: members.map(row => ({ ...row, target_amount: "12000.10" })) }));
   render(<AppProviders><BillingCandidates allowed navigate={vi.fn()} /></AppProviders>);
   await screen.findByText("A3");
   fireEvent.click(screen.getAllByRole("checkbox")[0]);
   fireEvent.click(screen.getByRole("button", { name: "预览开票申请" }));
   expect(within(screen.getByRole("dialog")).getByText("同一客户")).toBeInTheDocument();
-  expect(screen.getByText("合计 0.30 元 · 3 个验收批次" )).toBeInTheDocument();
+  expect(within(screen.getByRole("dialog")).getAllByText("12,000.10")).toHaveLength(3);
+  expect(screen.getByText("合计 36,000.30 元 · 3 个验收批次")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "确认提交申请" }));
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
   expect(post.mock.calls[0][1].body.items).toEqual([1, 2, 3].map(acceptance_id => ({ acceptance_id, version: 2 })));

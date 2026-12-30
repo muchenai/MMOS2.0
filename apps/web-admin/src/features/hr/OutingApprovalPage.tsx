@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, DatePicker, Descriptions, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
+import { Alert, App, Button, Descriptions, Modal, Select, Space, Table, Tag, Tooltip } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { EntityListPage, FilterPanel, SummaryCards } from "@mmos/ui";
+import { DateRangePicker, EntityListPage, FilterPanel, SummaryCards } from "@mmos/ui";
 import { erpApi } from "../../shared/api/client";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError, result, type Schema } from "../projects/api";
@@ -292,7 +292,7 @@ export function OutingApprovalPage() {
       )}>同步近24小时</Button>
     </Tooltip>
     {canBackfill && <Button onClick={() => setBackfillOpen(true)}>补读历史审批</Button>}
-    <DatePicker.RangePicker
+    <DateRangePicker
       aria-label="外出日期"
       allowEmpty={[true, true]}
       placeholder={["外出日期起", "外出日期止"]}

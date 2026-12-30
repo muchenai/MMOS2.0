@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Input, InputNumber, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
-import { PageState, ScrollableListPage } from '@mmos/ui';
+import { Alert, Button, Descriptions, Drawer, Empty, Input, InputNumber, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
+import { MonthInput, PageState, ScrollableListPage } from '@mmos/ui';
 import dayjs from 'dayjs';
 import { employmentTypeLabel } from '../../hr/employmentTypeLabels';
 import { AUTH_EXPIRED_EVENT } from '../../../shared/api/client';
@@ -567,12 +567,11 @@ function Workspace({ month, scope, onMonth, onDenied }: Props & { onMonth: (v: s
         <Space wrap align="center" size={12}>
           <Space size={6} align="center">
             <span>工资归属月</span>
-            <DatePicker
-              picker="month"
+            <MonthInput
               aria-label="工资归属月"
-              value={dayjs(`${month}-01`)}
+              value={month}
               allowClear={false}
-              onChange={d => d && onMonth(d.format('YYYY-MM'))}
+              onChange={d => d && onMonth(d)}
             />
           </Space>
           {tab !== 'settlements' && statusLabel && <Tag color={statusLabel.startsWith('已归档') ? 'green' : statusLabel === '试算已核对' ? 'blue' : 'default'}>{statusLabel}</Tag>}

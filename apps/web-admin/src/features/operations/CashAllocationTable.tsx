@@ -4,6 +4,7 @@ import { ExportOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { Typography } from "antd";
 import type { CashEntry } from "./cashApi";
+import { formatCashDisplay } from "./cashDisplay";
 import "./cash.css";
 
 type Allocation = CashEntry["allocations"][number];
@@ -56,7 +57,7 @@ export function CashAllocationTable({ rows, label = "业务分配", actions }: {
     <Table<Allocation> rowKey="id" size="small" pagination={false} dataSource={rows} scroll={{ x: 680 }} columns={[
       { title: "业务类型", width: 130, render: (_, row) => allocationType(row) },
       { title: "关联单据", render: (_, row) => <BusinessDocument row={row} /> },
-      { title: "分配金额（元）", dataIndex: "amount", align: "right", width: 150 },
+      { title: "分配金额（元）", dataIndex: "amount", align: "right", width: 150, render: formatCashDisplay },
       ...(actions ? [{ title: "操作", render: (_: unknown, row: Allocation) => actions(row) }] : []),
     ]} />
   </section>;

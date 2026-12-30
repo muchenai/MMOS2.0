@@ -27,6 +27,7 @@ const closedReasonLabels: Partial<Record<BillingApplicationStatus, string>> = { 
 const hasText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const go = (navigate: ((path: string) => void) | undefined, path: string) => navigate ? navigate(path) : window.location.assign(path);
 const textValue = (value: unknown) => value == null ? "无权查看" : value === "" ? "—" : String(value);
+const billingAmount = (value: unknown) => formatCashDisplay(textValue(value));
 
 function applicationCompanyLabel(application: BillingApplication) {
   const amount = application.total_amount;
@@ -153,7 +154,7 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
           { title: "验收编号", dataIndex: "acceptance_no", width: "16%", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` },
           { title: "客户", dataIndex: "customer_name", width: "17%" },
           { title: "来源主体", width: "20%", render: (_, row) => companyLabel(row.company_snapshot) },
-          { title: "本次开票金额（元）", dataIndex: "target_amount" },
+          { title: "本次开票金额（元）", dataIndex: "target_amount", align: "right", render: billingAmount },
         ]}
       />
       <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setQuery(prev => ({ ...prev, page: value }))} />
@@ -161,8 +162,8 @@ function CandidateList({ navigate }: { navigate: (path: string) => void }) {
     <Modal title="确认 PMO 开票申请" open={reason !== null && !!state.data} onCancel={() => !mutation.pending && closePreview()} onOk={submit} okText="确认提交申请" cancelText="取消" cancelButtonProps={{ disabled: mutation.pending }} confirmLoading={mutation.pending} width={800}>
       {mutation.error && <Alert type="error" title={mutation.error.message} />}
       <Descriptions column={1} items={[{ key: "customer", label: "客户", children: selected[0]?.customer_name }]} />
-      <Typography.Paragraph>合计 {moneyTotal(selected.map(row => String(row.target_amount)))} 元 · {selected.length} 个验收批次</Typography.Paragraph>
-      <Table<BillingCandidate> rowKey="acceptance_id" dataSource={selected} pagination={false} columns={[{ title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` }, { title: "金额（元）", dataIndex: "target_amount" }]} />
+      <Typography.Paragraph>合计 {formatCashDisplay(moneyTotal(selected.map(row => String(row.target_amount))))} 元 · {selected.length} 个验收批次</Typography.Paragraph>
+      <Table<BillingCandidate> rowKey="acceptance_id" dataSource={selected} pagination={false} columns={[{ title: "项目", dataIndex: "project_name" }, { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => row.acceptance_no || `历史批次 #${row.acceptance_id}` }, { title: "金额（元）", dataIndex: "target_amount", align: "right", render: billingAmount }]} />
       <Input.TextArea aria-label="申请说明" placeholder="申请说明（选填）" value={reason ?? ""} disabled={mutation.pending} onChange={event => setReason(event.target.value)} maxLength={1000} />
     </Modal>
   </EntityListPage>;
@@ -213,7 +214,7 @@ export function BillingApplications({ finance = false, navigate, access }: { fin
     {finance && <Button onClick={state.reload}>刷新</Button>}
   </FilterPanel>}>
     {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <><Typography.Paragraph>当前条件共 {state.data.count} 份申请</Typography.Paragraph><Table<BillingApplication> sticky={!finance} rowKey="id" dataSource={state.data.items} pagination={false} scroll={{ x: 1000 }} columns={[
-      { title: "申请编号", render: (_, row) => `#${row.id}` }, { title: "客户", dataIndex: "customer_name", render: textValue }, { title: "公司主体", render: (_, row) => applicationCompanyLabel(row) }, { title: "验收批次", render: (_, row) => row.members.length }, { title: "金额（元）", dataIndex: "total_amount", render: textValue }, { title: "状态", render: (_, row) => <Space><Tag>{row.status ? labels[row.status] : "无权查看"}</Tag>{row.needs_reconfirmation && <Tag color="warning">需要重新安排</Tag>}</Space> },
+      { title: "申请编号", render: (_, row) => `#${row.id}` }, { title: "客户", dataIndex: "customer_name", render: textValue }, { title: "公司主体", render: (_, row) => applicationCompanyLabel(row) }, { title: "验收批次", render: (_, row) => row.members.length }, { title: "金额（元）", dataIndex: "total_amount", align: "right", render: billingAmount }, { title: "状态", render: (_, row) => <Space><Tag>{row.status ? labels[row.status] : "无权查看"}</Tag>{row.needs_reconfirmation && <Tag color="warning">需要重新安排</Tag>}</Space> },
       { title: "操作", render: (_, row) => <Button type="link" onClick={() => go(navigate, withFinanceReturnTo(`${finance ? "/finance" : ""}/billing-applications/${row.id}`))}>查看申请</Button> },
     ]} /><Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setQuery(prev => ({ ...prev, page: value }))} /></>}
   </EntityListPage>;
@@ -315,7 +316,7 @@ function ApplicationMembersCard({ application, finance, projectId }: { applicati
       { title: "项目", dataIndex: "project_name", render: textValue },
       { title: "来源主体", render: (_, row) => companyLabel(row.company_snapshot) },
       { title: "验收编号", dataIndex: "acceptance_no", render: (_, row) => finance && projectId === undefined && !canReadField(row.field_access, "acceptance_no") ? "无权查看" : row.acceptance_no || `历史批次 #${row.acceptance_id ?? row.batch_id}` },
-      { title: "金额（元）", dataIndex: "target_amount", align: "right", className: "billing-detail-money", render: value => value == null ? "无权查看" : formatCashDisplay(String(value)) },
+      { title: "金额（元）", dataIndex: "target_amount", align: "right", className: "billing-detail-money", render: billingAmount },
       { title: "验收资料", render: (_, row) => <Space size={12} wrap>{row.evidence_file_id && <FilePreviewLink fileId={row.evidence_file_id} label="验收截图" />}{row.acceptance_file_id && <FilePreviewLink fileId={row.acceptance_file_id} label="验收文件" />}{!row.evidence_file_id && !row.acceptance_file_id && <Typography.Text type="secondary">—</Typography.Text>}</Space> },
     ]} />
   </section>;
@@ -392,7 +393,7 @@ function ApplicationInvoiceEditor({ application, onChanged, onDenied }: { applic
   };
   return <><Button type="primary" onClick={() => { mutation.reset(); form.resetFields(); setFile(null); setValidation(""); setOpen(true); }}>登记发票</Button>
     <Modal title={`申请 #${application.id} · 登记一张发票`} open={open} width={680} onCancel={() => { if (!mutation.pending && !uploading) { mutation.reset(); setOpen(false); } }} onOk={() => form.submit()} okText="确认登记" confirmLoading={mutation.pending} okButtonProps={{ disabled: uploading }} destroyOnHidden>
-      <Typography.Paragraph>{application.members.length} 个验收批次 · 整票金额 {textValue(application.total_amount)} 元</Typography.Paragraph>
+      <Typography.Paragraph>{application.members.length} 个验收批次 · 整票金额 {billingAmount(application.total_amount)} 元</Typography.Paragraph>
       {(mutation.error || validation) && <Alert type="error" title={validation || mutation.error?.message} />}
       <Form form={form} layout="vertical" onFinish={save} disabled={mutation.pending}>
         <Form.Item name="invoice_no" label="发票号码" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} /></Form.Item>

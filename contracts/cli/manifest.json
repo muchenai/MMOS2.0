@@ -100336,6 +100336,13 @@
             },
             "title": "Selectable Months",
             "type": "array"
+          },
+          "template_headers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Template Headers",
+            "type": "array"
           }
         },
         "required": [
@@ -100345,7 +100352,8 @@
           "can_view_summary",
           "can_reconcile_duplicates",
           "default_owner_pm_id",
-          "selectable_months"
+          "selectable_months",
+          "template_headers"
         ],
         "title": "AttendanceMonthCapabilities",
         "type": "object"
@@ -102410,6 +102418,13 @@
             "title": "Error Count",
             "type": "integer"
           },
+          "header_error_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Header Error Columns",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -102517,6 +102532,7 @@
           "valid_count",
           "error_count",
           "error_code",
+          "header_error_columns",
           "rows",
           "missing_records",
           "can_confirm",
@@ -107473,6 +107489,13 @@
             "title": "Error Count",
             "type": "integer"
           },
+          "header_error_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Header Error Columns",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -107580,6 +107603,7 @@
           "valid_count",
           "error_count",
           "error_code",
+          "header_error_columns",
           "rows",
           "missing_records",
           "can_confirm",
@@ -107939,6 +107963,13 @@
             "title": "Error Count",
             "type": "integer"
           },
+          "header_error_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Header Error Columns",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -108046,6 +108077,7 @@
           "valid_count",
           "error_count",
           "error_code",
+          "header_error_columns",
           "rows",
           "missing_records",
           "can_confirm",
@@ -108413,6 +108445,13 @@
             "title": "Error Count",
             "type": "integer"
           },
+          "header_error_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Header Error Columns",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -108520,6 +108559,7 @@
           "valid_count",
           "error_count",
           "error_code",
+          "header_error_columns",
           "rows",
           "missing_records",
           "can_confirm",
@@ -109902,6 +109942,13 @@
             "title": "Error Count",
             "type": "integer"
           },
+          "header_error_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Header Error Columns",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -110009,6 +110056,7 @@
           "valid_count",
           "error_count",
           "error_code",
+          "header_error_columns",
           "rows",
           "missing_records",
           "can_confirm",
@@ -110470,6 +110518,13 @@
             "title": "Error Count",
             "type": "integer"
           },
+          "header_error_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Header Error Columns",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -110577,6 +110632,7 @@
           "valid_count",
           "error_count",
           "error_code",
+          "header_error_columns",
           "rows",
           "missing_records",
           "can_confirm",
@@ -110946,6 +111002,13 @@
             "title": "Error Count",
             "type": "integer"
           },
+          "header_error_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Header Error Columns",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -111053,6 +111116,7 @@
           "valid_count",
           "error_count",
           "error_code",
+          "header_error_columns",
           "rows",
           "missing_records",
           "can_confirm",

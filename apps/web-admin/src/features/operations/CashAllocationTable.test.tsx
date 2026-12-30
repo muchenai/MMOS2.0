@@ -15,7 +15,7 @@ it("shows the invoice, project and acceptance as readable facts with a safe new-
   expect(screen.getByText("发票应收")).toBeInTheDocument();
   expect(screen.getByText("【演示】来源项目A （DEMO-A）")).toBeInTheDocument();
   expect(screen.getByText("验收 DM1030C01A")).toBeInTheDocument();
-  expect(screen.getByText("4000.00")).toBeInTheDocument();
+  expect(screen.getByText("4,000.00")).toBeInTheDocument();
   const link = screen.getByRole("link", { name: "DEMO-INV-1030-10000（新页打开）" });
   expect(link).toHaveAttribute("href", "/invoices/2");
   expect(link).toHaveAttribute("target", "_blank");
@@ -45,7 +45,7 @@ it("does not guess or expose unavailable source details from typed internal IDs"
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
   expect(screen.queryByText("DEMO-INV-1030-10000")).not.toBeInTheDocument();
   expect(screen.queryByText("receivable/2")).not.toBeInTheDocument();
-  expect(screen.getByText("4000.00")).toBeInTheDocument();
+  expect(screen.getByText("4,000.00")).toBeInTheDocument();
 });
 
 it("keeps human historical notes without inventing a current business association", () => {

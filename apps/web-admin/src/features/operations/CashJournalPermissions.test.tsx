@@ -61,9 +61,9 @@ async function fillIncome() {
   fireEvent.change(form.getByLabelText('付款人'), { target: { value: '客户甲' } });
   fireEvent.change(form.getByLabelText('本次实际收入（元）'), { target: { value: '10000' } });
   fireEvent.mouseDown(form.getByRole('combobox', { name: /^关联业务/ }));
-  fireEvent.click(await screen.findByTitle('保密发票 INV-SECRET · 授权项目 · 待关联 10000.00 CNY'));
+  fireEvent.click(await screen.findByTitle('保密发票 INV-SECRET · 授权项目 · 待关联 10,000.00 CNY'));
   fireEvent.change(form.getByLabelText('本次关联金额（元）'), { target: { value: '6000' } });
-  await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('保存后未关联：4000.00 元'));
+  await waitFor(() => expect(form.getByRole('status')).toHaveTextContent('保存后未关联：4,000.00 元'));
   return form;
 }
 

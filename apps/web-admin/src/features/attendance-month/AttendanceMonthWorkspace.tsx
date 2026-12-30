@@ -218,6 +218,7 @@ function SelectedMonth({
               <MonthSource
                 ownerId={ownerId}
                 month={month}
+                headers={capabilities.template_headers}
                 onCreated={created}
                 onDenied={denySubmission}
                 onPendingChange={setSubmitPending}

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { ScrollableListPage } from '@mmos/ui';
-import { Alert, Button, Checkbox, DatePicker, Drawer, Empty, Form, Input, Modal, Radio, Select, Space, Spin, Table, Tooltip, Typography } from 'antd';
+import { MonthInput, ScrollableListPage } from '@mmos/ui';
+import { Alert, Button, Checkbox, Drawer, Empty, Form, Input, Modal, Radio, Select, Space, Spin, Table, Tooltip, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { erpApi } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/presentation/dateTime';
@@ -198,7 +198,7 @@ function ClosingMonth({ month, onMonth, capabilities }: { month: string; onMonth
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, width: '100%' }}>
           <Space wrap align="center">
             <Typography.Text type="secondary">工资归属月</Typography.Text>
-            <DatePicker aria-label="工资归属月" picker="month" allowClear={false} value={dayjs(`${month}-01`)} onChange={v => v && onMonth(v.format('YYYY-MM'))} />
+            <MonthInput aria-label="工资归属月" allowClear={false} value={month} onChange={v => v && onMonth(v)} />
           </Space>
           {actionButtons}
         </div>

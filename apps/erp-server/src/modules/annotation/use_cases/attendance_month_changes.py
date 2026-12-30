@@ -699,6 +699,9 @@ def attendance_month_change_detail(actor, change_id):
         "valid_count": sum(not r["errors"] for r in visible),
         "error_count": sum(bool(r["errors"]) for r in visible),
         "error_code": change.error_code if not hidden else "",
+        "header_error_columns": change.missing_columns
+        if not hidden and change.error_code == "missing_attendance_columns"
+        else [],
         "rows": visible,
         "missing_records": missing,
         "can_confirm": writable
@@ -949,6 +952,8 @@ def retry_attendance_month_change(actor, change_id, data):
         raise HttpError(409, "该任务不可重试，请重新提交或刷新")
     _assert_no_conflict(change.month, excluding=change.pk)
     change.status = "QUEUED"
+    change.error_code = ""
+    change.missing_columns = []
     change.dispatch_status = "READY"
     change.dispatch_token = ""
     change.dispatched_at = None

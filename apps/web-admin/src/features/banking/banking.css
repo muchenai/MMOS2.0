@@ -1,5 +1,6 @@
 /* Filters and the balance summary share the list frame's single chrome row. */
 .banking-toolbar { align-items: center; }
+.banking-balance { white-space: nowrap; }
 .banking-toolbar .ant-input-search { width: 260px; }
 /* The frame stretches filter Spaces to full width; the summary keeps its own width. */
 .erp-scroll-list-filters .banking-toolbar > .banking-status.ant-space { width: auto; margin-inline-start: auto; row-gap: 4px; }

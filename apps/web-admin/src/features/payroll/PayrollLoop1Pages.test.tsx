@@ -99,7 +99,7 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
         items: [
           { id: 1, code: 'MUCHEN', name: '沐晨', taxpayer_id: '915101000001', region_note: '成都主发', is_enabled: true, version: 1, profile_count: 12, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', updated_by_name: '财务甲' },
           { id: 2, code: 'CHENGCHEN', name: '橙晨', taxpayer_id: '915101000002', region_note: '重庆发薪', is_enabled: true, version: 1, profile_count: 5, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', updated_by_name: '财务甲' },
-          { id: 3, code: 'OLD_CO', name: '历史停用主体', taxpayer_id: '', region_note: '', is_enabled: false, version: 2, profile_count: 1, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z', updated_by_name: '财务甲' },
+          { id: 3, code: 'OLD_CO', name: '历史停用主体', taxpayer_id: '', region_note: '', is_enabled: false, version: 2, profile_count: 1, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z', updated_by_name: '系统/未认证' },
         ],
       }),
     );
@@ -107,7 +107,8 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
     render(<PayrollEntitiesPage />);
     expect(await screen.findByText('沐晨')).toBeInTheDocument();
     expect(screen.getByText('橙晨')).toBeInTheDocument();
-    expect(screen.getByText('历史停用主体')).toBeInTheDocument();
+    expect(screen.getByText('历史停用主体')).toHaveStyle({ '--erp-clamp-lines': '1' });
+    expect(screen.getByText('系统/未认证')).toHaveStyle({ '--erp-clamp-lines': '1' });
     expect(screen.getByRole('button', { name: '新增发薪主体' })).toBeInTheDocument();
   });
 

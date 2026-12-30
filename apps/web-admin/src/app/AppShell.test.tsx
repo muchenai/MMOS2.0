@@ -16,7 +16,7 @@ describe("AppShell", () => {
     expect(crumb.querySelectorAll("strong")).toHaveLength(1);
     expect(crumb.querySelector("strong")).toHaveTextContent(current);
     expect(within(crumb).getByText("财务")).not.toHaveAttribute("aria-current");
-    expect(crumb.querySelector('[aria-current="page"]')).toHaveTextContent(current);
+    expect(crumb.querySelector('ol > li:last-child [aria-current="page"]')).toHaveTextContent(current);
   });
   it("renders real ancestor links and leaves the current breadcrumb non-interactive", () => {
     const navigate = vi.fn();

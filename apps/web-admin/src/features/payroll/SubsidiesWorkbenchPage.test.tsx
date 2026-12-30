@@ -388,6 +388,8 @@ describe('SubsidiesWorkbenchPage', () => {
       expect(screen.getByText('张三')).toBeInTheDocument();
     });
     expect(screen.getByText('同步飞书专项补贴审批')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '补贴金额（元）' })).toBeInTheDocument();
+    expect(screen.getByText('内推奖励（独立）')).toBeInTheDocument();
 
     // 切换到内推奖励
     fireEvent.click(screen.getByRole('tab', { name: /内推奖励/ }));

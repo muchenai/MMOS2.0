@@ -94,8 +94,19 @@ it('shows unknown and authorized zero separately and hides an unavailable total'
   expect(screen.getAllByText('0.00').length).toBeGreaterThan(0);
   expect(screen.queryByText('公司总余额')).not.toBeInTheDocument();
 });
+it('keeps large opening and current balances in dedicated single-line columns', async () => {
+  const originalGet = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options: unknown) => path.endsWith('/bank-balances')
+    ? ok({ items: [{ ...account, opening_amount: '50000000000.00', current_balance: '-50000017153.99', readiness: 'READY' }], field_access: access })
+    : originalGet(path, options));
+  openPage();
+  fireEvent.click(screen.getByRole('tab', { name: '银行账户' }));
+  expect(await screen.findByText('50,000,000,000.00')).toHaveClass('banking-balance');
+  expect(screen.getByText('-50,000,017,153.99')).toHaveClass('banking-balance');
+});
 it('creates a separate bank institution through the bank form', async () => {
   openPage(); fireEvent.click(await screen.findByRole('tab', { name: '银行汇总' })); fireEvent.click(screen.getByRole('button', { name: '新增银行' }));
+  expect(screen.getByLabelText('银行名称')).toHaveAttribute('placeholder', '请输入银行名称');
   fireEvent.change(screen.getByLabelText('银行名称'), { target: { value: '新银行' } }); fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/annotation-projects/banks', expect.objectContaining({ body: expect.objectContaining({ name: '新银行' }) })));
 });
@@ -277,6 +288,10 @@ it('rejects negative zero, oversized balance, invalid account number and formats
 
   fireEvent.click(screen.getByRole('button', { name: '新增账户' }));
   const accountDialog = within(await screen.findByRole('dialog'));
+  expect(accountDialog.getByText('请选择银行机构')).toBeInTheDocument();
+  for (const label of ['账户名称', '开户名称', '银行账号']) {
+    expect(accountDialog.getByLabelText(label)).toHaveAttribute('placeholder', `请输入${label}`);
+  }
   fireEvent.change(accountDialog.getByLabelText('银行账号'), { target: { value: 'ABC-!@#中文账号' } });
   fireEvent.click(accountDialog.getByRole('button', { name: /^保\s*存$/ }));
   expect(await accountDialog.findByText('银行账号仅支持 4–64 位字母、数字或连字符')).toBeInTheDocument();
