@@ -5,6 +5,7 @@ from ninja.errors import HttpError
 
 from erp_server.business import validated
 from modules.audit.services import record_business_operation
+from modules.hr import services as hr
 from modules.hr.models import Person, RecruitmentDemandPerson
 from modules.integration.services import (
     schedule_trial_resource_dispatch,
@@ -33,6 +34,16 @@ from .trial_resource_access import (
 )
 
 TRIAL_PARTICIPANT_ROLE = "TRIAL_PARTICIPANT"
+
+
+def _is_active_member(project_id, person_id):
+    return ProjectMember.objects.filter(
+        project_id=project_id,
+        member_type=ProjectMember.MemberType.INTERNAL,
+        person_id=person_id,
+        status="ACTIVE",
+        exited_at__isnull=True,
+    ).exists()
 
 
 def _result(row):
@@ -77,7 +88,7 @@ def create_secondment_request(actor, trial_id, data):
         )
         return _result(previous)
 
-    _project, trial = lock_active_trial(actor, trial_id, "request_trial_secondment")
+    project, trial = lock_active_trial(actor, trial_id, "request_trial_secondment")
     candidate = None
     recruitment_person = None
     source_project = None
@@ -95,13 +106,7 @@ def create_secondment_request(actor, trial_id, data):
         source_project = candidate.source_project
         if candidate.source_pool == RecommendationPool.OTHER_PROJECT and not (
             candidate.source_project_id
-            and ProjectMember.objects.filter(
-                project=candidate.source_project,
-                member_type=ProjectMember.MemberType.INTERNAL,
-                person=person,
-                status="ACTIVE",
-                exited_at__isnull=True,
-            ).exists()
+            and _is_active_member(candidate.source_project_id, person.pk)
         ):
             raise HttpError(409, "候选人的来源项目成员关系已经失效")
         if not candidate.recommendation_request.expires_at or (
@@ -113,9 +118,10 @@ def create_secondment_request(actor, trial_id, data):
             RecruitmentDemandPerson.objects.select_related("person", "demand"),
             pk=payload["recruitment_person_id"],
             demand__trial=trial,
+            demand__project=project,
         )
         person = recruitment_person.person
-    if person.status != "ACTIVE" or person.person_type != "INTERNAL" or not person.employee_no:
+    if not hr.is_current_employee(person) or not person.employee_no:
         raise HttpError(409, "借调人员必须是人员主库中的有效内部人员")
     if TrialSecondmentRequest.objects.filter(
         trial=trial,
@@ -123,6 +129,8 @@ def create_secondment_request(actor, trial_id, data):
         status__in=[SecondmentStatus.PENDING, SecondmentStatus.APPROVED],
     ).exists():
         raise HttpError(409, "该人员已有待处理或已批准的借调请求")
+    if _is_active_member(project.pk, person.pk):
+        raise HttpError(409, "该人员已经是当前项目的有效成员")
     capability = trial_resource_capabilities()["secondment"]
     dispatch_status = (
         ResourceDispatchStatus.PENDING
@@ -195,17 +203,11 @@ def apply_secondment_result(request_id, data):
     if payload["status"] == SecondmentStatus.APPROVED:
         # Share the personnel scheduling lock before checking occupation and adding membership.
         person = Person.objects.select_for_update(no_key=True).get(pk=row.person_id)
-        if person.status != "ACTIVE" or person.person_type != "INTERNAL" or not person.employee_no:
+        if not hr.is_current_employee(person) or not person.employee_no:
             raise HttpError(409, "借调人员必须是人员主库中的有效内部人员")
         if actual_intern_rests(person.pk).filter(restored_on__isnull=True).exists():
             raise HttpError(409, "该人员正在调休，恢复后方可加入试标项目")
-        if ProjectMember.objects.filter(
-            project=row.trial.project,
-            member_type=ProjectMember.MemberType.INTERNAL,
-            person=person,
-            status="ACTIVE",
-            exited_at__isnull=True,
-        ).exists():
+        if _is_active_member(row.trial.project_id, person.pk):
             raise HttpError(409, "该人员已经是当前项目的有效成员")
         try:
             with transaction.atomic():

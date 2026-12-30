@@ -15,22 +15,15 @@ import "./project-recruitment-dialog.css";
 export function ProjectRecruitmentPanel({ projectId, memberActions, hasRecruitmentList }: {
   projectId: number; memberActions?: string[]; hasRecruitmentList?: boolean;
 }) {
-  if (memberActions && !hasRecruitmentList)
-    return <MemberRecruitment key={projectId} projectId={projectId} actions={memberActions} />;
+  const memberOnly = Boolean(memberActions && !hasRecruitmentList);
+  const showProgress = memberActions?.includes("recruitment_read");
+  if (memberOnly && !memberActions?.includes("recruitment"))
+    return showProgress ? <ProjectMemberProgress key={projectId} projectId={projectId} section="recruitment" /> : null;
   return <ProjectRecruitmentContent key={projectId} projectId={projectId}
-    showProgress={memberActions?.includes("recruitment_read")} />;
+    showProgress={showProgress} memberOnly={memberOnly} />;
 }
 
-function MemberRecruitment({ projectId, actions }: { projectId: number; actions: string[] }) {
-  const [lastRequest, setLastRequest] = useState<number>();
-  return <section aria-label="项目招聘">
-    {actions.includes("recruitment") && <RecruitmentEntry source="PROJECT" projectId={projectId}
-      label="发起提报" onSaved={request => setLastRequest(request.id)} />}
-    {actions.includes("recruitment_read") && <ProjectMemberProgress key={lastRequest} projectId={projectId} section="recruitment" />}
-  </section>;
-}
-
-function ProjectRecruitmentContent({ projectId, showProgress }: { projectId: number; showProgress?: boolean }) {
+function ProjectRecruitmentContent({ projectId, showProgress, memberOnly }: { projectId: number; showProgress?: boolean; memberOnly: boolean }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>();
   const [page, setPage] = useState(1);
@@ -62,9 +55,9 @@ function ProjectRecruitmentContent({ projectId, showProgress }: { projectId: num
         { title: "操作", render: (_, row) => <Button type="link" onClick={() => setDetailId(row.id)}>查看</Button> },
       ]}
     />}
-    <Collapse activeKey={history ? ["history"] : []} onChange={keys => setHistory(keys.includes("history"))} items={[
+    {!memberOnly && <Collapse activeKey={history ? ["history"] : []} onChange={keys => setHistory(keys.includes("history"))} items={[
       { key: "history", label: "历史记录", children: history && <ProjectRecruitment projectId={projectId} /> },
-    ]} />
+    ]} />}
     <Modal title={`招聘提报 #${detailId ?? ""}`} centered width={960} footer={null} destroyOnHidden
       className="project-recruitment-dialog" open={detailId !== undefined} onCancel={() => setDetailId(undefined)}>
       {detailId !== undefined && <RecruitmentRequestDetail key={detailId} id={detailId} projectId={projectId} inDialog onChanged={state.reload} />}

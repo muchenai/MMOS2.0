@@ -1,3 +1,5 @@
+from typing import Literal
+
 from ninja import Router
 
 from erp_server.business import ERRORS
@@ -8,9 +10,15 @@ from .dto import (
     RecommendationRequestOut,
     SecondmentRequestInput,
     SecondmentRequestOut,
+    TrialResourcesOut,
 )
 
 router = Router(tags=["annotation-trial-resources"])
+
+
+@router.get("trials/{trial_id}/resources", response={200: TrialResourcesOut, **ERRORS})
+def trial_resources(request, trial_id: int, kind: Literal["recommendation", "secondment"]):
+    return services.trial_resources(request.auth, trial_id, kind)
 
 
 @router.post(

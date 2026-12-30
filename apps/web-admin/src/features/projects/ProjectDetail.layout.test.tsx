@@ -135,6 +135,18 @@ it("shows the effective supplementary quote and submitter on the closed project"
   expect(screen.queryByRole("button", { name: "补充报价" })).not.toBeInTheDocument();
 });
 
+it("opens the real trial result from an operating project without project history", async () => {
+  const navigate = vi.fn();
+  const operating = { ...project, project_id: 299, status: "OPERATING", trial_status: "SUCCEEDED", can_view_history: false };
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : operating, response: new Response() }));
+  render(<ProjectDetail id={299} manageAll={false} navigate={navigate} />);
+  const button = await screen.findByRole("button", { name: "试标：试标成功" });
+  expect(button).toHaveTextContent("试标成功");
+  fireEvent.click(button);
+  expect(navigate).toHaveBeenCalledWith("/trials/299");
+  expect(get.mock.calls.some(([path]) => path.endsWith("/history") || path.endsWith("/trial"))).toBe(false);
+});
+
 it("shows the latest approved pricing inline in basic information", async () => {
   const navigate = vi.fn();
   const pricedProject = {

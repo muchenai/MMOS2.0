@@ -794,7 +794,7 @@ function LoadedMasterDataPage({
     />
   );
   if (kind === "customers" && !customerRead && canViewCustomerSummary(capabilities)) {
-    return <CustomerSummaryPage renderActions={reload => <>{actions}{renderEditor(reload)}</>} />;
+    return <CustomerSummaryPage capabilities={capabilities} renderActions={reload => <>{actions}{renderEditor(reload)}</>} />;
   }
   const advancedFilterCount = countAdvancedPeopleFilters(peopleFilters);
   const Shell = framedCustomers ? FrameContent : EntityListPage;

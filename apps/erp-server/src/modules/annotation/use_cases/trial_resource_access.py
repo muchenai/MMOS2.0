@@ -29,8 +29,8 @@ def require_trial_resource_editor(actor, operation):
         raise PermissionDenied
 
 
-def require_trial_resource_operation(actor, project_id, operation):
-    project = project_for_actor(actor, project_id, lock=True)
+def require_trial_resource_operation(actor, project_id, operation, *, lock=True):
+    project = project_for_actor(actor, project_id, lock=lock)
     if not trial_operation(actor, project, operation):
         raise PermissionDenied
     return project

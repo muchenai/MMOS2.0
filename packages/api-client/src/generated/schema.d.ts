@@ -2149,6 +2149,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/customer-visit-contact-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer Visit Contact Options */
+        get: operations["modules_annotation_customer_contacts_api_customer_visit_contact_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/customer-visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer Visit Ledger */
+        get: operations["modules_annotation_customer_contacts_api_customer_visit_ledger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/customer-visits/{visit_id}": {
         parameters: {
             query?: never;
@@ -5788,6 +5822,23 @@ export interface paths {
         put?: never;
         /** Create Recommendation Request */
         post: operations["modules_annotation_trial_resources_api_create_recommendation_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/trials/{trial_id}/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trial Resources */
+        get: operations["modules_annotation_trial_resources_api_trial_resources"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -30011,6 +30062,48 @@ export interface components {
              */
             visit_date: string;
         };
+        /** CustomerVisitEntry */
+        CustomerVisitEntry: {
+            /** Actor Name */
+            actor_name: string;
+            /** Company Snapshot */
+            company_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Contact Name */
+            contact_name: string | null;
+            /** Content */
+            content: string;
+            /** Id */
+            id: number;
+            /**
+             * Next Visit Ddl
+             * @default
+             */
+            next_visit_ddl: string;
+            /**
+             * Open Issues
+             * @default
+             */
+            open_issues: string;
+            /**
+             * Remarks
+             * @default
+             */
+            remarks: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            /**
+             * Visit Date
+             * Format: date
+             */
+            visit_date: string;
+        };
         /** CustomerVisitHistory */
         CustomerVisitHistory: {
             /** Actor Name */
@@ -30037,6 +30130,13 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["CustomerVisitHistory"][];
+        };
+        /** CustomerVisitLedger */
+        CustomerVisitLedger: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["CustomerVisitEntry"][];
         };
         /** CustomerVisitOut */
         CustomerVisitOut: {
@@ -43662,6 +43762,8 @@ export interface components {
              * @default
              */
             terminal: string;
+            /** Trial Status */
+            trial_status?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -53507,6 +53609,44 @@ export interface components {
             count: number;
             /** Items */
             items: components["schemas"]["TrialListItem"][];
+        };
+        /** TrialResourceOption */
+        TrialResourceOption: {
+            /** Candidate Id */
+            candidate_id: number | null;
+            /** Display Name */
+            display_name: string;
+            /** Recruitment Person Id */
+            recruitment_person_id: number | null;
+            /** Source */
+            source: string;
+        };
+        /** TrialResourceRecord */
+        TrialResourceRecord: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Request Id */
+            request_id: number;
+            /** Status Label */
+            status_label: string;
+            /** Subject */
+            subject: string;
+        };
+        /** TrialResourcesOut */
+        TrialResourcesOut: {
+            /** Can Query Other */
+            can_query_other: boolean;
+            /** Candidates */
+            candidates: components["schemas"]["TrialResourceOption"][];
+            /** Configured */
+            configured: boolean;
+            /** Recommendation Pending */
+            recommendation_pending: boolean;
+            /** Records */
+            records: components["schemas"]["TrialResourceRecord"][];
         };
         /** TrialResultInput */
         TrialResultInput: {
@@ -63953,7 +64093,10 @@ export interface operations {
     };
     modules_annotation_customer_contacts_api_create_customer_visit: {
         parameters: {
-            query?: never;
+            query?: {
+                customer_id?: number | null;
+                company_id?: number | null;
+            };
             header?: never;
             path: {
                 contact_id: number;
@@ -64044,6 +64187,147 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerProjectPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_contacts_api_customer_visit_contact_options: {
+        parameters: {
+            query: {
+                customer_id: number;
+                company_id: number;
+                search?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerContactOptions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_customer_contacts_api_customer_visit_ledger: {
+        parameters: {
+            query: {
+                customer_id: number;
+                company_id?: number | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerVisitLedger"];
                 };
             };
             /** @description Unauthorized */
@@ -80418,6 +80702,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecommendationRequestOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_trial_resources_api_trial_resources: {
+        parameters: {
+            query: {
+                kind: "recommendation" | "secondment";
+            };
+            header?: never;
+            path: {
+                trial_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialResourcesOut"];
                 };
             };
             /** @description Unauthorized */

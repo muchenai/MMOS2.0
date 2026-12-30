@@ -9,6 +9,7 @@ import {
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
+import { CustomerVisitLedger } from "./CustomerVisits";
 import { ProjectCustomerInformation } from "./ProjectCustomerInformation";
 import { customerContactsApi } from "./customerContactsApi";
 import { customerCompaniesApi } from "./customerCompaniesApi";
@@ -104,6 +105,36 @@ it("creates contact with explicit company identity rather than business customer
   fireEvent.click(await screen.findByText("主体甲 · 主体甲有限公司"));
   fireEvent.click(screen.getByRole("button", { name: "保存联系人" }));
   await waitFor(() => expect(create).toHaveBeenCalledWith({ company_id: 12, name: "新联系人", idempotency_key: expect.any(String) }));
+});
+it("creates a visit using only the selected company's minimal contact options", async () => {
+  const load = vi.spyOn(customerContactsApi, "visitLedger").mockResolvedValue({ count: 0, items: [] });
+  const options = vi.spyOn(customerContactsApi, "visitContacts").mockResolvedValue({
+    count: 1, items: [{ id: 11, name: "张联系人" }],
+  });
+  const create = vi.spyOn(customerContactsApi, "createVisit").mockResolvedValue(visit);
+  render(<AppProviders><CustomerVisitLedger customerId={7} canManage /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "新增拜访" }));
+  expect(options).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "所属公司主体" }));
+  fireEvent.click(await screen.findByText("主体甲 · 主体甲有限公司"));
+  await waitFor(() => expect(options).toHaveBeenCalledWith(7, 12,
+    { offset: 0, limit: 20, search: "" }, expect.any(AbortSignal)));
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "联系人" }));
+  fireEvent.click(await screen.findByText("张联系人"));
+  const date = screen.getByLabelText("实际拜访日期");
+  fireEvent.mouseDown(date);
+  fireEvent.change(date, { target: { value: visit.visit_date } });
+  fireEvent.keyDown(date, { key: "Enter" });
+  fireEvent.change(screen.getByLabelText("拜访内容"), { target: { value: visit.content } });
+  fireEvent.click(screen.getByRole("button", { name: "保存拜访" }));
+  await waitFor(() => expect(create).toHaveBeenCalledWith(11, {
+    visit_date: visit.visit_date, content: visit.content, open_issues: "", next_visit_ddl: "", remarks: "",
+    idempotency_key: expect.any(String),
+  }, { customer_id: 7, company_id: 12 }));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+  expect(customerContactsApi.list).not.toHaveBeenCalled();
+  expect(customerContactsApi.options).not.toHaveBeenCalled();
+  expect(customerContactsApi.visitSummary).not.toHaveBeenCalled();
 });
 it("does not request visit data or show editing controls to contact readers", async () => {
   render(

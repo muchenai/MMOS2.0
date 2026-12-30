@@ -44,7 +44,7 @@ def test_phase1_registry_coverage_and_security_invariants():
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
     # Phase 1 no longer exposes the retired external trial approval.
-    assert len(cli_project_extra.operations()) == 54
+    assert len(cli_project_extra.operations()) == 55
     for command in (
         "project.manual-close",
         "acceptance.batch-approve.preview",
@@ -54,6 +54,7 @@ def test_phase1_registry_coverage_and_security_invariants():
         assert by_id[command]["reason_code"] == "WEB_ONLY"
         assert command not in cli_project_extra.WRITE_IDS | cli_project_extra.SENSITIVE_IDS
 
+    assert by_id["trial.resources"]["scope"] == "trial:read"
     assert "trial.failure-decision" not in by_id
     assert "trial:failure-decision" not in SCOPE_LABELS
     assert "trial.result" in by_id and "trial.correction" in by_id
@@ -160,6 +161,7 @@ def test_phase1_registry_coverage_and_security_invariants():
                 "customer-contact-options",
                 "customer-projects",
                 "customer-visits",
+                "customer-visit-contact-options",
             )
         ) or any(
             s in rel

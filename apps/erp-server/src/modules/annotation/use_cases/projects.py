@@ -40,6 +40,7 @@ from .access import (
     require_pmo,
     require_project_operation,
     visible_projects,
+    with_project_relations,
 )
 from .application_people import role_snapshots
 from .creation import valid_pm
@@ -219,14 +220,11 @@ def projects(
             rows = rows.filter(started_on__lte=date_to)
         if date_from:
             rows = rows.filter(Q(ended_on__gte=date_from) | Q(ended_on__isnull=True))
-    rows = rows.select_related(
-        "customer", "requirement", "pm", "parent", "deputy_pm", "mentor_pm"
-    ).prefetch_related("role_assignments__person")
     count = rows.count()
     from .acceptance_eligibility import supplementary_projects
 
     billing = AcceptanceBillingRequest.objects.filter(project_id=OuterRef("pk"))
-    rows = rows.annotate(
+    rows = with_project_relations(rows).annotate(
         _can_supplement_acceptance=Exists(supplementary_projects().filter(pk=OuterRef("pk"))),
         _billing_pending=Exists(billing.filter(status="PENDING")),
         _billing_any=Exists(billing),
