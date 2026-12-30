@@ -1,5 +1,7 @@
 # Product Scope
 
+> 这是 2026-09-03 的范围收敛记录。下文单人开发假设和招聘等排除项反映当时阶段。当前已有 [招聘提报](../../apps/erp-server/src/modules/hr/use_cases/recruitment_requests.py) 和 [人员调配](personnel-scheduling.md) 等专项内容。新增工作按最新已确认需求、[模块职责](README.md) 与 [协作约定](../standards/common/change-delivery.md) 判断，不据旧清单否定已交付功能或推定整个领域已开放。
+
 ## In scope
 
 - 员工档案、入职、转正、调岗、调部门、离职和人员历史。

@@ -8,9 +8,9 @@
 - 硬编码人员、项目、客户、待办数量和经营指标不是业务事实。
 - `localStorage`、演示身份切换和前端状态流转不得迁入正式页面。
 - 正式页面必须使用 TypeScript、Ant Design、生成的 OpenAPI Client 和后端权限。
-- 报价、验收、开票等尚未建设的功能不显示生产导航入口。
+- 生产导航以 [现有菜单](../../../apps/web-admin/src/app/navigation.tsx)、[路由](../../../apps/web-admin/src/app/AppRoutes.tsx) 和当前授权为准。布局与交互查 [现行 UI 规范](../../standards/frontend/ui-standards.md)。
 
-## 对应关系
+## 原型形成时的对应关系（历史）
 
 | 视觉参考 | 正式页面 |
 | --- | --- |

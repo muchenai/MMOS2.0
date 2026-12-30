@@ -8,7 +8,7 @@
 
 事件在现有 Inbox 保存最小摘要、配置版本、业务哈希和 SDK_WEBSOCKET 来源，状态为 OBSERVED。不会修改人员、任职、登录权限或飞书通讯录，不投递 HR 业务任务。数据库约束和 Worker 均拒绝其自动转为可执行状态；日后正式处理需另行设计、确认和审计历史释放。
 
-HTTP 和 Nginx 审批入口仍为 503。不要为长连接打开这些入口，也不要填随机 Encrypt Key/Verification Token 冒充 HTTP 验签。
+【禁止 MUST NOT】为长连接放开 HTTP 入口或用临时密钥冒充已完成验签。仓内 [Nginx 配置](../../deploy/compose/nginx.conf) 拒绝审批回调并返回 503。[Django 接收服务](../../apps/erp-server/src/modules/integration/use_cases/approval_inbox.py) 有独立验签和配置判断。部署时分别核对，不能由网关响应推断应用行为。
 
 ## 启用前条件
 
