@@ -92,6 +92,7 @@ class CliProjectPage(Schema):
 
 
 class CliQuotationSource(Schema):
+    manual_closure_id: int | None = None
     project_type: str
     project_id: int
     project_code: str
@@ -672,6 +673,12 @@ def with_effective_actions(kind, result):
             candidates = []
         if kind == "quotation" and get("commercial_workflow_version", 2) != 2:
             candidates = []
+        elif (
+            kind == "quotation"
+            and capabilities.get("can_requote")
+            and get("source", {}).get("manual_closure_id")
+        ):
+            candidates.append("quotation.create")
         if (
             kind == "application"
             and get("project_type") == "ORDINARY"

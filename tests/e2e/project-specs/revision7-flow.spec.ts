@@ -248,7 +248,7 @@ for (const external of [true, false]) {
       const pmPage = await a.pm.newPage();
       await pmPage.goto(`/trials/${item.id}`);
       await expect(pmPage.getByRole("region", { name: "试标概况" })).toBeVisible();
-      await expect(pmPage.getByRole("button", { name: /试标失败|试标通过/ })).toHaveCount(0);
+      await expect(pmPage.getByRole("button", { name: /试标失败|试标成功/ })).toHaveCount(0);
       const page = await a.pmo.newPage();
       await page.goto(`/trials/${item.id}`);
       await page.getByRole("button", { name: "试标失败", exact: true }).click();
@@ -256,11 +256,20 @@ for (const external of [true, false]) {
       await page.locator(".ant-select-dropdown:visible").getByText(
         external ? "客户取消需求" : "质量未达标", { exact: true },
       ).click();
+      if (external) {
+        await page.getByLabel("佐证说明").fill("客户书面通知");
+        await page.getByLabel("佐证链接").fill("https://example.com/notice");
+      }
       const failed = await clickPost(page, `trials/${item.trial.trial_id}/result`, "登记失败");
       if (external) {
         expect(failed.status).toBe("FAILED");
         expect(failed.project_status).toBe("ENDED");
         await expect(page.getByText("试标失败已结束", { exact: true })).toBeVisible();
+        const details = page.getByRole("region", { name: "试标资料" });
+        await expect(details.getByText("客户取消需求", { exact: true })).toBeVisible();
+        await expect(details.getByText("客户侧", { exact: true })).toBeVisible();
+        await expect(details.getByText("客户书面通知", { exact: true })).toBeVisible();
+        await expect(details.getByRole("link", { name: "查看佐证" })).toHaveAttribute("href", "https://example.com/notice");
         await expect(page.getByRole("button", { name: /确认外因|补证重提|撤回登记|补交复盘/ })).toHaveCount(0);
       } else {
         expect(failed.status).toBe("RETROSPECTIVE");
@@ -268,6 +277,10 @@ for (const external of [true, false]) {
         await pmPage.reload();
         await pmPage.getByRole("button", { name: "补交复盘", exact: true }).click();
         const dialog = pmPage.getByRole("dialog");
+        await dialog.getByLabel("复盘资料链接").fill("https://example.com/bad link");
+        await dialog.getByRole("button", { name: "补交复盘", exact: true }).click();
+        await expect(dialog.getByText("请输入有效的 HTTP(S) 链接")).toBeVisible();
+        expect((await read(a.pm, `projects/${item.id}`)).status).toBe("RETROSPECTIVE");
         await dialog.getByLabel("复盘资料链接").fill("https://example.com/synthetic-retrospective");
         const response = pmPage.waitForResponse(r => r.request().method() === "POST"
           && new URL(r.url()).pathname === `${base}trials/${item.trial.trial_id}/retrospective/complete`);
@@ -280,6 +293,46 @@ for (const external of [true, false]) {
     } finally { await a.close(); }
   });
 }
+
+test("manual closure during trial permits a supplemental quote and batch acceptance without restarting", async ({ browser }) => {
+  const a = await actors(browser);
+  try {
+    await grant(a.admin, "pmo", ["close_project_manually"]);
+    const name = `R7补充验收-${Date.now()}`;
+    const { id } = await candidate(a, name);
+    const page = await a.pmo.newPage();
+    await page.goto(`/projects/${id}`);
+    await page.getByRole("button", { name: "更多操作" }).click();
+    await page.getByRole("menuitem", { name: "项目结束" }).click();
+    await page.getByLabel("结束原因", { exact: true }).fill("客户仅接受已交付样本");
+    const closed = await clickPost(page, `projects/${id}/manual-close`, "确认结束");
+    await expect(page.getByRole("button", { name: "补充报价" })).toBeVisible();
+    const payload = { project_id: id, amount: "100.00", tax_basis: "EXCLUSIVE", is_final: true,
+      period_start: "2026-10-01", period_end: "2026-10-08", quantity_description: "1200.5",
+      idempotency_key: randomUUID() };
+    await write(a.pm, "acceptances", payload, 409);
+    const context = await read(a.pmo, `projects/${id}/quotation-context`);
+    await write(a.pmo, "quotations", { project_id: id, manual_closure_id: context.source.manual_closure_id,
+      pricing_method: "计件", unit_price: "2.50", submit: true, idempotency_key: randomUUID() });
+    const draft = await write(a.pm, "acceptances", { ...payload, evidence_file_id: await upload(a.pm, id) });
+    await write(a.pm, `acceptances/${draft.acceptance_id}/submit`, { version: draft.version });
+    await page.goto("/acceptances");
+    await page.getByRole("searchbox", { name: "搜索验收" }).fill(name);
+    await page.getByRole("searchbox", { name: "搜索验收" }).press("Enter");
+    await page.getByRole("row").filter({ hasText: name }).getByRole("checkbox").check();
+    await page.getByRole("button", { name: "批量通过", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "批量通过验收" });
+    await expect(dialog.getByText(/数据量 1200.5/)).toBeVisible();
+    await expect(dialog.getByText(/将结束/)).toHaveCount(0);
+    const result = await clickPost(page, "acceptances/batch-approve", "确认通过（1）");
+    expect(result.success_count).toBe(1);
+    expect(result.closed_projects).toEqual([]);
+    const current = await read(a.pmo, `projects/${id}`);
+    expect(current.status).toBe("CLOSED");
+    expect(current.manual_closure).toEqual(closed.closure);
+    expect((await read(a.pm, `projects/${id}/trial`)).result).toBeFalsy();
+  } finally { await a.close(); }
+});
 
 test("PMO groups two projects; final closes immediately and finance posts one exact invoice", async ({ browser }, info) => {
   const a = await actors(browser); let finance: BrowserContext | undefined;

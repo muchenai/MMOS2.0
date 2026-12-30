@@ -6,6 +6,7 @@ from tests.test_project_review import _actor
 from tests.test_project_trials import _record_result
 from tests.test_rev7_trial_review import complete, trial_setup
 
+from erp_server.project_member_catalog import READS
 from modules.annotation import services
 from modules.annotation.models import Project, ProjectRoleAssignment
 from modules.hr.models import Person
@@ -47,6 +48,8 @@ def member(admin, project, *, role="PA", permissions=()):
 def delegate(pm, project, *keys, role="PA"):
     project.refresh_from_db()
     for key in keys:
+        if key in READS:
+            continue
         code = "delegate_project_member_" + key
         if not PermissionScope.objects.filter(
             person=project.pm, permission__codename=code
@@ -81,8 +84,20 @@ def test_qa_trial_list_and_detail_are_read_only():
 
 @pytest.mark.parametrize("role", ["PA", "QA"])
 def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(role):
+    from django.contrib.auth.models import Permission
+    from django.contrib.contenttypes.models import ContentType
+    from django.core.exceptions import PermissionDenied
+
     pmo, pm, project, trial = trial_setup()
     delegated = member(pmo, project, role=role)
+    # 升级后权限表仍可能保留已下线的授权项。
+    for code in ("delegate_project_member_trial_pass", "delegate_project_member_trial_fail"):
+        Permission.objects.get_or_create(
+            content_type=ContentType.objects.get_for_model(ProjectRoleAssignment),
+            codename=code,
+            defaults={"name": code},
+        )
+        grant_operation(project.pm, f"annotation.{code}", "self")
     project.member_permission_defaults = {role: ["trial_read", "trial_pass", "trial_fail"]}
     project.save(update_fields=["member_permission_defaults"])
     project.role_assignments.filter(role=role).update(
@@ -100,8 +115,14 @@ def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(r
     ):
         assert not item["can_record_failure"] and not item["can_record_result"]
         assert not item["can_record_failure_review"]
-    assert _record_result(delegated, trial).status_code == 403
-    assert _record_result(delegated, trial, **failure).status_code == 403
+    for client in (pm, delegated):
+        assert _record_result(client, trial).status_code == 403
+        assert _record_result(client, trial, **failure).status_code == 403
+        actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
+        with pytest.raises(PermissionDenied):
+            services.cli_sensitive_preview(
+                actor, "trial.result", {"trial_id": trial.pk, "version": trial.version, **failure}
+            )
     assert not trial.result_revisions.exists()
 
     failed = _record_result(pmo, trial, **failure)
@@ -109,6 +130,12 @@ def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(r
     assert failed.json()["status"] == "RETROSPECTIVE"
     assert not failed.json()["can_complete_retrospective"]
     assert complete(delegated, trial, material_url="https://example.com/review").status_code == 403
+    if role == "QA":
+        delegate(pm, project, "acceptance", role="QA")
+        assert delegated.get(PREFIX + "/capabilities").json()["can_initiate_member_acceptance"]
+        assert (
+            complete(delegated, trial, material_url="https://example.com/review").status_code == 403
+        )
     grant_operation(project.pm, "annotation.delegate_project_member_trial_review", "self")
     policy = f"{PREFIX}/projects/{project.pk}/member-permissions"
     response = pm.put(
@@ -123,6 +150,8 @@ def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(r
     assert response.status_code == 200, response.content
     review = delegated.get(detail).json()
     assert review["can_complete_retrospective"] and not review["revisions"]
+    project_detail = f"{PREFIX}/projects/{project.pk}"
+    assert delegated.get(project_detail).json()["trial_status"] == "RETROSPECTIVE"
     assert not review["can_record_result"] and not review["can_record_failure"]
     assert complete(delegated, trial, responsibility="需求方").status_code == 422
     finished = complete(delegated, trial, material_url="https://example.com/review")
@@ -131,6 +160,8 @@ def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(r
     assert finished.json()["failure_reason_code"] == "SELF_QUALITY_FAIL"
     assert not finished.json()["revisions"]
     assert delegated.get(detail).status_code in {403, 404}
+    after_review = delegated.get(project_detail).json()
+    assert not after_review["can_view_trial"] and after_review["trial_status"] is None
     assert delegated.get(PREFIX + "/trials").json()["count"] == 0
     assert list(
         trial.result_revisions.order_by("revision").values_list("recorded_by_id", flat=True)
@@ -396,6 +427,15 @@ def test_unified_recruitment_delegate_is_scoped_to_project_and_own_form(recruitm
         == 403
     )
     RecruitmentRequest.objects.filter(pk=pk).update(status="REJECTED")
+    row = RecruitmentRequest.objects.select_related("applicant_person").get(pk=pk)
+    view = grant_operation(row.applicant_person, "hr.view_recruitment_requests", "self")
+    for item in (pa.get(path).json()["items"][0], pa.get(f"{path}/{pk}").json()):
+        assert not item["capabilities"]["can_submit"]
+        assert not item["capabilities"]["can_resubmit"]
+    independent = {**command, "version": 1, "idempotency_key": "hr-rework"}
+    independent.pop("context_project_id")
+    assert post(pa, f"{path}/{pk}/resubmit", independent).status_code == 403
+    view.delete()
     detail = pa.get(f"{path}/{pk}", {"project_id": project.pk})
     assert detail.json()["capabilities"]["can_resubmit"]
     assert (
@@ -407,6 +447,101 @@ def test_unified_recruitment_delegate_is_scoped_to_project_and_own_form(recruitm
     assert [row["id"] for row in pa.get(path, {"project_id": project.pk}).json()["items"]] == [pk]
     delegate(pm, project)
     assert pa.get(f"{path}/{pk}").status_code in {403, 404}
+
+
+def test_progress_only_member_can_read_another_applicants_status_until_revoked(recruitment_member):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from modules.hr.models import RecruitmentRequest
+
+    client, pm, project, other, department, form, path, _ = recruitment_member
+    assignment = project.role_assignments.get(role__in=["PA", "QA"])
+    delegate(pm, project, "recruitment_read", role=assignment.role)
+    now = timezone.now()
+    row = RecruitmentRequest.objects.create(
+        applicant_id=pm.session["_auth_user_id"],
+        applicant_person=project.pm,
+        department=department,
+        position_id=form["position_id"],
+        project=project,
+        source="PROJECT",
+        ownership_type="PROJECT",
+        ownership_id=project.pk,
+        headcount=1,
+        deadline=timezone.localdate() + timedelta(days=7),
+        idempotency_key="pm-progress",
+        request_hash="pm-progress",
+        submitted_at=now,
+        latest_submitted_at=now,
+    )
+    link = f"{PREFIX}/projects/{project.pk}/member-progress/recruitment"
+    response = client.get(link)
+    assert response.status_code == 200 and response.json()["count"] == 1
+    item = response.json()["items"][0]
+    assert item["id"] == row.pk and item["status"] == "PENDING_REVIEW"
+    assert str(row.pk) in item["label"] and "snapshot" not in item and "form" not in item
+    denied = client.get(f"{PREFIX}/projects/{other.pk}/member-progress/recruitment")
+    assert denied.status_code in {403, 404}
+    assert client.get(f"{path}/{row.pk}", {"project_id": project.pk}).status_code in {403, 404}
+    assert client.get(path + "/options", {"project_id": project.pk}).status_code == 403
+    delegate(pm, project, role=assignment.role)
+    assert client.get(link).status_code in {403, 404}
+
+
+def test_trial_recruitment_delegation_resolves_context_before_checking_permission(
+    recruitment_member,
+):
+    from modules.hr.models import RecruitmentRequest
+
+    pa, pm, project, other, _, form, path, _ = recruitment_member
+    Project.objects.filter(pk=project.pk).update(status="TRIAL")
+    trial = project.trial
+    command = {
+        "source": "TRIAL",
+        "form": form,
+        "context_trial_id": trial.pk,
+        "idempotency_key": "trial-member",
+    }
+    options = pa.get(path + "/options", {"trial_id": trial.pk})
+    assert options.status_code == 200 and options.json()["capabilities"]["can_submit"]
+    assert post(pa, path, {**command, "context_project_id": other.pk}).status_code == 422
+    assert (
+        post(pa, path, {**command, "form": {**form, "ownership_id": other.pk}}).status_code == 422
+    )
+    saved = post(pa, path, command)
+    assert saved.status_code == 200, saved.content
+    row = RecruitmentRequest.objects.get(pk=saved.json()["id"])
+    assert (row.project_id, row.trial_id) == (project.pk, trial.pk)
+    assert post(pa, path, command).json()["id"] == row.pk
+    assert row.deliveries.count() == 1
+    row.status = "REJECTED"
+    row.save(update_fields=["status"])
+    assert pa.get(f"{path}/{row.pk}", {"project_id": project.pk}).json()["capabilities"][
+        "can_resubmit"
+    ]
+    stale = post(
+        pa,
+        f"{path}/{row.pk}/resubmit",
+        {**command, "version": 2, "idempotency_key": "trial-stale"},
+    )
+    assert stale.status_code == 409 and row.deliveries.count() == 1
+    revised = post(
+        pa,
+        f"{path}/{row.pk}/resubmit",
+        {**command, "version": 1, "idempotency_key": "trial-revised"},
+    )
+    assert revised.status_code == 200 and revised.json()["trial_id"] == trial.pk
+    role = ProjectRoleAssignment.objects.get(
+        project=project, person_id=row.applicant_person_id
+    ).role
+    delegate(pm, project, "recruitment_read", role=role)
+    assert post(pa, path, command).status_code == 403
+    assert pa.get(f"{path}/{row.pk}", {"project_id": project.pk}).status_code == 404
+    progress = pa.get(f"{PREFIX}/projects/{project.pk}/member-progress/recruitment")
+    assert progress.status_code == 200 and progress.json()["items"][0]["id"] == row.pk
+    assert RecruitmentRequest.objects.filter(project=project).count() == 1
 
 
 def test_previous_failure_workflow_forbids_registration_even_with_review_access():

@@ -219,14 +219,12 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
             review=True,
             operation="approve_acceptance" if decision == "APPROVE" else "return_acceptance",
         )
-        if row.workflow_version != 2 or row.version != payload["version"]:
+        if row.workflow_version != 2:
             raise HttpError(409, "验收记录已更新")
         task = approval.current_business_task(approval_type="PROJECT_ACCEPTANCE", object_id=row.pk)
-        _, start, end, target_status = validate_acceptance_review(
+        _, start, end, _ = validate_acceptance_review(
             actor, row, payload, task, task_id=params["task_id"]
         )
-        if not task or task.round != row.submission_number:
-            raise HttpError(409, "审批轮次已更新")
         if (
             project.flow_revision >= 7
             and decision == "APPROVE"
@@ -245,7 +243,7 @@ def preview(actor, kind, object_id, params, *, decision, lock=False):
         )
         impact.update(
             from_status=row.status,
-            to_status=target_status,
+            to_status="ACCEPTED" if decision == "APPROVE" else "NEEDS_CHANGES",
             period_start=(start if decision == "APPROVE" else row.period_start).isoformat(),
             period_end=(end if decision == "APPROVE" else row.period_end).isoformat(),
             closes_project=decision == "APPROVE" and row.is_final and project.status != "CLOSED",

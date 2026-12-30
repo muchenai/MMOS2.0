@@ -16,7 +16,9 @@ import {
   Typography,
 } from "antd";
 import { DateInput } from "@mmos/ui";
-import type { Schema } from "./api";
+import type { OptionKind, Query, Schema } from "./api";
+import { CompanySelect } from "./CompanySelect";
+import { RemoteSelect } from "./RemoteSelect";
 import { customerContactsApi } from "./customerContactsApi";
 import { useMutation, useResource } from "./useResource";
 import { ResourceState } from "./ResourceState";
@@ -26,7 +28,25 @@ import { companyLabel } from "./customerContactDefinitions";
 
 import "./customer-visits.css";
 
-type Visit = Schema["CustomerVisitOut"];
+type Visit = Schema["CustomerVisitOut"] | Schema["CustomerVisitEntry"];
+type VisitTarget = { contactId: number; customerId?: never; companyId?: never }
+  | { customerId: number; companyId?: number; contactId?: never };
+type VisitDraft = Omit<Schema["CustomerVisitCreate"], "idempotency_key"> & {
+  company_id?: number;
+  contact_id?: number;
+};
+
+export function CustomerVisitLedger({ customerId, companyId, canManage }: {
+  customerId: number; companyId?: number; canManage: boolean;
+}) {
+  const [filter, setFilter] = useState<number>();
+  return <>
+    {companyId === undefined && <CompanySelect
+      customerId={customerId} value={filter} onChange={setFilter} placeholder="按公司主体筛选"
+    />}
+    <CustomerVisits key={filter} customerId={customerId} companyId={companyId ?? filter} canManage={canManage} />
+  </>;
+}
 const visitFields = [
   { name: "content", label: "拜访内容", required: true, placeholder: "请填写本次拜访沟通内容" },
   { name: "next_visit_ddl", label: "下次拜访计划", required: false, placeholder: "选填，记录下次拜访计划或时间" },
@@ -59,10 +79,11 @@ function VisitSummary({ value }: { value: Record<string, unknown> }) {
 }
 export function CustomerVisits({
   contactId,
+  customerId,
+  companyId,
   canManage,
   onChanged,
-}: {
-  contactId: number;
+}: VisitTarget & {
   canManage: boolean;
   onChanged?: () => void;
 }) {
@@ -70,22 +91,20 @@ export function CustomerVisits({
   const [editing, setEditing] = useState<Visit | "new">();
   const [savingVisit, setSavingVisit] = useState(false);
   const [history, setHistory] = useState<number>();
-  const state = useResource(
+  const state = useResource<{ count: number; items: Visit[] }>(
     useCallback(
       (signal: AbortSignal) =>
-        customerContactsApi.visits(
-          contactId,
-          { offset: (page - 1) * 20, limit: 20, search: "" },
-          signal,
-        ),
-      [contactId, page],
+        contactId === undefined
+          ? customerContactsApi.visitLedger(customerId, companyId, (page - 1) * 20, signal)
+          : customerContactsApi.visits(contactId, { offset: (page - 1) * 20, limit: 20, search: "" }, signal),
+      [contactId, customerId, companyId, page],
     ),
     { refreshOnPermissionsChanged: true },
   );
   const summary = useResource(
     useCallback(
       (signal: AbortSignal) =>
-        customerContactsApi.visitSummary(contactId, signal),
+        contactId === undefined ? Promise.resolve(null) : customerContactsApi.visitSummary(contactId, signal),
       [contactId],
     ),
     { refreshOnPermissionsChanged: true },
@@ -101,12 +120,12 @@ export function CustomerVisits({
         </div>
         {canManage && <Button type="primary" onClick={() => setEditing("new")}>新增拜访</Button>}
       </div>
-      {summary.data ? (
+      {contactId !== undefined && (summary.data ? (
         <div className="customer-visits-summary">
           <strong>最近拜访日期 {summary.data.last_visit_date ?? "暂无拜访"}</strong>
           <Typography.Text type="secondary">按实际拜访日期自动更新</Typography.Text>
         </div>
-      ) : <ResourceState error={summary.error} reload={summary.reload} />}
+      ) : <ResourceState error={summary.error} reload={summary.reload} />)}
       {state.data.items.length ? (
         <Timeline className="customer-visits-timeline" items={state.data.items.map((row) => ({
           key: row.id,
@@ -120,6 +139,7 @@ export function CustomerVisits({
                 </Space>
               </div>
               <p className="customer-visit-content">{row.content}</p>
+              {"contact_name" in row && row.contact_name && <div>联系人：{row.contact_name}</div>}
               <Typography.Text type="secondary">当时公司主体：{companyLabel(row.company_snapshot)}</Typography.Text>
               <Descriptions
                 size="small"
@@ -158,17 +178,19 @@ export function CustomerVisits({
         mask={{ closable: !savingVisit }}
         onCancel={() => { if (!savingVisit) setEditing(undefined); }}
       >
-        {editing && (
+        {canManage && editing && (
           <VisitEditor
             visit={editing === "new" ? undefined : editing}
             contactId={contactId}
+            customerId={customerId}
+            companyId={companyId}
             onCancel={() => setEditing(undefined)}
             onPendingChange={setSavingVisit}
             onDenied={state.deny}
             onSaved={() => {
               setEditing(undefined);
               state.reload();
-              summary.reload();
+              if (contactId !== undefined) summary.reload();
               onChanged?.();
             }}
           />
@@ -190,19 +212,31 @@ export function CustomerVisits({
 function VisitEditor({
   visit,
   contactId,
+  customerId,
+  companyId,
   onCancel,
   onPendingChange,
   onDenied,
   onSaved,
 }: {
   visit?: Visit;
-  contactId: number;
+  contactId?: number;
+  customerId?: number;
+  companyId?: number;
   onCancel: () => void;
   onPendingChange: (pending: boolean) => void;
   onDenied: (error: Error) => void;
   onSaved: () => void;
 }) {
   const mutation = useMutation(onDenied);
+  const [form] = Form.useForm<VisitDraft>();
+  const selectedCompany = Form.useWatch("company_id", form);
+  const scopeCompany = companyId ?? selectedCompany;
+  const loadContacts = useCallback(async (_kind: OptionKind, query: Query, signal: AbortSignal) => {
+    if (!customerId || !scopeCompany) return { count: 0, items: [] };
+    const page = await customerContactsApi.visitContacts(customerId, scopeCompany, query, signal);
+    return { count: page.count, items: page.items.map(row => ({ id: row.id, label: row.name })) };
+  }, [customerId, scopeCompany]);
   useEffect(() => {
     onPendingChange(mutation.pending);
     return () => onPendingChange(false);
@@ -210,12 +244,11 @@ function VisitEditor({
   const attempt = useRef<{ content: string; key: string } | null>(null);
   return (
     <Form
+      form={form}
       layout="vertical"
       initialValues={visit}
       disabled={mutation.pending}
-      onFinish={(
-        values: Omit<Schema["CustomerVisitCreate"], "idempotency_key">,
-      ) => {
+      onFinish={({ company_id, contact_id, ...values }: VisitDraft) => {
         const fields = {
           ...values,
           content: values.content.trim(),
@@ -223,25 +256,33 @@ function VisitEditor({
           open_issues: (values.open_issues ?? "").trim(),
           remarks: (values.remarks ?? "").trim(),
         };
-        const content = JSON.stringify(fields);
+        const company = companyId ?? company_id;
+        const content = JSON.stringify({ company, contact_id, ...fields });
         if (attempt.current?.content !== content)
           attempt.current = { content, key: createIdempotencyKey() };
         const idempotency_key = attempt.current.key;
         void mutation.run(
-          () =>
-            visit
-              ? customerContactsApi.updateVisit(visit.id, {
-                  ...fields,
-                  version: visit.version,
-                })
-              : customerContactsApi.createVisit(contactId, {
-                  ...fields,
-                  idempotency_key,
-                }),
+          () => {
+            if (visit) return customerContactsApi.updateVisit(visit.id, { ...fields, version: visit.version });
+            const body = { ...fields, idempotency_key };
+            if (contactId !== undefined) return customerContactsApi.createVisit(contactId, body);
+            if (!customerId || !company || !contact_id) throw new Error("请选择公司主体和联系人");
+            return customerContactsApi.createVisit(contact_id, body, { customer_id: customerId, company_id: company });
+          },
           onSaved,
         );
       }}
     >
+      {!visit && customerId !== undefined && <>
+        {companyId === undefined && (
+          <Form.Item name="company_id" label="所属公司主体" rules={[{ required: true, message: "请选择公司主体" }]}>
+            <CompanySelect customerId={customerId} placeholder="选择公司主体" onChange={() => form.resetFields(["contact_id"])} />
+          </Form.Item>
+        )}
+        <Form.Item name="contact_id" label="联系人" rules={[{ required: true, message: "请选择联系人" }]}>
+          <RemoteSelect key={scopeCompany} kind="customers" loadOptions={loadContacts} disabled={!scopeCompany || mutation.pending} paginated />
+        </Form.Item>
+      </>}
       <Form.Item
         name="visit_date"
         label="实际拜访日期"

@@ -251,6 +251,9 @@ BUSINESS_CATALOG = {
     "annotation.update_project_progress": PermissionDefinition(
         "更新项目进展", "project", "update_progress", ("self", "all")
     ),
+    "annotation.close_project_manually": PermissionDefinition(
+        "手动结束项目", "project", "close_manually", ("all",)
+    ),
     "annotation.reassign_project": PermissionDefinition(
         "改派 PM", "project", "reassign", ("self", "all")
     ),
@@ -820,7 +823,10 @@ def business_permission_dependencies(permission_code: str) -> tuple[str, ...]:
         return ("annotation.view_operating_cost",)
     if permission_code in REFINED_DEPENDENCIES:
         return REFINED_DEPENDENCIES[permission_code]
-    if permission_code == "annotation.view_project_incentive_plans":
+    if permission_code in {
+        "annotation.view_project_incentive_plans",
+        "annotation.close_project_manually",
+    }:
         return ("annotation.view_project",)
     if permission_code == "annotation.view_project_incentive_sensitive_attachments":
         return ("annotation.view_project", "annotation.view_project_incentive_plans")
@@ -858,6 +864,7 @@ INTEGRATED_ANNOTATION_OPERATIONS = frozenset(
         "annotation.edit_project_basics",
         "annotation.update_project_progress",
         "annotation.reassign_project",
+        "annotation.close_project_manually",
         "annotation.view_trial",
         "annotation.record_trial_result",
         "annotation.start_trial_retrospective",
@@ -1285,6 +1292,7 @@ for _retired in (
     "annotation.manage_operating_sources",
     "annotation.manage_cash_journal",
     "annotation.manage_external_people",
+    "payroll.export_salary_settlement",
 ):
     PERMISSION_CATALOG[_retired] = replace(PERMISSION_CATALOG[_retired], deprecated=True)
 

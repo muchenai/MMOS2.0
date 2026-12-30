@@ -14,6 +14,7 @@ from .customer_contacts_schemas import (
     CustomerProjectPage,
     CustomerVisitCreate,
     CustomerVisitHistoryPage,
+    CustomerVisitLedger,
     CustomerVisitOut,
     CustomerVisitPage,
     CustomerVisitSummary,
@@ -120,14 +121,53 @@ def customer_projects(
     )
 
 
+@router.get("/customer-visits", response={200: CustomerVisitLedger, **ERRORS})
+def customer_visit_ledger(
+    request,
+    customer_id: PositiveId,
+    company_id: PositiveId | None = None,
+    offset: Offset = 0,
+    limit: Limit = 20,
+):
+    return services.customer_visit_ledger(
+        request.auth, customer_id, company_id=company_id, offset=offset, limit=limit
+    )
+
+
+@router.get("/customer-visit-contact-options", response={200: CustomerContactOptions, **ERRORS})
+def customer_visit_contact_options(
+    request,
+    customer_id: PositiveId,
+    company_id: PositiveId,
+    search: str = "",
+    offset: Offset = 0,
+    limit: Limit = 20,
+):
+    return services.customer_visit_contact_options(
+        request.auth, customer_id, company_id, search=search, offset=offset, limit=limit
+    )
+
+
 @router.get("/customer-contacts/{contact_id}/visits", response={200: CustomerVisitPage, **ERRORS})
 def customer_visits(request, contact_id: PositiveId, offset: Offset = 0, limit: Limit = 20):
     return services.customer_visits(request.auth, contact_id, offset=offset, limit=limit)
 
 
 @router.post("/customer-contacts/{contact_id}/visits", response={200: CustomerVisitOut, **ERRORS})
-def create_customer_visit(request, contact_id: PositiveId, payload: CustomerVisitCreate):
-    return services.create_customer_visit(request.auth, contact_id, payload.model_dump())
+def create_customer_visit(
+    request,
+    contact_id: PositiveId,
+    payload: CustomerVisitCreate,
+    customer_id: PositiveId | None = None,
+    company_id: PositiveId | None = None,
+):
+    return services.create_customer_visit(
+        request.auth,
+        contact_id,
+        payload.model_dump(),
+        customer_id=customer_id,
+        company_id=company_id,
+    )
 
 
 @router.get(

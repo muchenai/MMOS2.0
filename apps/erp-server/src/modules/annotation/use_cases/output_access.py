@@ -60,6 +60,8 @@ def output_scope(actor, *, sync=False, authorization=None):
 
 
 def output_sync_allowed(actor, project, *, authorization=None):
+    if project.status == "CLOSED" and hasattr(project, "manual_closure"):
+        return False
     return output_project_allowed(actor, project, sync=True, authorization=authorization)
 
 

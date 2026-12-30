@@ -118,6 +118,35 @@ beforeEach(() => {
   } : project, response: new Response() }));
 });
 
+it("links an authorized manually closed project to supplementary quotation", async () => {
+  const navigate = vi.fn();
+  get.mockResolvedValue({ data: { ...project, status: "CLOSED", can_supplement_quote: true }, response: new Response() });
+  render(<ProjectDetail id={42} manageAll={false} navigate={navigate} />);
+  fireEvent.click(await screen.findByRole("button", { name: "补充报价" }));
+  expect(navigate).toHaveBeenCalledWith("/quotations/42");
+});
+
+it("shows the effective supplementary quote and submitter on the closed project", async () => {
+  const quotation_summary = { quote_id: 45, is_supplementary: true, submitted_by_name: "报价专员", latest_quote_status: "SUCCEEDED" };
+  get.mockResolvedValue({ data: { ...project, status: "CLOSED", quotation_summary }, response: new Response() });
+  render(<ProjectDetail id={42} manageAll={false} navigate={vi.fn()} />);
+  expect(await screen.findByText("报价专员")).toBeVisible();
+  expect(screen.getByRole("button", { name: "已生效" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "补充报价" })).not.toBeInTheDocument();
+});
+
+it("opens the real trial result from an operating project without project history", async () => {
+  const navigate = vi.fn();
+  const operating = { ...project, project_id: 299, status: "OPERATING", trial_status: "SUCCEEDED", can_view_history: false };
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith("/personnel") ? [] : operating, response: new Response() }));
+  render(<ProjectDetail id={299} manageAll={false} navigate={navigate} />);
+  const button = await screen.findByRole("button", { name: "试标：试标成功" });
+  expect(button).toHaveTextContent("试标成功");
+  fireEvent.click(button);
+  expect(navigate).toHaveBeenCalledWith("/trials/299");
+  expect(get.mock.calls.some(([path]) => path.endsWith("/history") || path.endsWith("/trial"))).toBe(false);
+});
+
 it("shows the latest approved pricing inline in basic information", async () => {
   const navigate = vi.fn();
   const pricedProject = {

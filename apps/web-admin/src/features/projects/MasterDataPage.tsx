@@ -19,6 +19,7 @@ import { CustomerSummaryPage } from "./CustomerSummaryPage";
 import { useMutation } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
 import { OnboardingContractStatus, PersonnelStage } from "../hr/PersonnelStatus";
+import { MonthlyCostLabelValue } from "../hr/MonthlyCostLabel";
 import { HistoricalPersonCheck } from "../hr/HistoricalPersonCheck";
 import { PeopleMaintenanceModal } from "../hr/PeopleMaintenanceModal";
 import { employmentTypeLabel } from "../hr/employmentTypeLabels";
@@ -267,7 +268,7 @@ function MasterForm({
     </>
   );
 }
-type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "manager_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending">;
+type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "manager_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending" | "cost_month">;
 type LinkFilters = Pick<LinkSchema["PersonLinkPeopleQuery"], "login_state" | "hr_state">;
 type PeopleViewState = {
   search: string;
@@ -302,7 +303,6 @@ function countAdvancedPeopleFilters(filters: PeopleFilters): number {
     Boolean(filters.personnel_stage),
     Boolean(filters.onboarding_contract_status),
     Boolean(filters.hire_from || filters.hire_to),
-    Boolean(filters.cost_label_pending),
   ].filter(Boolean).length;
 }
 
@@ -794,7 +794,7 @@ function LoadedMasterDataPage({
     />
   );
   if (kind === "customers" && !customerRead && canViewCustomerSummary(capabilities)) {
-    return <CustomerSummaryPage renderActions={reload => <>{actions}{renderEditor(reload)}</>} />;
+    return <CustomerSummaryPage capabilities={capabilities} renderActions={reload => <>{actions}{renderEditor(reload)}</>} />;
   }
   const advancedFilterCount = countAdvancedPeopleFilters(peopleFilters);
   const Shell = framedCustomers ? FrameContent : EntityListPage;
@@ -882,7 +882,7 @@ function LoadedMasterDataPage({
             { title: "转正日期", dataIndex: "conversionDate", width: 120, render: (value: string | null | undefined) => value ?? '—' },
           ] : []),
           { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", width: 248, ellipsis: true, render: (value: string | null | undefined) => value ?? "未分配" },
-          ...(standardPeople ? [{ title: "人员成本级别", width: 124, render: (_: unknown, row: Row) => row.monthlyCostLabel?.label || (row.monthlyCostLabel?.pending ? "待补标签" : "—") }] : []),
+          ...(standardPeople ? [{ title: "人员成本级别", width: 140, render: (_: unknown, row: Row) => <MonthlyCostLabelValue record={row.monthlyCostLabel} /> }] : []),
           { title: "工作地点", dataIndex: "workLocationName", width: 132, render: (value: string | null | undefined) => value ?? "未指定" },
           { title: "直属经理", dataIndex: "managerName", width: 116, render: (value: string | null | undefined) => value ?? "—" },
           ...(!standardPeople ? [
@@ -993,6 +993,36 @@ function LoadedMasterDataPage({
               onChange={value => onPeopleFilters({ ...peopleFilters, employment_type: value })}
               options={state.data.filterOptions?.employment_types.map(value => ({ value, label: employmentTypeLabel(value) ?? value }))}
             />
+            <Checkbox
+              checked={!!peopleFilters.cost_label_pending}
+              onChange={event =>
+                onPeopleFilters({
+                  ...peopleFilters,
+                  cost_label_pending: event.target.checked || undefined,
+                  cost_month: event.target.checked ? peopleFilters.cost_month : undefined,
+                })
+              }
+            >
+              仅看待补标签
+            </Checkbox>
+            {peopleFilters.cost_label_pending && (
+              <DatePicker
+                aria-label="待补标签核查月份"
+                picker="month"
+                format="YYYY-MM"
+                placeholder="核查月份（默认当月）"
+                allowClear
+                style={{ width: 170 }}
+                disabledDate={current => Boolean(current && current.isBefore(dayjs("2026-12-01"), "month"))}
+                value={peopleFilters.cost_month ? dayjs(peopleFilters.cost_month) : null}
+                onChange={value =>
+                  onPeopleFilters({
+                    ...peopleFilters,
+                    cost_month: value ? value.startOf("month").format("YYYY-MM-DD") : undefined,
+                  })
+                }
+              />
+            )}
             <Button onClick={() => onAdvancedOpen(!advancedOpen)} aria-expanded={advancedOpen}>
               {advancedFilterCount ? `高级筛选（${advancedFilterCount}）` : "高级筛选"} {advancedOpen ? <UpOutlined /> : <DownOutlined />}
             </Button>
@@ -1050,8 +1080,6 @@ function LoadedMasterDataPage({
                   onPeopleFilters({ ...peopleFilters, hire_from: nextFrom, hire_to: nextTo });
                 }}
               />
-              <Checkbox checked={!!peopleFilters.cost_label_pending}
-                onChange={event => onPeopleFilters({ ...peopleFilters, cost_label_pending: event.target.checked || undefined })}>仅看待补标签</Checkbox>
             </div>
           )}
         </section>

@@ -20,7 +20,7 @@ from .quotation_decisions import (
     quotation_responsibility_decision,
     quotation_write_decision,
 )
-from .quotation_timing import DEFERRED_QUERY, deferred_completion, needs_trial
+from .quotation_timing import DEFERRED_QUERY, deferred_completion, effective_quotes, needs_trial
 from .quoted_efficiency import quote_efficiency_projection
 
 
@@ -72,6 +72,27 @@ def rev7_quote_manager(actor, *, authorization=None, snapshot=None):
     ).allowed
 
 
+def can_supplement_quote(actor, project, authorization):
+    """Project detail already checked project and quote visibility."""
+    if not authorization.pmo_member or not manual_closure_id(project):
+        return False
+    return (
+        authorization.has_permission(
+            actor, "annotation.change_quotation", owner_person_id=project.pm_id
+        )
+        and rev7_quote_manager(actor, snapshot=authorization)
+        and not effective_quotes().filter(project=project, is_legacy=False).exists()
+    )
+
+
+def manual_closure_id(project):
+    if project.flow_revision >= 7 and project.status == "CLOSED":
+        closure = getattr(project, "manual_closure", None)
+        if closure:
+            return closure.pk
+    return None
+
+
 def signing_permission(actor, project, quote, *, authorization=None):
     """Preserve signing's existing scoped review or direct-quotation authority."""
     authority = authorization or quotation_authorization(actor)
@@ -99,13 +120,13 @@ def source_for_project(project):
         trial = project.trial
     except ProjectTrial.DoesNotExist:
         trial = None
-    revision = (
-        trial._quote_revisions[0]
-        if trial and getattr(trial, "_quote_revisions", None)
-        else trial.result_revisions.order_by("-revision").first()
-        if trial
-        else None
-    )
+    revision = None
+    if trial:
+        revisions = getattr(trial, "_quote_revisions", None)
+        if revisions is None:
+            revision = trial.result_revisions.order_by("-revision").first()
+        elif revisions:
+            revision = revisions[0]
     from ..models import ProjectInitiationRequest
 
     try:
@@ -113,6 +134,7 @@ def source_for_project(project):
     except ProjectInitiationRequest.DoesNotExist:
         initiation = None
     return {
+        "manual_closure_id": manual_closure_id(project),
         "project_type": project.project_type,
         "project_id": project.pk,
         "project_code": project.project_code,
@@ -243,6 +265,7 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
         can_confirm_signing=False,
         submission_policy=policy,
         can_submit_directly=eligible
+        and (project.status != "CLOSED" or authorization.get("pmo_member", False))
         and can_submit_directly(actor, project, authorization=authorization),
         can_create=decisions["create"].allowed,
         can_request_amendment=bool(
@@ -289,9 +312,10 @@ def quote_capabilities(actor, project, quote=None, *, authorization=None, source
 def quotation_authorization(actor):
     from modules.approval.services import quotation_policy_projection
 
-    authorization = ProjectReadAuthorization(actor)
+    authorization = ProjectReadAuthorization(actor, check_trial_role=True)
     scopes = authorization.scopes
     return {
+        "pmo_member": authorization.pmo_member,
         # Reuse this call's IAM snapshot; a second build doubled the authorization reads.
         "rev7_quote_manager": rev7_quote_manager(actor, snapshot=authorization),
         "person_id": authorization.person_id,
@@ -424,10 +448,12 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
     latest = ProjectQuote.objects.filter(project_id=OuterRef("pk"), is_legacy=False).order_by(
         "-round"
     )
+    supplementary = Q(flow_revision__gte=7, status="CLOSED", manual_closure__isnull=False)
     rows = (
         filter_project_list_search(quotation_projects(actor, authorization=authorization), search)
         .filter(
             Q(trial__result="SUCCESS", trial__status="SUCCEEDED")
+            | supplementary
             | Q(Exists(latest))
             | (
                 Q(flow_revision__gte=7, initiation__status="APPROVED")
@@ -515,6 +541,7 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
                 )
                 | Q(requires_trial=False, status="WAITING_QUOTE", initiation__status="APPROVED")
                 | DEFERRED_QUERY
+                | supplementary
                 | Q(_legacy_quotation_eligible=True),
                 then=Value("WAITING_QUOTE"),
             ),
@@ -524,12 +551,23 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
     )
     summary = {
         value: 0
-        for value in ("WAITING_QUOTE", "DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED", "LEGACY")
+        for value in (
+            "WAITING_QUOTE",
+            "DRAFT",
+            "SUBMITTED",
+            "RETURNED",
+            "SUCCEEDED",
+            "TERMINATED",
+            "LEGACY",
+        )
     }
     for entry in rows.order_by().values("_quotation_stage").annotate(total=Count("pk")):
         summary[entry["_quotation_stage"]] = entry["total"]
     if stage == "ACTIONABLE":
-        rows = rows.filter(_quotation_stage__in=["WAITING_QUOTE", "DRAFT", "RETURNED"])
+        rows = rows.filter(
+            Q(_quotation_stage__in=["WAITING_QUOTE", "DRAFT", "RETURNED"])
+            | (supplementary & Q(_quotation_stage="TERMINATED"))
+        )
     elif stage:
         rows = rows.filter(_quotation_stage=stage)
     count = rows.count()
@@ -543,7 +581,12 @@ def quotations(actor, *, search="", stage=None, offset=0, limit=50):
     projects = (
         quotation_projects(actor, authorization=authorization)
         .filter(pk__in=[row["pk"] for row in page_metadata])
-        .select_related("customer", "requirement", "pm", "trial", "initiation")
+        .select_related("customer", "requirement", "pm", "trial", "initiation", "manual_closure")
+        .annotate(
+            _has_effective_quote=Exists(
+                effective_quotes().filter(project_id=OuterRef("pk"), is_legacy=False)
+            )
+        )
         .prefetch_related(
             Prefetch(
                 "trial__result_revisions",

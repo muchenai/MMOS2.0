@@ -104,6 +104,7 @@
     "annotation.cancel_bank_imports",
     "annotation.change_personnel_schedule",
     "annotation.change_project_company",
+    "annotation.close_project_manually",
     "annotation.comment_operating_reports",
     "annotation.configure_output_person_types",
     "annotation.confirm_bank_opening",

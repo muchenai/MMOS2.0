@@ -612,6 +612,22 @@ def test_disputes_remain_with_their_own_version(records):
     assert services.payslips.reconcile(manager, e1_changed.pk)["state"] == "DISPUTED"
 
 
+def test_retired_settlement_export_does_not_grant_bank_or_filing_access(records):
+    from modules.payroll.use_cases.filing_access import BANK, permitted_entities
+    from modules.payroll.use_cases.filing_access import EXPORT as TAX_EXPORT
+
+    legacy = actor("retired-settlement", "payroll.export_salary_settlement")
+    bank = actor("bank-export", BANK)
+    tax = actor("tax-export", TAX_EXPORT)
+    for user, can_bank, can_tax in (
+        (legacy, False, False),
+        (bank, True, False),
+        (tax, False, True),
+    ):
+        assert (8 in permitted_entities(user, BANK)) is can_bank
+        assert (8 in permitted_entities(user, TAX_EXPORT)) is can_tax
+
+
 def test_scoped_bank_worker_and_legacy_files_cannot_leak_other_entities(records):
     _, people, _, close = records
     extra = m.PayrollEntity.objects.create(code="OTH", name="测试其他主体")

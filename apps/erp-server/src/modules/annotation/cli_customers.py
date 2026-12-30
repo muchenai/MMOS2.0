@@ -46,6 +46,7 @@ from .customer_contacts_schemas import (
     CustomerProjectPage,
     CustomerVisitCreate,
     CustomerVisitHistoryPage,
+    CustomerVisitLedger,
     CustomerVisitOut,
     CustomerVisitPage,
     CustomerVisitSummary,
@@ -117,6 +118,16 @@ class VisitPageInput(OffsetPageInput):
     visit_id: PositiveId
 
 
+class VisitLedgerInput(OffsetPageInput):
+    customer_id: PositiveId
+    company_id: PositiveId | None = None
+
+
+class VisitContactOptionsInput(SearchPageInput):
+    customer_id: PositiveId
+    company_id: PositiveId
+
+
 CustomerUpdateCliInput = strict_input_from(
     "CliCustomerUpdateInput",
     CustomerInput,
@@ -145,7 +156,11 @@ CustomerContactUpdateCliInput = strict_input_from(
 CustomerVisitCreateCliInput = strict_input_from(
     "CliCustomerVisitCreateInput",
     CustomerVisitCreate,
-    extra_fields={"contact_id": (PositiveId, ...)},
+    extra_fields={
+        "contact_id": (PositiveId, ...),
+        "customer_id": (PositiveId | None, None),
+        "company_id": (PositiveId | None, None),
+    },
 )
 CustomerVisitUpdateCliInput = strict_input_from(
     "CliCustomerVisitUpdateInput",
@@ -155,7 +170,7 @@ CustomerVisitUpdateCliInput = strict_input_from(
 
 
 # ---------------------------------------------------------------------------
-# Operation Specs (27 commands)
+# Operation Specs (29 commands)
 # ---------------------------------------------------------------------------
 
 _READ_SPECS: tuple[OperationSpec, ...] = (
@@ -284,6 +299,24 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         f"GET {_PREFIX}customer-projects",
         group="customer",
         title_zh="客户关联项目列表",
+    ),
+    read_spec(
+        "customer-visit.list",
+        "customer-visit:read",
+        VisitLedgerInput,
+        paged_output(CustomerVisitLedger),
+        f"GET {_PREFIX}customer-visits",
+        group="customer",
+        title_zh="客户拜访记录列表",
+    ),
+    read_spec(
+        "customer-visit.contact-options",
+        "customer-visit:read",
+        VisitContactOptionsInput,
+        paged_output(CustomerContactOptions),
+        f"GET {_PREFIX}customer-visit-contact-options",
+        group="customer",
+        title_zh="拜访联系人选项",
     ),
     read_spec(
         "customer-visit.history",
@@ -470,6 +503,10 @@ def cli_read(actor, command_id: str, params: dict):
         )
     if command_id == "customer-projects.list":
         return with_pagination(services.customer_projects(actor, **params), params)
+    if command_id == "customer-visit.list":
+        return with_pagination(services.customer_visit_ledger(actor, **params), params)
+    if command_id == "customer-visit.contact-options":
+        return with_pagination(services.customer_visit_contact_options(actor, **params), params)
     if command_id == "customer-visit.history":
         return with_pagination(
             services.customer_visit_history(
@@ -516,9 +553,13 @@ def cli_write(actor, command_id: str, params: dict):
         out = services.update_customer_contact(actor, contact_id, body)
         return {"contact_id": contact_id}, out
     if command_id == "customer-contact.visits.create":
-        contact_id = params["contact_id"]
-        body = {k: v for k, v in params.items() if k != "contact_id"}
-        out = services.create_customer_visit(actor, contact_id, body)
+        body = dict(params)
+        contact_id = body.pop("contact_id")
+        customer_id = body.pop("customer_id", None)
+        company_id = body.pop("company_id", None)
+        out = services.create_customer_visit(
+            actor, contact_id, body, customer_id=customer_id, company_id=company_id
+        )
         return {"visit_id": out["id"]}, out
     if command_id == "customer-visit.update":
         visit_id = params["visit_id"]
@@ -549,7 +590,6 @@ def cli_write_result(actor, command_id: str, reference: dict):
             CustomerContactVisit.objects.select_related("contact__company"),
             pk=reference["visit_id"],
         )
-        services.customer_contact_detail(actor, visit.contact_id)
         return _visit_out(visit)
     raise ValueError(f"Unknown customer write result: {command_id}")
 

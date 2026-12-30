@@ -57,6 +57,7 @@ def make_v2_batch(ctx, status="DRAFT"):
     ctx.batch.evidence_file = evidence
     if status == "SUBMITTED":
         ctx.batch.submitted_by = ctx.other
+        ctx.batch.submission_number = 1
         ctx.batch.acceptance_no = ctx.batch.acceptance_no or f"YSG{ctx.batch.pk:06d}"
     ctx.batch.save(
         update_fields=[
@@ -68,6 +69,7 @@ def make_v2_batch(ctx, status="DRAFT"):
             "quantity_description",
             "evidence_file",
             "submitted_by",
+            "submission_number",
             "acceptance_no",
         ]
     )

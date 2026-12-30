@@ -318,6 +318,10 @@ def domain_preview(actor, command_id, params, *, lock=False):
         ).hexdigest()
         if data["result"] == "SUCCESS":
             target = success_target(project) if project.flow_revision == 7 else "WAITING_QUOTE"
+            bindings["quotation_timing"] = project.quotation_timing
+            # 登记前已经校验产出，延迟报价项目会在本次事务内自动启动。
+            if target == "WAITING_START":
+                target = "OPERATING"
         elif project.flow_revision < 7:
             target = "ENDED"
         else:
@@ -362,15 +366,7 @@ def domain_preview(actor, command_id, params, *, lock=False):
             raise HttpError(409, "当前项目状态不允许此操作")
         if action == "PAUSE" and not params["reason"].strip():
             raise HttpError(422, "请填写暂停原因")
-        outstanding = []
-        if project.flow_revision >= 7:
-            from .stage_invoice_lifecycle import outstanding_stage_acceptances
-
-            outstanding = _facts(outstanding_stage_acceptances(project), "id", "version", "status")
-            bindings["outstanding_stage_acceptances"] = outstanding
-        target = (
-            "PAUSED" if action == "PAUSE" else "STAGE_DELIVERED" if outstanding else "OPERATING"
-        )
+        target = "PAUSED" if action == "PAUSE" else "OPERATING"
         bindings.update(
             commercial=_commercial_facts(project), execution_plan=execution_plan(project)
         )

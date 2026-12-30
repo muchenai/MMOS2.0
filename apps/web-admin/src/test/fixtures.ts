@@ -18,6 +18,8 @@ export const projectFixture: Project = {
   signing_summary: null, quotation_summary: null,
   quoted_efficiency: null, quoted_efficiency_visible: false,
   terminal: "", project_tag: "", pa_name: "", qa_lead_name: "", deputy_pm_name: "", mentor_pm_name: "",
+  can_manual_close: false,
+  can_supplement_quote: false,
   can_create_acceptance: false, can_request_execution_recruitment: false, can_retry_execution_recruitment: false,
   execution_plan: "",
   commercial_workflow_version: 1, can_view_finance: false,
@@ -62,6 +64,7 @@ export const trialFixture: Schema["TrialOut"] = {
   can_correct_result: false, can_request_recommendation: false, can_request_secondment: false, can_request_recruitment: false,
   started_at: null, first_result_at: null, retrospective_completed_at: null, revisions: [],
   failure_reason: "", retrospective_content: "", lessons_learned: "", improvement_actions: "", material_url: "",
+  quotation_timing: "",
 };
 export const requirementFixture: Schema["RequirementOut"] = {
   flow_revision: 1, can_relist: false,

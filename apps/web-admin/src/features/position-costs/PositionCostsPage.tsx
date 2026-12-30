@@ -18,22 +18,108 @@ import { deletionCommand } from './batch';
 import { errorLabel, operationLabel, statusLabel, summaryLabel } from './labels';
 import { PositionCostImpactPreview } from './PositionCostImpactPreview';
 import { ImportHistory } from './ImportHistory';
+import {
+  canOpenCostGradeCenter,
+  canPublishCostGradeReevaluation,
+  canViewCostGradeMappings,
+  canViewCostGradeStandards,
+  canViewLegacyPositionCosts,
+  canViewSalaryProfiles,
+} from '../payroll/access';
 import { CostGradeRates } from './CostGradeRates';
+import { CostGradeMappingsTab } from './CostGradeMappingsTab';
+import { CostGradeRecalculationsTab } from './CostGradeRecalculationsTab';
+import { SpecialistMNonzeroTab } from './SpecialistMNonzeroTab';
 import './position-costs.css';
 
-export default function PositionCostsPage({ capabilities }: { capabilities: Capabilities }) {
+type CostCenterTab = 'standards' | 'mappings' | 'recalculations' | 'specialist-m';
+
+export default function PositionCostsPage({
+  capabilities,
+  navigate,
+}: {
+  capabilities: Capabilities;
+  navigate?: (path: string) => void;
+}) {
   const [history, setHistory] = usePersistedState<boolean>('finance.positionCosts.mode', false, {
     normalize: (raw, fallback) => (typeof raw === 'boolean' ? raw : fallback),
   });
-  const { position_costs: costs } = capabilities;
-  if (!financeAllowed(capabilities) || !(costs?.view_position_costs || costs?.view_current_position_cost_summary)) {
+  const [month, setMonth] = usePersistedState<string | undefined>('finance.positionCosts.gradeMonth', undefined, {
+    normalize: (raw, fallback) => (typeof raw === 'string' && /^\d{4}-\d{2}$/.test(raw) ? raw : fallback),
+  });
+  const [activeTab, setActiveTab] = usePersistedState<CostCenterTab>('finance.positionCosts.centerTab', 'standards', {
+    normalize: (raw, fallback) =>
+      raw === 'standards' || raw === 'mappings' || raw === 'recalculations' || raw === 'specialist-m' ? raw : fallback,
+  });
+
+  if (!canOpenCostGradeCenter(capabilities)) {
     return <PageState state="forbidden" />;
   }
-  if (history && costs.view_position_costs) return <HistoricalPositionCosts capabilities={capabilities} onBack={() => setHistory(false)} />;
+
+  const { position_costs: costs } = capabilities;
+  const canOpenHistory = financeAllowed(capabilities) && costs?.view_position_costs === true;
+  if (history && canOpenHistory) {
+    return <HistoricalPositionCosts capabilities={capabilities} onBack={() => setHistory(false)} />;
+  }
+
+  const canViewCostStandardsPerm = canViewCostGradeStandards(capabilities);
+  const canViewStandards = canViewCostStandardsPerm || canViewLegacyPositionCosts(capabilities);
+  const canViewMappings = canViewCostGradeMappings(capabilities) || canViewCostStandardsPerm || canOpenHistory;
+  const canViewRecalculations = canViewCostStandardsPerm || canOpenHistory;
+  const canViewSalary = canViewSalaryProfiles(capabilities);
+  const canPublish = canPublishCostGradeReevaluation(capabilities);
   const fields = capabilities.finance_fields?.position_cost;
-  return <CostGradeRates key={JSON.stringify([costs, fields])}
-    allowMonthSelection={costs.view_position_costs === true && fields?.effective_month?.read === 'full'}
-    openHistory={costs.view_position_costs ? () => setHistory(true) : undefined} />;
+  const allowMonthSelection =
+    canViewCostStandardsPerm ||
+    (costs?.view_position_costs === true && fields?.effective_month?.read === 'full');
+
+  const tabs: { key: CostCenterTab; label: string }[] = [];
+  if (canViewStandards) tabs.push({ key: 'standards', label: '成本级别' });
+  if (canViewMappings) tabs.push({ key: 'mappings', label: '岗位映射配置' });
+  if (canViewRecalculations) tabs.push({ key: 'recalculations', label: '改版与重算记录' });
+  if (canViewRecalculations && canViewSalary) tabs.push({ key: 'specialist-m', label: '专员岗 M≠0 复核' });
+
+  const resolvedTab: CostCenterTab = tabs.some(tab => tab.key === activeTab) ? activeTab : (tabs[0]?.key ?? 'standards');
+
+  return (
+    <div className="position-costs">
+      <ScrollableListPage
+        title="岗位成本"
+        showTitle={false}
+        activeKey={resolvedTab}
+        onTabChange={key => setActiveTab(key as CostCenterTab)}
+        tabs={tabs}
+      >
+        {resolvedTab === 'standards' && canViewStandards && (
+          <CostGradeRates
+            key={JSON.stringify([costs, fields, capabilities.operations])}
+            month={month}
+            onMonthChange={setMonth}
+            allowMonthSelection={allowMonthSelection}
+            openHistory={canOpenHistory ? () => setHistory(true) : undefined}
+            canViewSalary={canViewSalary}
+          />
+        )}
+        {resolvedTab === 'mappings' && canViewMappings && (
+          <CostGradeMappingsTab
+            month={month}
+            onMonthChange={setMonth}
+            canViewSalary={canViewSalary}
+            canPublishReevaluation={canPublish}
+          />
+        )}
+        {resolvedTab === 'recalculations' && canViewRecalculations && (
+          <CostGradeRecalculationsTab
+            canViewSalary={canViewSalary}
+            canViewReevaluations={canViewCostStandardsPerm}
+          />
+        )}
+        {resolvedTab === 'specialist-m' && canViewRecalculations && canViewSalary && (
+          <SpecialistMNonzeroTab navigate={navigate} />
+        )}
+      </ScrollableListPage>
+    </div>
+  );
 }
 
 export function HistoricalPositionCosts({ capabilities, onBack }: { capabilities: Capabilities; onBack: () => void }) {

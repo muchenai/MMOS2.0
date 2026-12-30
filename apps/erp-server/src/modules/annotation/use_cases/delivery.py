@@ -401,6 +401,7 @@ def _transition(actor, project, target, reason, evidence):
     from .feishu_project_master_sync import schedule_project_feishu_master_sync
 
     schedule_project_feishu_master_sync(project.pk)
+    return history
 
 
 def _delivery_result(actor, project):

@@ -10,6 +10,7 @@ from modules.annotation.models import (
     ProjectWorkItem,
 )
 from modules.annotation.use_cases.trial_revision7 import sync_trial_review_work
+from modules.audit.models import BusinessOperation
 
 pytestmark = pytest.mark.django_db
 
@@ -36,12 +37,14 @@ def trial_setup():
     return pmo, pm, project, trial
 
 
-def _historical_review(pm, project, trial, *, responsibility="", material_url=""):
+def _historical_review(
+    pm, project, trial, *, failure_reason="准确率未达标", responsibility="", material_url=""
+):
     """Seed an ungrouped rev7 failure that was already awaiting review before 2.19."""
     Project.objects.filter(pk=project.pk).update(status="RETROSPECTIVE")
     trial.status = "RETROSPECTIVE"
     trial.result = "FAILURE"
-    trial.failure_reason = "准确率未达标"
+    trial.failure_reason = failure_reason
     trial.responsibility = responsibility
     trial.material_url = material_url
     trial.first_result_at = timezone.now()
@@ -87,6 +90,17 @@ def test_failure_can_be_completed_in_parts_without_ending_project():
     assert result.status_code == 200, result.content
     assert result.json()["status"] == "RETROSPECTIVE"
     assert result.json()["failure_reason"] == "准确率未达标"
+    audit = BusinessOperation.objects.get(
+        action="trial.failure_reviewed", object_type="project_trial", object_id=trial.pk
+    )
+    assert audit.before["responsibility"] == ""
+    assert audit.after["responsibility"] == "项目交付组"
+    assert audit.reason == "补填责任方"
+    assert trial.result_revisions.get(revision=2).reason == "补全失败复盘（补填责任方）"
+    for update in ({"failure_reason": "客户原因"}, {"responsibility": "需求方"}):
+        invalid = complete(pm, trial, material_url="https://example.com/review", **update)
+        assert invalid.status_code == 422, invalid.content
+    assert trial.result_revisions.count() == 2
     item.refresh_from_db()
     assert item.title == "补全试标复盘链接"
     result = complete(pm, trial, material_url="https://example.com/review")
@@ -100,6 +114,24 @@ def test_failure_can_be_completed_in_parts_without_ending_project():
     assert ProjectWorkItem.objects.filter(project=project, kind="TRIAL_REVIEW").count() == 1
     assert project.status == "ENDED"
     assert project.ended_on is not None
+
+
+def test_legacy_blank_reason_is_filled_once_without_replacing_registration():
+    from modules.annotation.use_cases.operations.trial_costs import _windows
+
+    _, pm, project, trial = trial_setup()
+    _historical_review(pm, project, trial, failure_reason="")
+    costs = _windows([project.pk])
+    original = trial.result_revisions.get()
+    assert complete(pm, trial, failure_reason=" ").status_code == 422
+    filled = complete(pm, trial, failure_reason="缺少样本")
+    assert filled.status_code == 200, filled.content
+    assert filled.json()["failure_reason"] == "缺少样本"
+    assert complete(pm, trial, failure_reason="修改原因").status_code == 422
+    original.refresh_from_db()
+    assert original.failure_reason == ""
+    assert _windows([project.pk]) == costs
+    assert trial.result_revisions.get(revision=2).action == "REVIEWED"
 
 
 def test_only_missing_responsibility_is_requested_and_retry_repairs_old_title():

@@ -1,6 +1,29 @@
 import { expect, it } from "vitest";
 import { projectStageItems } from "./projectStages";
 
+it.each(["WAITING_START", "OPERATING", "PAUSED", "CLOSED"] as const)(
+  "uses the actual trial status without project history in %s", status => {
+    const project = { project_id: 299, status, can_view_trial: true, trial_status: "SUCCEEDED" };
+    expect(projectStageItems(project).find(item => item.key === "trial")).toMatchObject({
+      tone: "complete", stateLabel: "试标成功", href: "/trials/299",
+    });
+    expect(projectStageItems({ ...project, can_view_trial: false }).find(item => item.key === "trial"))
+      .toMatchObject({ tone: "pending", stateLabel: "无查看权限" });
+    expect(projectStageItems({ ...project, requires_trial: false }).find(item => item.key === "trial"))
+      .toMatchObject({ tone: "inapplicable" });
+  },
+);
+
+it("distinguishes missing, failed and in-progress records from an inferred success", () => {
+  const stage = (trial_status: string | null) => projectStageItems(
+    { project_id: 299, can_view_trial: true, status: "OPERATING", trial_status },
+    [{ history_id: 1, from_status: "TRIAL", to_status: "QUOTING" }],
+  ).find(item => item.key === "trial");
+  expect(stage(null)).toMatchObject({ tone: "pending", stateLabel: "暂无试标记录" });
+  expect(stage("FAILED")).toMatchObject({ tone: "error", href: "/trials/299" });
+  expect(stage("IN_PROGRESS")).toMatchObject({ tone: "active", href: "/trials/299" });
+});
+
 it("does not treat imported operating status as historical approval evidence", () => {
   const items = projectStageItems({ project_id: 9, status: "OPERATING", project_origin: "HISTORICAL_IMPORT" });
   for (const key of ["initiation", "trial", "quotation"]) {

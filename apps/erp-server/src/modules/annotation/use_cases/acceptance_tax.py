@@ -77,12 +77,24 @@ def tax_snapshot(batch):
     }
 
 
+def submitter_ids(batch, events=None):
+    """首次提交人和最近一次提交人，二者都不能审核或更正本批次。
+
+    没有 SUBMIT 事件的历史批次以 submitted_by 作为首次提交人。
+    """
+    events = batch.events.all() if events is None else events
+    original = next(
+        (event.recorded_by_id for event in events if event.action == "SUBMIT"),
+        batch.submitted_by_id,
+    )
+    return {original, batch.submitted_by_id} - {None}
+
+
 def can_correct_tax(actor, batch, *, authorization=None):
     if batch.status != AcceptanceStatus.ACCEPTED:
         return False
-    submits = [event for event in batch.events.all() if event.action == "SUBMIT"]
-    original = submits[0].recorded_by_id if submits else batch.submitted_by_id
-    if original is None or actor.pk in {original, batch.submitted_by_id}:
+    submitters = submitter_ids(batch)
+    if not submitters or actor.pk in submitters:
         return False
     qualified = (
         authorization.reviewer_eligible if authorization else project_reviewer_eligible(actor)

@@ -268,12 +268,12 @@ def finish(task, actor_id, status, at):
     instance = task.instance
     if (
         actor
-        and status not in {"WITHDRAWN", "WITHDRAW", "CANCELLED"}
+        and status not in {"WITHDRAWN", "WITHDRAW"}
         and instance.approval_type not in {"HR_CONTRACT_RENEWAL", "PROJECT_INITIATION"}
     ):
         audit.record_business_operation(
             actor=actor,
-            action="approval.decided",
+            action="approval.cancelled" if status == "CANCELLED" else "approval.decided",
             object_type="approval_task",
             object_id=task.pk,
             after={

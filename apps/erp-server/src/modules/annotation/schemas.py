@@ -563,6 +563,8 @@ class TrialOut(TrialFailureOut):
     project_code: str = ""
     project_name: str = ""
     project_status: str
+    # 项目当前的报价时点，只读；空值表示历史项目未配置。
+    quotation_timing: str = ""
     can_record_result: bool
     can_start_retrospective: bool
     can_complete_retrospective: bool
@@ -591,6 +593,7 @@ class TrialListItem(TrialFailureOut):
     trial_id: int
     project_id: int
     project_status: str
+    quotation_timing: str = ""
     project_code: str
     project_name: str
     status: str
@@ -678,6 +681,8 @@ class ProjectStageHistory(Schema):
 
 
 class ProjectQuotationSummary(Schema):
+    is_supplementary: bool = Field(default_factory=bool)
+    submitted_by_name: str | None = None
     quote_id: int | None
     quote_round: int | None
     latest_quote_status: str | None
@@ -713,7 +718,28 @@ class ProjectRolePerson(Schema):
     employment_status: str | None = None
 
 
+class ProjectManualClose(StrictSchema):
+    version: PositiveId
+    reason: str = Field(max_length=1000)
+    idempotency_key: NonEmpty = Field(max_length=128)
+
+
+class ProjectManualClosureOut(Schema):
+    from_status: str
+    reason: str
+    closed_at: datetime
+    closed_by_id: int
+
+
+class ProjectManualCloseResult(Schema):
+    project_status: str
+    project_version: int
+    closure: ProjectManualClosureOut
+    terminated: dict[str, int]
+
+
 class ProjectOut(Schema):
+    can_supplement_quote: bool = False
     requires_trial: bool | None = None
     quotation_timing: str = Field(default_factory=str)
     pending_deferred_price: bool = Field(default_factory=bool)
@@ -761,6 +787,8 @@ class ProjectOut(Schema):
     commercial_workflow_version: int
     can_view_finance: bool = False
     lifecycle_actions: list[str]
+    can_manual_close: bool = False
+    manual_closure: ProjectManualClosureOut | None = None
     can_view_acceptance: bool
     can_create_acceptance: bool = False
     can_request_execution_recruitment: bool = False
@@ -775,6 +803,7 @@ class ProjectOut(Schema):
     overdue_amount: str | None = None
     can_view_history: bool = False
     can_view_trial: bool = False
+    trial_status: str | None = None
     can_edit_basics: bool = False
     can_update_progress: bool = False
     project_id: int

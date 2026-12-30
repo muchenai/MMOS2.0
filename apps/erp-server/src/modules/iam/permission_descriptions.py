@@ -104,6 +104,9 @@ DESCRIPTIONS = {
     "annotation.start_project_settlement": (
         "已随旧版 V1 项目流程下线，仅供历史审计只读，不可新增授权。"
     ),
+    "annotation.close_project_manually": (
+        "PMO 填写原因后提前结束项目，终止在途生产事项，保留已提交的验收和结算。"
+    ),
     "annotation.close_project": (
         "已随旧版 V1 项目流程下线（新版最终验收通过自动结束项目），仅供历史审计只读，不可新增授权。"
     ),

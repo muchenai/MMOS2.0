@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ConfigProvider } from "antd";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
 import { fullFinanceAccess } from "../../test/financeFixtures";
@@ -57,6 +58,20 @@ it("basic company view uses the narrow selector and never displays billing facts
   expect(get.mock.calls[0][0]).toBe("/api/v1/annotation-projects/customer-company-options");
   expect(screen.queryByText("TAX-RAW")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "新增公司主体" })).not.toBeInTheDocument();
+});
+
+it("restricts the visit ledger in company detail to the selected company", async () => {
+  get.mockResolvedValueOnce({ data: { count: 1, items: [company] }, response: new Response() });
+  get.mockResolvedValue({ data: { count: 0, items: [] }, response: new Response() });
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><CustomerCompanies customerId={7} capabilities={{
+    ...capabilities, operations: { "annotation.view_customer_visits": true, "annotation.manage_customer_visits": true },
+  }} /></ConfigProvider></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "详情" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "客户拜访" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "新增拜访" })).toBeVisible());
+  expect(get).toHaveBeenLastCalledWith("/api/v1/annotation-projects/customer-visits",
+    expect.objectContaining({ params: { query: { customer_id: 7, company_id: 12, offset: 0, limit: 20 } } }));
+  expect(screen.queryByText("按公司主体筛选")).not.toBeInTheDocument();
 });
 
 it("replaces selected detail data when financial field access is revoked", async () => {

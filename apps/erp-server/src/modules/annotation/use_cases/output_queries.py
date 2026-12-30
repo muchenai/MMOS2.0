@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from modules.annotation.project_roles import is_project_operator, operator_filter
+from modules.annotation.project_roles import operator_filter
 from modules.audit.services import record_output_person_read
 from modules.iam.services import user_display_names
 
@@ -299,10 +299,9 @@ def output_projects(actor, query):
     offset, limit = pagination(query)
     authorization = output_authorization(actor)
     scope, person = output_scope(actor, authorization=authorization)
-    sync_scope, _ = output_scope(actor, sync=True, authorization=authorization)
     if scope == "none":
         raise PermissionDenied
-    rows = Project.objects.prefetch_related("role_assignments")
+    rows = Project.objects.select_related("manual_closure").prefetch_related("role_assignments")
     own = operator_filter(person)
     if scope == "self":
         from .output_access import pa_read_projects
@@ -323,7 +322,6 @@ def output_projects(actor, query):
     }
     items = []
     for row in selected:
-        own_row = is_project_operator(row, person)
         config = configs.get(row.pk)
         items.append(
             dict(
@@ -331,11 +329,7 @@ def output_projects(actor, query):
                 project_code=row.project_code,
                 project_name=row.project_name,
                 can_view_output=True,
-                can_sync=sync_scope == "all"
-                or sync_scope == "self"
-                and own_row
-                or sync_scope == "all_except_self"
-                and not own_row,
+                can_sync=output_sync_allowed(actor, row, authorization=authorization),
                 source_status=config.source_status if config else "UNCONFIGURED",
                 source_version=config.version if config else 0,
                 logical_source_id=config.logical_source_id if config else "",

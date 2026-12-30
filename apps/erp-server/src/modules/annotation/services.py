@@ -10,6 +10,7 @@ from .subproject_queries import (
     subproject_inheritance,
     subproject_parent_options,
 )
+from .use_cases.acceptance_batch import acceptance_batch_approve, acceptance_batch_preview
 from .use_cases.acceptance_billing import billing_requests, complete_zero_request
 from .use_cases.acceptance_eligibility import acceptance_project_options
 from .use_cases.acceptance_tax import correct_acceptance_tax
@@ -87,7 +88,10 @@ from .use_cases.catalog import (
 )
 from .use_cases.creation import create_project
 from .use_cases.delivery import project_delivery_action, project_settlement_summary
-from .use_cases.execution_recruitment import execution_recruitment_demands
+from .use_cases.execution_recruitment import (
+    can_submit_project_recruitment,
+    execution_recruitment_demands,
+)
 from .use_cases.external_people import (
     external_people,
     external_people_reconcile_capabilities,
@@ -258,6 +262,7 @@ from .use_cases.trial_recommendations import (
     apply_recommendation_result,
     create_recommendation_request,
 )
+from .use_cases.trial_resources import trial_resources
 from .use_cases.trial_revision7 import retry_trial_review_work, sync_trial_review_work
 from .use_cases.trial_secondments import apply_secondment_result, create_secondment_request
 from .use_cases.trials import (
@@ -372,6 +377,8 @@ __all__ = [
     "save_subproject_application",
     "application_summary",
     "trial_summary",
+    "acceptance_batch_approve",
+    "acceptance_batch_preview",
     "acceptance_review_v2",
     "correct_acceptance_tax",
     "acceptance_withdraw_v2",
@@ -472,6 +479,7 @@ __all__ = [
     "complete_trial_retrospective",
     "correct_trial_result",
     "create_recommendation_request",
+    "trial_resources",
     "apply_recommendation_result",
     "prepare_trial_resource_dispatch",
     "complete_trial_resource_dispatch",
@@ -481,6 +489,7 @@ __all__ = [
     "apply_external_secondment_result",
     "create_secondment_request",
     "apply_secondment_result",
+    "can_submit_project_recruitment",
     "execution_recruitment_demands",
     "project_v1_preflight",
     "project_flow_rev7_preflight",
@@ -931,6 +940,12 @@ def create_group_invoice(actor, data):
 __all__ += ["create_group_invoice", "create_billing_application_invoice"]
 
 
+def close_project_manually(actor, project_id, data):
+    from .use_cases.project_manual_close import close_project_manually as execute
+
+    return execute(actor, project_id, data)
+
+
 def record_project_maintenance(actor, project_id, data):
     from .use_cases.project_maintenance import record_project_maintenance as execute
 
@@ -974,6 +989,7 @@ def schedule_project_inactivity_reminders(*, now=None):
 
 
 __all__ += [
+    "close_project_manually",
     "record_project_maintenance",
     "process_project_maintenance_event",
     "recover_project_maintenance_events",
@@ -1407,6 +1423,18 @@ def customer_projects(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def customer_visit_ledger(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_visit_ledger as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_visit_contact_options(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_visit_contact_options as execute
+
+    return execute(*args, **kwargs)
+
+
 def customer_visits(*args, **kwargs):
     from .use_cases.customer_contacts import customer_visits as execute
 
@@ -1449,6 +1477,8 @@ __all__ += [
     "update_project_customer_information",
     "project_customer_history",
     "customer_projects",
+    "customer_visit_ledger",
+    "customer_visit_contact_options",
     "customer_visits",
     "customer_visit_summary",
     "create_customer_visit",

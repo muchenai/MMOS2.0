@@ -115,7 +115,7 @@ it("omits the result column while retaining trial status and result actions", as
   expect(screen.queryByRole("heading", { name: "试标管理" })).not.toBeInTheDocument();
   expect(screen.queryByRole("columnheader", { name: "结果" })).not.toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "试标状态" })).toBeInTheDocument();
-  expect(within(screen.getByRole("row", { name: /合成试标项目/ })).getByRole("button", { name: "试标通过" })).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: /合成试标项目/ })).getByRole("button", { name: "试标成功" })).toBeInTheDocument();
 });
 
 it("clears retired trial and project filters from old sessions", async () => {
@@ -135,7 +135,7 @@ it("ends an external trial failure in one registration without a second decision
     ...active, status: "FAILED", result: "FAILURE", project_status: "ENDED", version: 2,
     can_record_result: false, can_record_failure: false, can_record_failure_review: false,
     failure_flow: "DIRECT", failure_category: "EXTERNAL_NO_REVIEW", failure_reason: "客户取消需求",
-    responsibility: "客户侧", confirmation_round: 0,
+    responsibility: "客户侧", confirmation_round: 0, evidence_text: "客户书面通知", evidence_url: "https://example.com/notice",
   };
   get.mockResolvedValueOnce(ok(active)).mockResolvedValue(ok(ended));
   post.mockResolvedValue(ok(ended));
@@ -147,6 +147,8 @@ it("ends an external trial failure in one registration without a second decision
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "试标失败原因" }));
   fireEvent.click(await screen.findByText("客户取消需求"));
   await waitFor(() => expect(screen.getByLabelText("佐证说明")).toBeVisible());
+  fireEvent.change(screen.getByLabelText("佐证说明"), { target: { value: "客户书面通知" } });
+  fireEvent.change(screen.getByLabelText("佐证链接"), { target: { value: "https://example.com/notice" } });
   expect(screen.queryByLabelText("复盘资料链接")).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "登记失败" }));
@@ -154,9 +156,12 @@ it("ends an external trial failure in one registration without a second decision
   expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/trials/{trial_id}/result",
     expect.objectContaining({ params: { path: { trial_id: 8 } }, body: expect.objectContaining({
       result: "FAILURE", failure_reason_code: "CLIENT_CANCELLED", responsibility_code: "CLIENT",
-      evidence_url: "", evidence_text: "", material_url: "",
+      evidence_url: "https://example.com/notice", evidence_text: "客户书面通知", material_url: "",
     }) }));
   await waitFor(() => expect(screen.getByText("客户取消需求")).toBeVisible());
+  expect(screen.getByText("客户侧")).toBeVisible();
+  expect(screen.getByText("客户书面通知")).toBeVisible();
+  expect(screen.getByRole("link", { name: "查看佐证" })).toHaveAttribute("href", "https://example.com/notice");
   expect(screen.getByText("外部原因")).toBeVisible();
   expect(screen.getByText("操作留痕")).toBeVisible();
   for (const label of ["外因待确认", "审批进度", "历史审批", "确认外因", "补交复盘", "补证重提", "撤回登记", "招聘提报"])
@@ -192,8 +197,8 @@ it("opens the returned project's quotation page after a successful result surviv
       : [trialItem],
   })));
   render(<TrialsList navigate={navigate} canViewQuotation />);
-  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
-  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  fireEvent.click(await screen.findByRole("button", { name: "试标成功" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认成功" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole("tab", { name: "试标成功" }));
   await screen.findByText("没有符合条件的试标");
@@ -206,10 +211,10 @@ it("stays on trial management when result submission fails", async () => {
   const navigate = vi.fn();
   post.mockResolvedValue({ error: { detail: "版本冲突" }, response: new Response(null, { status: 409 }) });
   render(<TrialsList navigate={navigate} />);
-  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
+  fireEvent.click(await screen.findByRole("button", { name: "试标成功" }));
   expect(post).not.toHaveBeenCalled();
   expect(navigate).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认成功" }));
   expect(await screen.findByText(/版本冲突/)).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
 });
@@ -221,13 +226,17 @@ it.each([
 ] as const)("stays on trials for %s without forcing documentation or quotation", async (project_status, canViewQuotation) => {
   const navigate = vi.fn();
   let passed = false;
-  const success = { ...trialItem, result: "SUCCESS", status: "SUCCEEDED", project_status, can_record_result: false, can_record_failure: false };
-  get.mockImplementation(() => Promise.resolve(ok({ count: 1, items: [passed ? success : trialItem] })));
+  const active = { ...trialItem, quotation_timing: project_status === "OPERATING" ? "DEFERRED_BEFORE_ACCEPTANCE" : "BEFORE_START" };
+  const success = { ...active, result: "SUCCESS", status: "SUCCEEDED", project_status, can_record_result: false, can_record_failure: false };
+  get.mockImplementation(() => Promise.resolve(ok({ count: 1, items: [passed ? success : active] })));
   post.mockImplementation(() => { passed = true; return Promise.resolve(ok(success)); });
   render(<TrialsList navigate={navigate} canViewQuotation={canViewQuotation} />);
-  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
-  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  fireEvent.click(await screen.findByRole("button", { name: "试标成功" }));
+  const timing = project_status === "OPERATING" ? "报价时点：延迟报价" : "报价时点：正常报价";
+  await waitFor(() => expect(screen.getByText(timing)).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "确认成功" }));
   expect(await screen.findByRole("cell", { name: "试标成功" }, { timeout: 5000 })).toBeInTheDocument();
+  if (project_status === "OPERATING") expect(screen.getByRole("cell", { name: "进行中" })).toBeVisible();
   expect(navigate).not.toHaveBeenCalled();
 });
 
@@ -240,9 +249,9 @@ it.each([403, 404])("keeps the passed result when quotation access for the proje
     : ok({ count: 1, items: [passed ? success : trialItem] })));
   post.mockImplementation(() => { passed = true; return Promise.resolve(ok(success)); });
   render(<TrialsList navigate={navigate} canViewQuotation />);
-  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
-  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
-  await screen.findByText("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
+  fireEvent.click(await screen.findByRole("button", { name: "试标成功" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认成功" }));
+  await screen.findByText("已登记试标成功，报价页面暂时无法访问，可稍后从报价管理进入。");
   expect(await screen.findByRole("cell", { name: "试标成功" }, { timeout: 5000 })).toBeInTheDocument();
   expect(navigate).not.toHaveBeenCalled();
 });
@@ -256,8 +265,8 @@ it("does not redirect after leaving while quotation access is being checked", as
     : Promise.resolve(ok({ count: 1, items: [trialItem] })));
   post.mockResolvedValue(ok({ ...trialItem, result: "SUCCESS", status: "SUCCEEDED" }));
   const view = render(<TrialsList navigate={navigate} canViewQuotation />);
-  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
-  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  fireEvent.click(await screen.findByRole("button", { name: "试标成功" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认成功" }));
   await waitFor(() => expect(finish).toBeDefined());
   view.unmount();
   expect(signal?.aborted).toBe(true);
@@ -267,12 +276,13 @@ it("does not redirect after leaving while quotation access is being checked", as
 
 it("opens the canonical quotation after a successful trial detail result with quotation access", async () => {
   const navigate = vi.fn();
-  const active = { ...trial, status: "IN_PROGRESS", result: "", can_record_result: true };
+  const active = { ...trial, status: "IN_PROGRESS", project_status: "TRIAL", result: "", can_record_result: true, quotation_timing: "BEFORE_START" };
   get.mockImplementation(() => Promise.resolve(ok(active)));
-  post.mockResolvedValue(ok({ ...active, status: "SUCCEEDED", result: "SUCCESS" }));
+  post.mockResolvedValue(ok({ ...active, status: "SUCCEEDED", result: "SUCCESS", project_status: "WAITING_QUOTE" }));
   render(<TrialDetail id={12} navigate={navigate} canViewQuotation />);
-  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
-  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  fireEvent.click(await screen.findByRole("button", { name: "试标成功" }));
+  await waitFor(() => expect(screen.getByText("报价时点：正常报价")).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "确认成功" }));
   await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith("/quotations/12"));
 });
 
@@ -285,15 +295,16 @@ it("reloads the trial detail when a pending result completes after a permission 
     : active)));
   post.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   render(<TrialDetail id={12} navigate={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: "试标通过" }));
-  fireEvent.click(screen.getByRole("button", { name: "确认通过" }));
+  fireEvent.click(await screen.findByRole("button", { name: "试标成功" }));
+  fireEvent.click(screen.getByRole("button", { name: "确认成功" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   act(() => window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)));
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-  await screen.findByRole("button", { name: /试标通过/ });
+  await screen.findByRole("button", { name: /试标成功/ });
   await act(async () => { committed = true; finish?.(ok({ ...active, status: "SUCCEEDED" })); });
-  expect(await screen.findByText("试标成功")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
+  // 按钮与结果状态同名，先等按钮消失，再核对结果状态。
+  await waitFor(() => expect(screen.queryByRole("button", { name: "试标成功" })).not.toBeInTheDocument());
+  expect(screen.getByText("试标成功")).toBeInTheDocument();
 });
 
 it("shows a scoped trial row and opens its project trial detail", async () => {
@@ -308,6 +319,143 @@ it("shows a scoped trial row and opens its project trial detail", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "合成试标项目" }));
   expect(navigate).toHaveBeenCalledWith("/trials/12");
+});
+
+const resourceTrial = {
+  ...trialItem, can_record_result: false, can_record_failure: false, revisions: [],
+};
+const resourceState = {
+  configured: true, can_query_other: false, recommendation_pending: false,
+  records: [], candidates: [],
+};
+const resourcePath = "/api/v1/annotation-projects/trials/{trial_id}/resources";
+
+function renderResourceTrial() {
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <TrialDetail id={12} navigate={vi.fn()} />
+  </ConfigProvider>);
+}
+
+it.each([[false, false], [true, false], [false, true], [true, true]])(
+  "separates recommendation %s and secondment %s from trial result permissions",
+  async (recommend, borrow) => {
+    get.mockResolvedValue(ok({
+      ...resourceTrial, can_request_recommendation: recommend, can_request_secondment: borrow,
+    }));
+    renderResourceTrial();
+    await screen.findByText("试标详情");
+    expect(Boolean(screen.queryByRole("button", { name: "人员推荐" }))).toBe(recommend);
+    expect(Boolean(screen.queryByRole("button", { name: "申请借调" }))).toBe(borrow);
+    for (const name of ["试标通过", "试标失败", "更正结果"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(get.mock.calls.some(([path]) => path === resourcePath)).toBe(false);
+  },
+);
+
+it("queries idle people before other projects and refreshes asynchronous results", async () => {
+  get.mockResolvedValueOnce(ok({ ...resourceTrial, can_request_recommendation: true }))
+    .mockResolvedValueOnce(ok(resourceState))
+    .mockResolvedValueOnce(ok({
+      ...resourceState, recommendation_pending: true, records: [
+        { request_id: 15, subject: "空闲人员池", status_label: "执行中", created_at: trial.started_at },
+      ],
+    }))
+    .mockResolvedValue(ok({
+      ...resourceState, can_query_other: true, records: [
+        { request_id: 15, subject: "空闲人员池", status_label: "暂无推荐人选", created_at: trial.started_at },
+      ],
+    }));
+  post.mockResolvedValue(ok({ request_id: 15 }));
+  renderResourceTrial();
+  fireEvent.click(await screen.findByRole("button", { name: "人员推荐" }));
+  const idle = await screen.findByRole("button", { name: "查询空闲人员" });
+  expect(get).toHaveBeenCalledWith(resourcePath, expect.objectContaining({
+    params: { path: { trial_id: 8 }, query: { kind: "recommendation" } },
+  }));
+  expect(screen.queryByRole("button", { name: "查询其他项目" })).not.toBeInTheDocument();
+  fireEvent.click(idle);
+  fireEvent.click(idle);
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    "/api/v1/annotation-projects/trials/{trial_id}/resource-recommendations", {
+      params: { path: { trial_id: 8 } }, body: { pool: "IDLE", idempotency_key: expect.any(String) },
+    },
+  );
+  await waitFor(() => expect(screen.getByText("执行中")).toBeVisible());
+  expect(screen.getByRole("button", { name: "查询空闲人员" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /^刷\s*新$/ }));
+  expect(await screen.findByText("暂无推荐人选")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查询其他项目" }));
+  expect(post).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
+    body: { pool: "OTHER_PROJECT", idempotency_key: expect.any(String) },
+  }));
+});
+
+it.each([
+  { open: "人员推荐", alert: "人员推荐服务未配置", action: /查询空闲人员/ },
+  { open: "申请借调", alert: "借调服务未配置", action: /^借\s*调$/ },
+])("prevents writes when $open service is unavailable", async ({ open, alert, action }) => {
+  get.mockResolvedValueOnce(ok({ ...resourceTrial, can_request_recommendation: true, can_request_secondment: true }))
+    .mockResolvedValue(ok({
+      ...resourceState, configured: false,
+      candidates: [{ candidate_id: 12, recruitment_person_id: null, display_name: "人员乙", source: "空闲人员池" }],
+    }));
+  renderResourceTrial();
+  fireEvent.click(await screen.findByRole("button", { name: open }));
+  await waitFor(() => expect(screen.getByText(alert)).toBeVisible());
+  expect(screen.getByRole("button", { name: action })).toBeDisabled();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("clears the open resource panel and its people when permissions change", async () => {
+  get.mockResolvedValueOnce(ok({ ...resourceTrial, can_request_recommendation: true }))
+    .mockResolvedValueOnce(ok({
+      ...resourceState,
+      candidates: [{ candidate_id: 12, recruitment_person_id: null, display_name: "人员乙", source: "空闲人员池" }],
+    }))
+    .mockResolvedValue(ok({ ...resourceTrial, can_request_secondment: true }));
+  renderResourceTrial();
+  fireEvent.click(await screen.findByRole("button", { name: "人员推荐" }));
+  await waitFor(() => expect(screen.getByText("人员乙")).toBeVisible());
+  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  expect(await screen.findByRole("button", { name: "申请借调" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "人员推荐" })).not.toBeInTheDocument();
+  expect(screen.queryByText("人员乙")).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it.each([
+  { candidate_id: 21, recruitment_person_id: null, source: "空闲人员池" },
+  { candidate_id: null, recruitment_person_id: 22, source: "招聘到位" },
+])("requests secondment from $source without a recommendation grant", async candidate => {
+  get.mockResolvedValueOnce(ok({ ...resourceTrial, can_request_secondment: true }))
+    .mockResolvedValueOnce(ok({
+      ...resourceState, candidates: [{ ...candidate, display_name: "人员甲" }],
+    }))
+    .mockResolvedValue(ok({
+      ...resourceState, records: [
+        { request_id: 16, subject: "人员甲", status_label: "待处理", created_at: trial.started_at },
+      ],
+    }));
+  post.mockResolvedValue(ok({ request_id: 16 }));
+  renderResourceTrial();
+  fireEvent.click(await screen.findByRole("button", { name: "申请借调" }));
+  await waitFor(() => expect(screen.getByText(candidate.source)).toBeVisible());
+  expect(get).toHaveBeenCalledWith(resourcePath, expect.objectContaining({
+    params: { path: { trial_id: 8 }, query: { kind: "secondment" } },
+  }));
+  fireEvent.click(screen.getByRole("button", { name: /^借\s*调$/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "确认借调" }));
+  await screen.findByText("暂无可借调人员");
+  expect(screen.getByText("待处理")).toBeVisible();
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    "/api/v1/annotation-projects/trials/{trial_id}/secondment-requests", {
+      params: { path: { trial_id: 8 } },
+      body: { candidate_id: candidate.candidate_id, recruitment_person_id: candidate.recruitment_person_id,
+        idempotency_key: expect.any(String) },
+    },
+  );
+  expect(screen.queryByRole("button", { name: /^借\s*调$/ })).not.toBeInTheDocument();
 });
 
 it.each([
@@ -457,21 +605,25 @@ it("shows direct outcome actions and a retrospective form in the trial list", as
   expect(screen.getByRole("textbox", { name: "复盘资料链接" })).toBeInTheDocument();
 });
 
-it("submits a failed retrospective from the trial detail", async () => {
+it("submits a retrospective without changing the recorded failure reason from the trial detail", async () => {
   const reviewing = { ...trial, status: "RETROSPECTIVE", project_status: "RETROSPECTIVE",
     retrospective_completed_at: null, can_complete_retrospective: true, version: 3 };
   get.mockResolvedValue(ok(reviewing));
   post.mockResolvedValue(ok({ ...trial, project_status: "ENDED" }));
-  render(<TrialDetail id={12} navigate={vi.fn()} />);
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <TrialDetail id={12} navigate={vi.fn()} />
+  </ConfigProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "提交失败复盘" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "试标失败原因" }), { target: { value: "样本问题" } });
+  const dialog = within(screen.getByRole("dialog", { name: "提交失败复盘" }));
+  await waitFor(() => expect(dialog.getByText(reviewing.failure_reason)).toBeVisible());
+  expect(dialog.queryByRole("textbox", { name: "试标失败原因" })).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole("textbox", { name: "失败复盘内容" }), { target: { value: "增加预检" } });
   fireEvent.click(screen.getByRole("button", { name: "提交并结束项目" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/trials/{trial_id}/retrospective/complete",
-    expect.objectContaining({ params: { path: { trial_id: 8 } }, body: expect.objectContaining({
-      version: 3, failure_reason: "样本问题", retrospective_content: "增加预检",
-    }) }),
+    expect.objectContaining({ params: { path: { trial_id: 8 } }, body: {
+      version: 3, retrospective_content: "增加预检", material_url: reviewing.material_url,
+    } }),
   ));
 });
 
@@ -638,7 +790,7 @@ it("PRJ-09 & PRJ-18: wraps configure-output inside Space and shows disabled tool
   get.mockResolvedValue(ok(missingOutput));
   render(<TrialDetail id={12} navigate={vi.fn()} />);
   const configBtn = await screen.findByRole("button", { name: "配置产出表" });
-  const passBtn = screen.getByRole("button", { name: "试标通过" });
+  const passBtn = screen.getByRole("button", { name: "试标成功" });
   const failBtn = screen.getByRole("button", { name: "试标失败" });
   expect(configBtn.closest(".ant-space")).toBe(passBtn.closest(".ant-space"));
   expect(passBtn).toBeDisabled();

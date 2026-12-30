@@ -107,6 +107,20 @@ class CustomerVisitPage(Schema):
     items: list[CustomerVisitOut]
 
 
+class CustomerVisitEntry(CustomerVisitFields):
+    id: int
+    version: int
+    company_snapshot: dict
+    contact_name: str | None
+    actor_name: str
+    updated_at: datetime
+
+
+class CustomerVisitLedger(Schema):
+    count: int
+    items: list[CustomerVisitEntry]
+
+
 class CustomerVisitSummary(Schema):
     last_visit_date: date | None
 

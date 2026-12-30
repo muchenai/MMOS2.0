@@ -33,6 +33,9 @@ def test_only_retired_business_entries_declare_available_targets():
         if spec.availability == "not_enabled" and "replacement_commands" not in spec.manifest()
     }
     assert disabled_without_targets == {
+        "project.manual-close",
+        "acceptance.batch-approve.preview",
+        "acceptance.batch-approve",
         "settlement.receipt.reverse",
         "settlement.allocation.reverse",
         "hr.candidate.confirmations.list",

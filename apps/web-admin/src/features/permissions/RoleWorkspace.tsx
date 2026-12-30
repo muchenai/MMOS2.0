@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useStickyStack } from "@mmos/ui";
-import { Button, Collapse, Select, Space, Table, Tabs, Typography } from "antd";
+import { Button, Collapse, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { usePersistedState } from "../../shared/navigation/usePersistedState";
 import { ResourceState } from "../projects/ResourceState";
@@ -107,7 +107,7 @@ export function RoleWorkspace({ data, canManage, onCreate, onEditRole, onToggle,
       <Typography.Paragraph type="secondary">{role.description || "未填写角色说明"}</Typography.Paragraph>
       <Tabs items={[
         { key: "permissions", label: `角色权限（${activePermissions.length}）`, children: <>
-          <Table sticky rowKey="code" scroll={{ x: 560 }} dataSource={activePermissions} columns={[{ title: "权限名称与用途", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text><PermissionDescription permission={row} /></> }, { title: "接入状态", render: (_, row) => <PermissionStatus permission={row} /> }]} />
+          <Table sticky rowKey="code" scroll={{ x: 560 }} dataSource={activePermissions} columns={[{ title: "权限名称与用途", render: (_, row) => <><Typography.Text strong>{row.name}</Typography.Text>{row.high_risk && <Tag color="red" style={{ marginInlineStart: 8 }}>高风险</Tag>}<PermissionDescription permission={row} /></> }, { title: "接入状态", render: (_, row) => <PermissionStatus permission={row} /> }]} />
           {deprecatedPermissions.length > 0 && <Collapse size="small" style={{ marginTop: 12 }} items={[{
             key: "deprecated",
             label: `历史权限 · 只读（${deprecatedPermissions.length} 项）`,

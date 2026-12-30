@@ -80,6 +80,14 @@ export const customerContactsApi = {
         signal,
       }),
     ),
+  visitLedger: (customer_id: number, company_id: number | undefined, offset: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/customer-visits", {
+      params: { query: { customer_id, company_id, offset, limit: 20 } }, signal,
+    })),
+  visitContacts: (customer_id: number, company_id: number, query: Query, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/customer-visit-contact-options", {
+      params: { query: { customer_id, company_id, ...query } }, signal,
+    })),
   visits: (contact_id: number, query: Query, signal: AbortSignal) =>
     result(
       erpApi.GET(
@@ -94,11 +102,14 @@ export const customerContactsApi = {
         { params: { path: { contact_id } }, signal },
       ),
     ),
-  createVisit: (contact_id: number, body: Schema["CustomerVisitCreate"]) =>
+  createVisit: (
+    contact_id: number, body: Schema["CustomerVisitCreate"],
+    query?: { customer_id: number; company_id: number },
+  ) =>
     result(
       erpApi.POST(
         "/api/v1/annotation-projects/customer-contacts/{contact_id}/visits",
-        { params: { path: { contact_id } }, body },
+        { params: { path: { contact_id }, query }, body },
       ),
     ),
   updateVisit: (visit_id: number, body: Schema["CustomerVisitUpdate"]) =>

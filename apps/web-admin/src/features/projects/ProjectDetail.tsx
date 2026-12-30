@@ -7,6 +7,7 @@ import { EditOutlined } from "@ant-design/icons";
 import { PageState } from "@mmos/ui";
 import { api, ApiError, type Capabilities, type Schema } from "./api";
 import { EnumTag } from "../../shared/presentation/EnumTag";
+import { formatDateTime } from "../../shared/presentation/dateTime";
 import { CodeValue } from "../../shared/presentation/DataValue";
 import { ProjectAction, ProjectEdit } from "./ProjectForms";
 import { ResourceState } from "./ResourceState";
@@ -198,10 +199,12 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
             <Button onClick={() => handleCategoryChange("客户标识与签单")}>查看签单情况</Button>}
           {canEditBasics && <Button icon={<EditOutlined aria-hidden />} onClick={() => setMode("edit")}>{project.editable_fields ? "编辑项目资料" : legacy ? "编辑资料" : "编辑基础信息"}</Button>}
           {pendingPrice && <span>待补报价</span>}
+          {project.can_supplement_quote && <Button type="primary" onClick={() => navigate(`/quotations/${id}`)}>补充报价</Button>}
           {(["WAITING_QUOTE", "QUOTING"].includes(project.status) || (pendingPrice && can("annotation.view_quotation"))) && (!memberRead || can("annotation.view_quotation")) && <Button type={can("annotation.change_quotation") && !canCreateAcceptance ? "primary" : "default"} onClick={() => navigate(`/quotations/${id}`)}>{can("annotation.change_quotation") ? pendingPrice ? "补报价" : "提交项目报价" : "查看项目报价"}</Button>}
-          {canCreateAcceptance && <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={memberAcceptance || !capabilities || legacy || can("annotation.submit_acceptance")} canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", project.can_view_settlement_summary === true)} triggerLabel="发起验收" triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />}
+          {canCreateAcceptance && <AcceptanceV2Editor key={`acceptance:${id}`} allowed={canCreateAcceptance} canSubmit={memberAcceptance || !capabilities || legacy || can("annotation.submit_acceptance")} canViewSummary={canUseObjectAction(capabilities, "annotation.view_settlement_summary", project.can_view_settlement_summary === true)} triggerLabel={project.status === "CLOSED" ? "补充验收" : "发起验收"} triggerType="primary" projectId={id} projectSource={project} onChanged={acceptanceSaved} onDenied={state.deny} />}
           <ProjectDetailMoreActions key={`${id}:${project.version}`} id={id} version={project.version} flowRevision={project.flow_revision}
-            canCreateChild={can("annotation.create_subproject") && ((capabilities?.flow_revision ?? 1) >= 7 || capabilities?.operations?.["annotation.assign_application_pm"] === true) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
+            projectName={project.project_name} canManualClose={project.can_manual_close}
+            canCreateChild={project.status !== "CLOSED" && can("annotation.create_subproject") && ((capabilities?.flow_revision ?? 1) >= 7 || capabilities?.operations?.["annotation.assign_application_pm"] === true) && project.project_type === "ORDINARY" && !project.parent && project.status !== "VOIDED"}
             canAmend={Boolean(project.quotation_summary?.quote_id && !project.quotation_summary.has_newer_quote && !["CLOSED", "VOIDED", "CANCELLED", "ENDED"].includes(project.status) && can("annotation.view_quotation") && (can("annotation.apply_quotation_amendment") || can("annotation.request_quotation_amendment")))}
             canViewHistory={project.can_view_history} canReassign={project.can_reassign}
             lifecycleActions={["OPERATING", "PAUSED"].includes(project.status) ? lifecycleActions.filter(action => action === "PAUSE" || action === "RESUME") : []}
@@ -217,6 +220,10 @@ function ProjectDetailContent({ id, manageAll, navigate, section = "overview", s
             <div><dt>开始日期</dt><dd>{project.started_on || "未填写"}</dd></div>
             <div><dt>风险</dt><dd>{projectRisk(project.risk_level)}</dd></div>
           </dl>
+          {project.manual_closure && <dl className="pd-summary-meta">
+            <div><dt>结束时间</dt><dd>{formatDateTime(project.manual_closure.closed_at)}</dd></div>
+            <div><dt>结束原因</dt><dd style={{ overflowWrap: "anywhere" }}>{project.manual_closure.reason}</dd></div>
+          </dl>}
           {activeSection === "overview" && <ProjectCompactStages project={project} navigate={navigate} onDenied={state.deny} />}
         </div>
       </div>

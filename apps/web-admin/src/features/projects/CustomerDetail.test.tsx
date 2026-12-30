@@ -7,6 +7,7 @@ import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateSt
 import { legacyCapabilities } from "../../test/fixtures";
 import BusinessPages from "./BusinessPages";
 import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
+import { CustomerDetail } from "./CustomerDetail";
 
 const { get, patch, post } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, PATCH: patch, POST: post } }));
@@ -22,6 +23,38 @@ it("does not display legacy billing fields as unified customer data", async () =
   expect(screen.queryByText("纳税人识别号")).not.toBeInTheDocument();
   expect(screen.queryByText("项目名称（开票）")).not.toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "公司主体" })).toBeVisible();
+});
+
+it("opens the customer visit ledger without the contact list and clears it on revocation", async () => {
+  const entry = {
+    id: 41, visit_date: "2026-12-10", content: "商定交期", actor_name: "同事",
+    updated_at: "2026-12-10T05:00:00Z", company_snapshot: { short_name: "原主体" },
+    contact_name: null,
+  };
+  get.mockImplementation(async (path: string) => ({
+    data: path.endsWith("/customer-visits") ? { count: 1, items: [entry] }
+      : path.endsWith("/customer-company-options") ? { count: 0, items: [] } : customer,
+    response: new Response(),
+  }));
+  const page = (visits: boolean) => <AppProviders><CustomerDetail
+    id={7} navigate={vi.fn()} capabilities={{
+      ...legacyCapabilities, manage_customers: true,
+      operations: { "annotation.view_customer_visits": visits },
+    }}
+  /></AppProviders>;
+  const view = render(page(true));
+  fireEvent.click(await screen.findByRole("tab", { name: "客户拜访" }));
+  expect(await screen.findByText("商定交期")).toBeVisible();
+  expect(screen.getByText(/原主体/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "新增拜访" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "更正记录" })).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledWith("/api/v1/annotation-projects/customer-visits",
+    expect.objectContaining({ params: { query: expect.objectContaining({ customer_id: 7 }) } }));
+  expect(get.mock.calls.some(([path]) => path.includes("customer-contacts"))).toBe(false);
+  view.rerender(page(false));
+  expect(screen.queryByRole("tab", { name: "客户拜访" })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("商定交期")).not.toBeInTheDocument());
+  expect(screen.getByRole("tab", { name: "客户信息" })).toHaveAttribute("aria-selected", "true");
 });
 
 it("edits unified customer name without changing generated identifiers", async () => {
