@@ -1031,3 +1031,259 @@ def test_roster_employment_type_review_skips_pending_inactive_and_external_peopl
 
     issue = _issue(result, "roster_employment_type_review")
     assert [item.person_id for item in issue.objects] == [roster.person.pk]
+
+
+def test_historical_left_person_uses_last_working_date_column_and_estimated_fallback(roster):
+    """a/b) 飞书主库「最后工作日期」正确计入离职；正式列缺失才降级预计列且正式列不被覆盖。"""
+    from modules.integration.models import FeishuPersonnelSourceSnapshot
+
+    today = _today()
+    hire_day = today - timedelta(days=30)
+    official_day = today - timedelta(days=5)
+    estimated_day = today - timedelta(days=3)
+    ignored_estimated_day = today - timedelta(days=1)
+
+    extra_person = Person.objects.create(
+        company=roster.company,
+        organization=roster.first,
+        position=roster.position,
+        employee_no="E-EST-BOTH",
+        name="双列员工",
+        status="ACTIVE",
+        person_type="INTERNAL",
+        employment_status="LEFT",
+        hire_date=hire_day,
+    )
+    _set_status(roster.person, "LEFT", hire_date=hire_day)
+    _set_status(roster.manager, "LEFT", hire_date=hire_day)
+
+    now = timezone.now()
+    # a) 飞书 1.0 真实列名「最后工作日期」
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=roster.person,
+        source="FEISHU_PERSONNEL_MASTER",
+        employee_no_snapshot=roster.person.employee_no,
+        state="AVAILABLE",
+        last_success_at=now,
+        snapshot={"最后工作日期": official_day.isoformat()},
+    )
+    # b1) 所有正式列缺失 -> 降级读取「预计最后工作日期（来自审批同步数据）」
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=roster.manager,
+        source="FEISHU_PERSONNEL_MASTER",
+        employee_no_snapshot=roster.manager.employee_no,
+        state="AVAILABLE",
+        last_success_at=now,
+        snapshot={"预计最后工作日期（来自审批同步数据）": estimated_day.isoformat()},
+    )
+    # b2) 正式列与预计列同时存在 -> 严格取正式列，绝不覆盖
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=extra_person,
+        source="FEISHU_PERSONNEL_MASTER",
+        employee_no_snapshot=extra_person.employee_no,
+        state="AVAILABLE",
+        last_success_at=now,
+        snapshot={
+            "预计最后工作日期（来自审批同步数据）": ignored_estimated_day.isoformat(),
+            "最后工作日期": official_day.isoformat(),
+        },
+    )
+
+    query = dict(preset="custom", date_from=hire_day, date_to=today)
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(**query))
+
+    assert result.cards["leave"].people_count == 3
+    leave_items = _details(roster.actor, event_type="leave", **query).items
+    assert sorted((row.person_id, row.business_date, row.source_type) for row in leave_items) == (
+        sorted(
+            [
+                (roster.person.pk, official_day, "FEISHU_PERSONNEL_SOURCE"),
+                (roster.manager.pk, estimated_day, "FEISHU_PERSONNEL_SOURCE"),
+                (extra_person.pk, official_day, "FEISHU_PERSONNEL_SOURCE"),
+            ]
+        )
+    )
+
+
+def test_historical_left_person_uses_approved_resignation_approval_fallback_and_excludes_invalid(
+    roster, settings
+):
+    """c) 历史已通过离职审批兜底计入看板并与快照排重；撤销/取消/未通过/绑定失效绝不计入。
+
+    兜底优先级约定：
+    MMOS 已生效 Resignation / 待生效 PersonnelChange >
+    可追溯的已通过未撤销飞书离职审批 (FEISHU_RESIGNATION_APPROVAL) >
+    已核实飞书人员主库快照 (FEISHU_PERSONNEL_SOURCE)。
+    同一人员同时命中审批与主库快照时，仅按审批兜底计入 1 次，避免重复统计。
+    """
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.models import (
+        ApprovalDisplayMetadata,
+        FeishuPersonnelSourceSnapshot,
+    )
+
+    today = _today()
+    hire_day = today - timedelta(days=30)
+    approval_leave_day = today - timedelta(days=6)
+    both_approval_day = today - timedelta(days=5)
+    both_snapshot_day = today - timedelta(days=4)
+
+    tenant = FeishuTenant.objects.create(tenant_key="t-resign-fallback", name="Resign Fallback")
+    config = FeishuSyncConfig.objects.create(
+        app_id="cli_hr_resign_fallback",
+        tenant=tenant,
+        company=roster.company,
+        authority_mode="ERP",
+        read_enabled=True,
+        version=1,
+    )
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [tenant.tenant_key]
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = config.app_id
+    settings.FEISHU_HR_APP_SECRET = "secret-resign-fallback"
+
+    resignation_code = DISPLAY_MAPPINGS["RESIGNATION"].approval_code
+    now = timezone.now()
+
+    def make_left_person(code, name):
+        return Person.objects.create(
+            company=roster.company,
+            organization=roster.first,
+            position=roster.position,
+            employee_no=code,
+            name=name,
+            status="ACTIVE",
+            person_type="INTERNAL",
+            employment_status="LEFT",
+            hire_date=hire_day,
+        )
+
+    def add_approval(
+        person,
+        instance_code,
+        *,
+        statuses,
+        leave_day,
+        mapping_version=1,
+        meta_mapping_version=1,
+        emp_snapshot=None,
+    ):
+        mapping = FeishuPersonMapping.objects.create(
+            app_id=config.app_id,
+            tenant=tenant,
+            person=person,
+            open_id=f"ou-{instance_code}",
+            employee_no_snapshot=emp_snapshot or person.employee_no,
+            version=mapping_version,
+        )
+        events = []
+        for idx, st in enumerate(statuses, start=1):
+            events.append(
+                IntegrationInboxEvent.objects.create(
+                    config=config,
+                    config_version=config.version,
+                    app_id=config.app_id,
+                    tenant=tenant,
+                    provider="FEISHU_APPROVAL_V1",
+                    transport="API_POLL",
+                    status="OBSERVED",
+                    approval_code=resignation_code,
+                    instance_code=instance_code,
+                    approval_status=st,
+                    event_version=idx * 100,
+                    external_event_id=f"ext-{instance_code}-{idx}",
+                    event_id=f"ev-{instance_code}-{idx}",
+                    event_key=f"key-{instance_code}-{idx}",
+                    payload_hash="a" * 64,
+                    verified_at=now,
+                    occurred_at=now,
+                )
+            )
+        # 故意将元数据绑在首个事件，验证存在后续 REVERTED 事件时仍会被拦截
+        first_event = events[0]
+        ApprovalDisplayMetadata.objects.create(
+            config=config,
+            config_version=config.version,
+            instance_code=instance_code,
+            approval_code=resignation_code,
+            source_event=first_event,
+            source_event_version=first_event.event_version,
+            person_mapping=mapping,
+            mapping_version=meta_mapping_version,
+            effective_at=_start_of(leave_day + timedelta(days=1)),
+            outing_fields={"last_workday": leave_day.isoformat(), "feishu_status": statuses[0]},
+            status="READ",
+            read_at=now,
+        )
+
+    # 1. 已离职、无 MMOS 记录、无快照日期、仅有已通过未撤销历史离职审批 -> 计入看板
+    _set_status(roster.person, "LEFT", hire_date=hire_day)
+    add_approval(
+        roster.person, "inst-approved-only", statuses=["APPROVED"], leave_day=approval_leave_day
+    )
+
+    # 2. 同时存在已通过离职审批与飞书主库快照 -> 审批优先且仅计入 1 次（不重复）
+    _set_status(roster.manager, "LEFT", hire_date=hire_day)
+    add_approval(
+        roster.manager, "inst-approved-both", statuses=["APPROVED"], leave_day=both_approval_day
+    )
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=roster.manager,
+        source="FEISHU_PERSONNEL_MASTER",
+        employee_no_snapshot=roster.manager.employee_no,
+        state="AVAILABLE",
+        last_success_at=now,
+        snapshot={"最后工作日期": both_snapshot_day.isoformat()},
+    )
+
+    # 3. 已撤销/已取消/审批中/已拒绝/绑定失效 -> 绝不计入
+    p_reverted = make_left_person("E-REV", "撤销审批员工")
+    add_approval(
+        p_reverted,
+        "inst-reverted",
+        statuses=["APPROVED", "REVERTED"],
+        leave_day=approval_leave_day,
+    )
+
+    p_canceled = make_left_person("E-CAN", "取消审批员工")
+    add_approval(p_canceled, "inst-canceled", statuses=["CANCELED"], leave_day=approval_leave_day)
+
+    p_pending = make_left_person("E-PEN", "待审员工")
+    add_approval(p_pending, "inst-pending", statuses=["PENDING"], leave_day=approval_leave_day)
+
+    p_rejected = make_left_person("E-REJ", "驳回审批员工")
+    add_approval(p_rejected, "inst-rejected", statuses=["REJECTED"], leave_day=approval_leave_day)
+
+    p_unbound = make_left_person("E-UNB", "绑定失效员工")
+    add_approval(
+        p_unbound,
+        "inst-unbound",
+        statuses=["APPROVED"],
+        leave_day=approval_leave_day,
+        mapping_version=2,
+        meta_mapping_version=1,
+    )
+
+    query = dict(preset="custom", date_from=hire_day, date_to=today)
+    result = services.people_dashboard(roster.actor, PeopleDashboardQuery(**query))
+
+    assert result.cards["leave"].people_count == 2
+    assert result.cards["leave"].event_count == 2
+    leave_items = _details(roster.actor, event_type="leave", **query).items
+    assert sorted((row.person_id, row.business_date, row.source_type) for row in leave_items) == (
+        sorted(
+            [
+                (roster.person.pk, approval_leave_day, "FEISHU_RESIGNATION_APPROVAL"),
+                (roster.manager.pk, both_approval_day, "FEISHU_RESIGNATION_APPROVAL"),
+            ]
+        )
+    )
+    missing_issue = _issue(result, "last_working_date_missing")
+    assert missing_issue.count == 5
+    assert {obj.person_id for obj in missing_issue.objects} == {
+        p_reverted.pk,
+        p_canceled.pk,
+        p_pending.pk,
+        p_rejected.pk,
+        p_unbound.pk,
+    }

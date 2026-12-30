@@ -1000,3 +1000,190 @@ def test_unmatched_approval_diagnostics_cover_all_six_reasons_and_rematch(
     assert BusinessOperation.objects.filter(action="hr_approval.rematched").exists()
     detail_after = approval_display_detail(hr_user, "inst-comp")
     assert detail_after["person_id"] == comp_person.pk
+
+
+def test_approved_resignation_approval_dates_filters_status_binding_and_picks_latest(
+    settings, approval_config
+):
+    """只读历史离职审批兜底服务严格校验最新 APPROVED、绑定有效性及多单确定性取最新。"""
+    from datetime import UTC, date, datetime
+    from zoneinfo import ZoneInfo
+
+    from django.utils import timezone
+
+    from modules.hr.models import Person
+    from modules.integration import services as integration_services
+    from modules.integration.feishu.approval_field_mapping import DISPLAY_MAPPINGS
+    from modules.integration.models import (
+        ApprovalDisplayMetadata,
+        FeishuPersonMapping,
+        IntegrationInboxEvent,
+    )
+
+    bj = ZoneInfo("Asia/Shanghai")
+    settings.FEISHU_ALLOWED_TENANT_KEYS = [approval_config.tenant.tenant_key]
+    settings.FEISHU_APPROVAL_APP_PROFILE = "hr"
+    settings.FEISHU_HR_APP_ID = approval_config.app_id
+    settings.FEISHU_HR_APP_SECRET = "secret-resign-test"
+    resignation_code = DISPLAY_MAPPINGS["RESIGNATION"].approval_code
+    now = timezone.now()
+
+    def make_person(code, name):
+        return Person.objects.create(
+            company=approval_config.company,
+            employee_no=code,
+            name=name,
+            person_type="INTERNAL",
+            status="ACTIVE",
+            employment_status="LEFT",
+        )
+
+    def make_mapping(person, open_id, *, version=1, emp_snapshot=None):
+        return FeishuPersonMapping.objects.create(
+            app_id=approval_config.app_id,
+            tenant=approval_config.tenant,
+            person=person,
+            open_id=open_id,
+            employee_no_snapshot=emp_snapshot or person.employee_no,
+            version=version,
+        )
+
+    def make_event(instance_code, status, version, *, approval_code=resignation_code):
+        return IntegrationInboxEvent.objects.create(
+            config=approval_config,
+            config_version=approval_config.version,
+            app_id=approval_config.app_id,
+            tenant=approval_config.tenant,
+            provider="FEISHU_APPROVAL_V1",
+            transport="API_POLL",
+            status="OBSERVED",
+            approval_code=approval_code,
+            instance_code=instance_code,
+            approval_status=status,
+            event_version=version,
+            external_event_id=f"ext-{instance_code}-{version}",
+            event_id=f"ev-{instance_code}-{version}",
+            event_key=f"key-{instance_code}-{version}",
+            payload_hash="h" * 64,
+            verified_at=now,
+            occurred_at=now,
+        )
+
+    # 1. 多条已通过离职审批：按最新有效最后工作日确定性取最新一条（effective_at 北京时间减 1 天）
+    p_multi = make_person("MCE-RES-1", "多单离职")
+    m_multi = make_mapping(p_multi, "ou_res_1")
+    ev_old = make_event("inst-res-old", "APPROVED", 100)
+    ApprovalDisplayMetadata.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        instance_code="inst-res-old",
+        approval_code=resignation_code,
+        source_event=ev_old,
+        source_event_version=100,
+        person_mapping=m_multi,
+        mapping_version=m_multi.version,
+        effective_at=datetime(2026, 6, 11, 0, 0, tzinfo=bj),  # last_workday = 2026-06-10
+        outing_fields={"last_workday": "2026-06-10", "feishu_status": "APPROVED"},
+        status="READ",
+        read_at=now,
+    )
+    ev_new = make_event("inst-res-new", "APPROVED", 200)
+    ApprovalDisplayMetadata.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        instance_code="inst-res-new",
+        approval_code=resignation_code,
+        source_event=ev_new,
+        source_event_version=200,
+        person_mapping=m_multi,
+        mapping_version=m_multi.version,
+        # UTC 2026-07-15T16:00:00Z == 北京 2026-07-16 00:00 -> 减 1 天 = 2026-07-15
+        effective_at=datetime(2026, 7, 15, 16, 0, tzinfo=UTC),
+        outing_fields={"feishu_status": "APPROVED"},
+        status="READ",
+        read_at=now,
+    )
+
+    # 2. effective_at 为空时降级解析 outing_fields["last_workday"]
+    p_field = make_person("MCE-RES-2", "字段兜底离职")
+    m_field = make_mapping(p_field, "ou_res_2")
+    ev_field = make_event("inst-res-field", "APPROVED", 100)
+    ApprovalDisplayMetadata.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        instance_code="inst-res-field",
+        approval_code=resignation_code,
+        source_event=ev_field,
+        source_event_version=100,
+        person_mapping=m_field,
+        mapping_version=m_field.version,
+        effective_at=None,
+        outing_fields={"last_workday": "2026-07-20T00:00:00+08:00", "feishu_status": "APPROVED"},
+        status="READ",
+        read_at=now,
+    )
+
+    # 3. 先 APPROVED 后 REVERTED（即便元数据仍停留在旧事件也必须被最新事件拦截）
+    p_reverted = make_person("MCE-RES-3", "已撤销离职")
+    m_reverted = make_mapping(p_reverted, "ou_res_3")
+    ev_rev_old = make_event("inst-res-rev", "APPROVED", 100)
+    make_event("inst-res-rev", "REVERTED", 200)
+    ApprovalDisplayMetadata.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        instance_code="inst-res-rev",
+        approval_code=resignation_code,
+        source_event=ev_rev_old,
+        source_event_version=100,
+        person_mapping=m_reverted,
+        mapping_version=m_reverted.version,
+        effective_at=datetime(2026, 7, 22, 0, 0, tzinfo=bj),
+        outing_fields={"last_workday": "2026-07-21", "feishu_status": "APPROVED"},
+        status="READ",
+        read_at=now,
+    )
+
+    # 4. CANCELED / PENDING / REJECTED 均不得计入
+    p_canceled = make_person("MCE-RES-4", "已取消离职")
+    m_canceled = make_mapping(p_canceled, "ou_res_4")
+    ev_can = make_event("inst-res-can", "CANCELED", 100)
+    ApprovalDisplayMetadata.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        instance_code="inst-res-can",
+        approval_code=resignation_code,
+        source_event=ev_can,
+        source_event_version=100,
+        person_mapping=m_canceled,
+        mapping_version=m_canceled.version,
+        effective_at=datetime(2026, 7, 23, 0, 0, tzinfo=bj),
+        status="READ",
+        read_at=now,
+    )
+
+    # 5. 映射版本失效不得计入
+    p_stale_bind = make_person("MCE-RES-5", "绑定失效离职")
+    m_stale_bind = make_mapping(p_stale_bind, "ou_res_5", version=2)
+    ev_stale = make_event("inst-res-stale", "APPROVED", 100)
+    ApprovalDisplayMetadata.objects.create(
+        config=approval_config,
+        config_version=approval_config.version,
+        instance_code="inst-res-stale",
+        approval_code=resignation_code,
+        source_event=ev_stale,
+        source_event_version=100,
+        person_mapping=m_stale_bind,
+        mapping_version=1,
+        effective_at=datetime(2026, 7, 24, 0, 0, tzinfo=bj),
+        status="READ",
+        read_at=now,
+    )
+
+    result = integration_services.approved_resignation_approval_dates(
+        [p_multi.pk, p_field.pk, p_reverted.pk, p_canceled.pk, p_stale_bind.pk]
+    )
+
+    assert result == {
+        p_multi.pk: date(2026, 7, 15),
+        p_field.pk: date(2026, 7, 20),
+    }

@@ -927,3 +927,74 @@ def test_problem_summary_boundary_and_non_field_sync_failure(settings, monkeypat
         personnel_source.sync_all_personnel_sources(admin)
     assert caught.value.status_code == 503
     assert str(caught.value.message) == "飞书人员主库读取失败：personnel_source_unavailable"
+
+
+def test_personnel_snapshot_resignation_dates_supports_official_and_estimated_fallback():
+    """飞书主库快照支持「最后工作日期」，正式列缺失时降级读取预计列，绝不覆盖正式日期。"""
+    from datetime import date
+
+    from modules.hr.models import Person
+
+    p_official = Person.objects.create(employee_no="MCE-RD-1", name="正式列员工")
+    p_estimated = Person.objects.create(employee_no="MCE-RD-2", name="预计列兜底员工")
+    p_both = Person.objects.create(employee_no="MCE-RD-3", name="正式与预计共存员工")
+    p_invalid_emp = Person.objects.create(employee_no="MCE-RD-4", name="工号漂移员工")
+    p_not_available = Person.objects.create(employee_no="MCE-RD-5", name="失败快照员工")
+
+    now = timezone.now()
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=p_official,
+        source=personnel_source.SOURCE,
+        employee_no_snapshot=p_official.employee_no,
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        last_success_at=now,
+        snapshot={"最后工作日期": "2026-08-15"},
+    )
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=p_estimated,
+        source=personnel_source.SOURCE,
+        employee_no_snapshot=p_estimated.employee_no,
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        last_success_at=now,
+        snapshot={
+            "最后工作日期": {"type": 5, "value": []},
+            "预计最后工作日期（来自审批同步数据）": "2026-08-20",
+        },
+    )
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=p_both,
+        source=personnel_source.SOURCE,
+        employee_no_snapshot=p_both.employee_no,
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        last_success_at=now,
+        snapshot={
+            "预计最后工作日期（来自审批同步数据）": "2026-08-28",
+            "最后工作日期": "2026-08-18",
+        },
+    )
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=p_invalid_emp,
+        source=personnel_source.SOURCE,
+        employee_no_snapshot="MCE-OLD-4",
+        state=FeishuPersonnelSourceSnapshot.State.AVAILABLE,
+        last_success_at=now,
+        snapshot={"最后工作日期": "2026-08-22"},
+    )
+    FeishuPersonnelSourceSnapshot.objects.create(
+        person=p_not_available,
+        source=personnel_source.SOURCE,
+        employee_no_snapshot=p_not_available.employee_no,
+        state=FeishuPersonnelSourceSnapshot.State.FAILED,
+        last_success_at=now,
+        snapshot={"最后工作日期": "2026-08-23"},
+    )
+
+    result = personnel_source.personnel_snapshot_resignation_dates(
+        [p_official.pk, p_estimated.pk, p_both.pk, p_invalid_emp.pk, p_not_available.pk]
+    )
+
+    assert result == {
+        p_official.pk: date(2026, 8, 15),
+        p_estimated.pk: date(2026, 8, 20),
+        p_both.pk: date(2026, 8, 18),
+    }
