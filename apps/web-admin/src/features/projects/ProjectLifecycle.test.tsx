@@ -22,11 +22,11 @@ it("requires a nonblank pause reason before sending a command", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "项目暂停" }));
   expect(post).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("暂停原因"), { target: { value: "   " } });
-  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  fireEvent.click(screen.getByRole("button", { name: "确定" }));
   await screen.findByText("请填写暂停原因");
   expect(post).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("暂停原因"), { target: { value: "等待客户确认" } });
-  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  fireEvent.click(screen.getByRole("button", { name: "确定" }));
   await waitFor(() => expect(changed).toHaveBeenCalledOnce());
   expect(post.mock.calls[0][1].body).toMatchObject({ action: "PAUSE", version: 9, reason: "等待客户确认", idempotency_key: expect.any(String) });
 });
@@ -58,7 +58,7 @@ it("uses unified pause reason and idempotency key for historical revision1 proje
   const { changed } = mount(["PAUSE"], 1);
   fireEvent.click(await screen.findByRole("button", { name: "项目暂停" }));
   fireEvent.change(screen.getByLabelText("暂停原因"), { target: { value: "历史项目暂停" } });
-  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  fireEvent.click(screen.getByRole("button", { name: "确定" }));
   await waitFor(() => expect(changed).toHaveBeenCalledOnce());
   expect(post.mock.calls[0][1].body).toMatchObject({ action: "PAUSE", version: 9, reason: "历史项目暂停", idempotency_key: expect.any(String) });
 });

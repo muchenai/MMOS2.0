@@ -32,7 +32,7 @@ import {
   SyncOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { ScrollableListPage, ClampedCellText } from '@mmos/ui';
+import { ScrollableListPage, ClampedCellText, DateRangePicker } from '@mmos/ui';
 import {
   subsidiesApi,
   triggerSubsidyCsvDownload,
@@ -727,13 +727,14 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     {
       title: '审批单号',
       dataIndex: 'serial_number',
-      width: 150,
+      width: 136,
+      ellipsis: true,
       render: (val, rec) => val || rec.instance_code,
     },
     {
       title: '受益员工',
       key: 'person',
-      width: 170,
+      width: 154,
       render: (_, rec) => (
         <Space orientation="vertical" size={0}>
           <Text strong>{rec.person_name || '未匹配人员'}</Text>
@@ -743,24 +744,27 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
         </Space>
       ),
     },
-    { title: '申请类型', dataIndex: 'application_type', width: 170, render: (v) => v || '—' },
+    { title: '申请类型', dataIndex: 'application_type', width: 140, ellipsis: true, render: (v) => v || '—' },
     {
       title: '补贴类型',
       dataIndex: 'subsidy_kind_label',
-      width: 130,
+      width: 108,
       render: (v, rec) => <Tag color={rec.subsidy_kind === 'RECURRING' ? 'blue' : 'default'}>{v}</Tag>,
     },
     {
       title: '补贴金额(元)',
       dataIndex: 'amount',
-      width: 120,
+      width: 112,
       align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v) => <Text strong>¥{v}</Text>,
     },
     {
       title: '发放周期',
       key: 'period',
-      width: 150,
+      width: 138,
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, rec) =>
         rec.subsidy_kind === 'RECURRING'
           ? `${rec.first_payout_month || '—'} 至 ${rec.last_payout_month || '长期'}`
@@ -769,7 +773,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     {
       title: '台账状态',
       dataIndex: 'status_label',
-      width: 140,
+      width: 116,
       render: (label, rec) => (
         <Tag color={SPECIAL_STATUS_COLORS[rec.status] ?? 'default'}>{label}</Tag>
       ),
@@ -777,7 +781,9 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     {
       title: `${month} 领取确认`,
       key: 'monthCheck',
-      width: 140,
+      width: 138,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, rec) => {
         if (rec.subsidy_kind !== 'RECURRING' || rec.status !== 'ACTIVE') {
           return <Text type="secondary">—</Text>;
@@ -798,7 +804,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
     {
       title: '申请理由与状态说明',
       key: 'reason',
-      width: 260,
+      width: 240,
       render: (_, rec) => (
         <ClampedCellText text={[rec.reason, rec.remark, rec.status_note].filter(Boolean).join('｜')} />
       ),
@@ -1040,64 +1046,64 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
         ]}
         actions={headerControls}
         filters={
-          <Row gutter={[12, 12]}>
-            <Col xs={12} sm={8} md={4}>
-              <Card size="small">
+          <Row gutter={[12, 12]} align="stretch">
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="专项补贴有效"
                   value={overview?.special_active_count ?? 0}
                   suffix={`条 / ¥${overview?.special_active_amount ?? '0.00'}`}
-                  styles={{ content: { fontSize: 16 } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4}>
-              <Card size="small">
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="内推奖励(独立)"
                   value={overview?.referral_count ?? 0}
                   suffix={`条 / ¥${overview?.referral_amount ?? '0.00'}`}
-                  styles={{ content: { fontSize: 16 } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4}>
-              <Card size="small">
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="见习补贴有效"
                   value={overview?.internship_active_count ?? 0}
-                  suffix={`人 · 标准 ¥${overview?.internship_monthly_standard ?? '200.00'}/月`}
-                  styles={{ content: { fontSize: 16 } }}
+                  suffix={`人 · 标准 ¥${String(overview?.internship_monthly_standard ?? '200').replace(/\.00$/, '')}/月`}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4}>
-              <Card size="small">
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="小语种通勤资格"
                   value={overview?.commute_eligible_count ?? 0}
                   suffix={`人 · 异常 ${overview?.open_anomaly_count ?? 0}`}
-                  styles={{ content: { fontSize: 16 } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4}>
-              <Card size="small">
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="稳岗当月生效"
                   value={overview?.retention_active_for_month_count ?? 0}
                   suffix={`人 · 待入档 ${overview?.retention_qualified_pending_count ?? 0}`}
-                  styles={{ content: { fontSize: 16 } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4}>
-              <Card size="small">
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="培训补贴"
                   value={overview?.training_payable_count ?? 0}
                   suffix={`条 / ¥${overview?.training_payable_amount ?? '0.00'}`}
-                  styles={{ content: { fontSize: 16 } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
@@ -1256,7 +1262,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                   loading={loading || tabLoading}
                   columns={specialColumns}
                   dataSource={specialData?.items ?? []}
-                  scroll={{ x: 'max-content' }}
+                  scroll={{ x: 1280 }}
                   pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条` }}
                 />
               </div>
@@ -1805,7 +1811,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
             name="dateRange"
             label="审批发起日期范围（留空默认同步所选月份前后窗口）"
           >
-            <DatePicker.RangePicker style={{ width: '100%' }} />
+            <DateRangePicker style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

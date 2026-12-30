@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClampedCellText } from '@mmos/ui';
+import { ClampedCellText, DateRangePicker } from '@mmos/ui';
 import {
   Alert,
   Button,
@@ -1392,7 +1392,7 @@ export function PayrollProfileDetailDrawer({
             </Form.Item>
           )}
           <Form.Item name="date_range" label="生效起止日期" rules={[{ required: true, message: '请选择生效起止日期' }]}>
-            <DatePicker.RangePicker style={{ width: '100%' }} placeholder={['开始日期', '结束日期']} />
+            <DateRangePicker style={{ width: '100%' }} placeholder={['开始日期', '结束日期']} />
           </Form.Item>
           <Form.Item
             name="daily_rate"

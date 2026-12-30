@@ -289,7 +289,7 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
           size="small"
           loading={listState.loading}
           dataSource={listState.data?.items ?? []}
-          scroll={{ x: 'max-content' }}
+          scroll={{ x: 1360 }}
           pagination={{
             current: page,
             pageSize,
@@ -305,17 +305,19 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
           columns={[
             {
               title: '员工',
-              width: 140,
+              width: 136,
+              ellipsis: true,
               render: (_, r) => `${r.person_name}${r.employee_no ? ` (${r.employee_no})` : ''}`,
             },
             {
               title: '原件分类',
-              width: 150,
+              width: 118,
               render: (_, r) => <Tag color="geekblue">{r.doc_type_label}</Tag>,
             },
             {
               title: '实习/涉及期间',
-              width: 195,
+              width: 176,
+              onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
               render: (_, r) =>
                 r.internship_period_start || r.internship_period_end
                   ? `${r.internship_period_start || '—'} ~ ${r.internship_period_end || '—'}`
@@ -323,7 +325,8 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
             },
             {
               title: '追溯归属主体',
-              width: 230,
+              width: 172,
+              ellipsis: true,
               render: (_, r) =>
                 r.company_name ? (
                   <Tag color="blue">{r.company_name}</Tag>
@@ -333,10 +336,11 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
                   </Typography.Text>
                 ),
             },
-            { title: '原件文件名', dataIndex: 'original_file_name', width: 180 },
+            { title: '原件文件名', dataIndex: 'original_file_name', width: 148, ellipsis: true },
             {
               title: '盖章状态',
-              width: 130,
+              width: 104,
+              onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
               render: (_, r) => {
                 const meta = SEAL_STATUS_META[r.seal_status] ?? {
                   label: r.seal_status,
@@ -345,21 +349,22 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
                 return <Tag color={meta.color}>{meta.label}</Tag>;
               },
             },
-            { title: '盖章审批单号', dataIndex: 'seal_approval_ref', width: 150, render: v => v || '—' },
+            { title: '盖章审批单号', dataIndex: 'seal_approval_ref', width: 140, ellipsis: true, render: v => v || '—' },
             {
               title: '上传人 / 时间',
-              width: 170,
+              width: 166,
               render: (_, r) => `${r.uploaded_by_name} · ${formatDateTime(r.created_at)}`,
             },
             {
               title: '操作',
               fixed: 'right',
-              width: 220,
+              width: 200,
               render: (_, r) => (
-                <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+                <div style={{ display: 'inline-flex', gap: 2, whiteSpace: 'nowrap' }}>
                   <Button
                     type="link"
                     size="small"
+                    style={{ paddingInline: 4 }}
                     href={certificatesApi.schoolDocumentFilePath(r.id, 'original')}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -370,6 +375,7 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
                     <Button
                       type="link"
                       size="small"
+                      style={{ paddingInline: 4 }}
                       href={certificatesApi.schoolDocumentFilePath(r.id, 'final')}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -381,6 +387,7 @@ export function SchoolDocumentsTab({ canManage }: { canManage: boolean }) {
                     <Button
                       type="link"
                       size="small"
+                      style={{ paddingInline: 4 }}
                       onClick={() => {
                         sealForm.resetFields();
                         sealForm.setFieldsValue({

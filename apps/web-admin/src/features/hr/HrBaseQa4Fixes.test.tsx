@@ -215,7 +215,7 @@ it('HR-11 & HR-17: ApprovalDetailPage renders salary evidence preview/download l
     expect(screen.queryByText(/浏览器拦截/)).not.toBeInTheDocument();
     expect(anchorClickSpy).not.toHaveBeenCalled();
     expect(revokeUrlSpy).not.toHaveBeenCalled();
-    fireEvent.click(within(previewDialog).getByRole('button', { name: '关 闭' }));
+    fireEvent.click(within(previewDialog).getAllByRole('button', { name: '关闭' }).at(-1)!);
     await waitFor(() => expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-pdf'));
     await waitFor(() => {
       const timelineSection = screen.getByText('事件时间线').nextElementSibling as HTMLElement;

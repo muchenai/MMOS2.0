@@ -286,7 +286,7 @@ export function PersonDetailPage({ id, capabilities, navigate }: { id: number; c
     {!hasCurrentPerson ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <section className="person-detail__card" aria-label="人员资料">
         {row ? <PersonAssignmentSummary row={row} /> : <ResourceState reload={state.reload} />}
-        <PersonDetailTabBoundary><Tabs activeKey={!hasExplicitMissingSubTab && tabs.some(tab => tab.key === selectedTab) ? selectedTab : 'basic'} onChange={setSelectedTab} items={tabs} /></PersonDetailTabBoundary>
+        <PersonDetailTabBoundary><Tabs className="person-detail__tabs" tabBarGutter={16} activeKey={!hasExplicitMissingSubTab && tabs.some(tab => tab.key === selectedTab) ? selectedTab : 'basic'} onChange={setSelectedTab} items={tabs} /></PersonDetailTabBoundary>
       </section>
     </>}
   </div>;

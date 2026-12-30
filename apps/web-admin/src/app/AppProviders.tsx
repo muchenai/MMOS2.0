@@ -6,7 +6,7 @@ import '@mmos/ui/styles.css';
 
 export function AppProviders({ children }: PropsWithChildren) {
   return (
-    <ConfigProvider locale={zhCN} theme={enterpriseTheme}>
+    <ConfigProvider locale={zhCN} theme={enterpriseTheme} button={{ autoInsertSpace: false }}>
       <ThemeVariables />
       <AntdApp>
         {children}

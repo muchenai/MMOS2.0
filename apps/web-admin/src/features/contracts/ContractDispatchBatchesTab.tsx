@@ -205,7 +205,7 @@ export function ContractDispatchBatchesTab({
           rowKey="id"
           loading={listState.loading}
           dataSource={listState.data?.items ?? []}
-          scroll={{ x: 'max-content' }}
+          scroll={{ x: 1080 }}
           pagination={{
             current: page,
             pageSize: 20,
@@ -219,59 +219,63 @@ export function ContractDispatchBatchesTab({
             ),
           }}
           columns={[
-            { title: '批次编号', dataIndex: 'id', width: 96, render: v => `#${v}` },
+            { title: '批次编号', dataIndex: 'id', width: 80, render: v => `#${v}` },
             {
               title: '来源入口',
               dataIndex: 'entry_source',
-              width: 130,
+              width: 112,
               render: (v: string) => ENTRY_LABELS[v] ?? v,
             },
             {
               title: '模板模式',
               dataIndex: 'selection_mode',
-              width: 130,
+              width: 106,
               render: (v: string) => MODE_LABELS[v] ?? v,
             },
             {
               title: '默认模板',
               dataIndex: 'default_template_name',
-              width: 180,
+              width: 152,
+              ellipsis: true,
               render: (v: string) => v || '按规则匹配',
             },
-            { title: '总人数', dataIndex: 'total_count', width: 84 },
+            { title: '总人数', dataIndex: 'total_count', width: 72, align: 'right' },
             {
               title: '进度统计',
-              width: 300,
+              width: 232,
               render: (_, row) => (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  <Tag>排队 {row.queued_count}</Tag>
-                  <Tag color="blue">已发送 {row.dispatched_count}</Tag>
-                  <Tag color="green">已签 {row.signed_count}</Tag>
-                  {row.failed_count > 0 && <Tag color="error">失败 {row.failed_count}</Tag>}
+                  <Tag style={{ marginInlineEnd: 0 }}>排队 {row.queued_count}</Tag>
+                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>已发送 {row.dispatched_count}</Tag>
+                  <Tag color="green" style={{ marginInlineEnd: 0 }}>已签 {row.signed_count}</Tag>
+                  {row.failed_count > 0 && <Tag color="error" style={{ marginInlineEnd: 0 }}>失败 {row.failed_count}</Tag>}
                   {row.needs_review_count > 0 && (
-                    <Tag color="warning">待核对 {row.needs_review_count}</Tag>
+                    <Tag color="warning" style={{ marginInlineEnd: 0 }}>待核对 {row.needs_review_count}</Tag>
                   )}
-                  {row.skipped_count > 0 && <Tag>跳过 {row.skipped_count}</Tag>}
+                  {row.skipped_count > 0 && <Tag style={{ marginInlineEnd: 0 }}>跳过 {row.skipped_count}</Tag>}
                 </div>
               ),
             },
-            { title: '发起人', dataIndex: 'created_by_name', width: 110 },
+            { title: '发起人', dataIndex: 'created_by_name', width: 88, ellipsis: true },
             {
               title: '发起时间',
               dataIndex: 'created_at',
-              width: 165,
+              width: 146,
+              onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+              onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
               render: (v: string) => formatDateTime(v),
             },
             {
               title: '操作',
               key: 'actions',
               fixed: 'right',
-              width: 110,
+              width: 92,
               render: (_, row) => (
                 <div style={{ display: 'inline-flex', whiteSpace: 'nowrap' }}>
                   <Button
                     type="link"
                     size="small"
+                    style={{ paddingInline: 4 }}
                     onClick={() => {
                       retryItemMut.reset();
                       rollbackSourceMut.reset();

@@ -753,12 +753,12 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   ];
 
   const finalResultColumns: ColumnsType<CommissionFinalResultOut> = [
-    { title: '员工编号', dataIndex: 'employee_no', width: 150, fixed: 'left' },
-    { title: '姓名', dataIndex: 'person_name', width: 115, fixed: 'left' },
+    { title: '员工编号', dataIndex: 'employee_no', width: 132, fixed: 'left' },
+    { title: '姓名', dataIndex: 'person_name', width: 92, fixed: 'left', ellipsis: true },
     {
       title: '人员类别',
       dataIndex: 'person_category_label',
-      width: 105,
+      width: 96,
       render: (label, r) => (
         <Tag color={CATEGORY_TAG_COLORS[r.person_category] ?? 'default'}>{label}</Tag>
       ),
@@ -766,27 +766,33 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '财务实得提成',
       dataIndex: 'finance_commission',
-      width: 115,
+      width: 110,
       align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v) => `¥${v}`,
     },
     {
       title: 'Offer月保底',
       dataIndex: 'offer_monthly_guarantee',
-      width: 110,
+      width: 104,
       align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v) => (v ? `¥${v}` : '—'),
     },
     {
       title: '保底截止日',
       dataIndex: 'offer_guarantee_until',
-      width: 110,
+      width: 104,
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v) => v || '—',
     },
     {
       title: '工作日折算',
       key: 'workdays',
-      width: 110,
+      width: 100,
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, r) =>
         r.month_working_days
           ? `${r.guarantee_working_days ?? 0} / ${r.month_working_days} 天`
@@ -795,8 +801,10 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '当月应享保底',
       dataIndex: 'prorated_guarantee',
-      width: 115,
+      width: 116,
       align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v) => (Number(v) > 0 ? `¥${v}` : '—'),
     },
     {
@@ -848,7 +856,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           {
             title: '操作',
             key: 'actions',
-            width: 170,
+            width: 156,
             fixed: 'right' as const,
             render: (_: unknown, r: CommissionFinalResultOut) => (
               <Space size={4} wrap>
@@ -939,7 +947,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           {
             title: '操作',
             key: 'actions',
-            width: 170,
+            width: 184,
             fixed: 'right' as const,
             render: (_: unknown, r: CommissionImportRowOut) => (
               <Space size={4}>
@@ -1377,7 +1385,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                     loading={loading}
                     columns={finalResultColumns}
                     dataSource={resultsData?.items ?? []}
-                    scroll={{ x: 1840 }}
+                    scroll={{ x: 1720 }}
                     pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条核算结果` }}
                   />
                 ) : (

@@ -11,6 +11,7 @@ import {
   Switch,
   Table,
   Tag,
+  Typography,
   message,
 } from 'antd';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -175,9 +176,11 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
       ) : (
         <Table<ContractSigningEntityItem>
           rowKey="id"
+          className="signing-entities-table"
+          rowClassName={row => (row.is_enabled ? 'signing-entity-row--enabled' : 'signing-entity-row--disabled')}
           loading={state.loading}
           dataSource={data?.items ?? []}
-          scroll={{ x: 'max-content' }}
+          scroll={{ x: canManage ? 1690 : 1480 }}
           pagination={false}
           locale={{
             emptyText: (
@@ -185,7 +188,17 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
             ),
           }}
           columns={[
-            { title: '签约公司', dataIndex: 'company_name', width: 210, fixed: 'left' },
+            {
+              title: '签约公司',
+              dataIndex: 'company_name',
+              width: 210,
+              fixed: 'left',
+              render: (name: string, row) => (
+                <Typography.Text strong={row.is_enabled} type={row.is_enabled ? undefined : 'secondary'}>
+                  {name}
+                </Typography.Text>
+              ),
+            },
             {
               title: '启用状态',
               width: 145,
@@ -227,8 +240,19 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
             {
               title: '法大大企业实名认证编号',
               dataIndex: 'fadada_corp_open_id',
-              width: 170,
-              ellipsis: true,
+              width: 220,
+              render: (val: string) =>
+                val ? (
+                  <Typography.Text
+                    copyable={{ text: val, tooltips: ['复制编号', '已复制'] }}
+                    ellipsis={{ tooltip: val }}
+                    style={{ maxWidth: 192 }}
+                  >
+                    {val}
+                  </Typography.Text>
+                ) : (
+                  '—'
+                ),
             },
             { title: '默认公章 ID', dataIndex: 'default_seal_id', width: 150 },
             {

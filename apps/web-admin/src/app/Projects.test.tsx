@@ -397,7 +397,7 @@ it("lifecycle permission loss clears the entire parent project detail", async ()
   fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "项目暂停" }));
   fireEvent.change(screen.getByLabelText("暂停原因"), { target: { value: "等待客户确认" } });
-  fireEvent.click(screen.getByRole("button", { name: "确 定" }));
+  fireEvent.click(screen.getByRole("button", { name: "确定" }));
   await screen.findByText(/已清除页面资料/);
   expect(screen.queryByText("AC202609170001")).not.toBeInTheDocument();
   expect(screen.queryByText("内部备注")).not.toBeInTheDocument();

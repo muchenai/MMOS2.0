@@ -6,7 +6,6 @@ import {
   Card,
   Checkbox,
   Col,
-  DatePicker,
   Descriptions,
   Drawer,
   Form,
@@ -41,7 +40,7 @@ import {
   SyncOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { ClampedCellText, ScrollableListPage } from '@mmos/ui';
+import { ClampedCellText, DatePicker, ScrollableListPage } from '@mmos/ui';
 import { payrollApi, type PayrollSensitiveRevealOut } from './api';
 import {
   socialSecurityApi,
@@ -948,6 +947,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
       {!canManage && overview && <Tag>只读模式</Tag>}
       <DatePicker
         picker="month"
+        format="YYYY-MM"
         allowClear={false}
         aria-label="归属月份"
         value={dayjs(month, 'YYYY-MM')}
@@ -1153,7 +1153,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                     <Input.Search
                       allowClear
                       placeholder="搜索员工姓名 / 工号 / 经办机构"
-                      style={{ width: 240 }}
+                      style={{ width: 280 }}
                       value={profileSearch}
                       onChange={e => setProfileSearch(e.target.value)}
                       onSearch={val => setDebouncedProfileSearch(val)}
@@ -1190,14 +1190,14 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   rowKey="id"
                   loading={profilesLoading}
                   dataSource={profilesData?.items ?? []}
-                  scroll={{ x: 'max-content' }}
+                  scroll={{ x: 1580 }}
                   pagination={{ pageSize: 20, showSizeChanger: false }}
                     columns={[
-                      { title: '工号', dataIndex: 'employee_no', width: 155 },
+                      { title: '工号', dataIndex: 'employee_no', width: 136, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
                       {
                         title: '姓名',
                         dataIndex: 'person_name',
-                        width: 150,
+                        width: 128,
                         render: (name: string, row) => (
                           <Space size={4}>
                             <span>{name}</span>
@@ -1205,13 +1205,13 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                           </Space>
                         ),
                       },
-                      { title: '参保主体', dataIndex: 'payroll_entity_name', width: 160 },
-                      { title: '城市', dataIndex: 'city', width: 85 },
-                      { title: '经办机构', dataIndex: 'agency', width: 130, render: v => v || '—' },
+                      { title: '参保主体', dataIndex: 'payroll_entity_name', width: 144, ellipsis: true },
+                      { title: '城市', dataIndex: 'city', width: 76 },
+                      { title: '经办机构', dataIndex: 'agency', width: 112, ellipsis: true, render: v => v || '—' },
                       {
                         title: '参保状态',
                         dataIndex: 'status',
-                        width: 120,
+                        width: 108,
                         render: (st: string, row) => (
                           <Tag color={PROFILE_STATUS_COLORS[st] || 'default'}>
                             {row.status_label}
@@ -1221,13 +1221,16 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       {
                         title: '参保起始月',
                         dataIndex: 'start_month',
-                        width: 100,
+                        width: 102,
+                        onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                         render: v => v || '—',
                       },
                       {
                         title: '停保月',
                         dataIndex: 'stop_month',
-                        width: 95,
+                        width: 92,
+                        onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                        onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                         render: v => v || '—',
                       },
                       {

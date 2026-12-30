@@ -270,6 +270,10 @@ body {
   align-items: center;
   line-height: 1;
 }
+.erp-topbar-actions .ant-badge .ant-badge-count,
+.erp-topbar-actions .ant-badge .ant-badge-dot {
+  z-index: 1;
+}
 .erp-topbar-divider {
   width: 1px;
   height: 20px;

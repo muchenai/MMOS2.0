@@ -163,115 +163,234 @@ function contractGuidance(row: LocalOnboardingRow) {
   return "合同资料已就绪，可以发起签约。";
 }
 
+type OnboardingAnomalyItem = NonNullable<LocalOnboardingRow["anomalies"]>[number];
+type AnomalyGroup = {
+  kind: OnboardingAnomalyItem["kind"];
+  items: OnboardingAnomalyItem[];
+  state: OnboardingAnomalyItem["state"];
+  priority: boolean;
+  latestDate: string;
+  reasons: string[];
+  handoffBases: string[];
+};
+
+function groupAnomaliesByKind(items: OnboardingAnomalyItem[]): AnomalyGroup[] {
+  const map = new Map<OnboardingAnomalyItem["kind"], OnboardingAnomalyItem[]>();
+  for (const item of items) {
+    const bucket = map.get(item.kind) ?? [];
+    bucket.push(item);
+    map.set(item.kind, bucket);
+  }
+  const groups: AnomalyGroup[] = [];
+  for (const [kind, list] of map.entries()) {
+    const state: OnboardingAnomalyItem["state"] = list.some(i => i.state === "NEEDS_REVIEW")
+      ? "NEEDS_REVIEW"
+      : list.some(i => i.state === "OPEN")
+        ? "OPEN"
+        : "RESOLVED";
+    const latestDate = list.reduce(
+      (max, cur) => (cur.reminder_date && cur.reminder_date > max ? cur.reminder_date : max),
+      list[0]?.reminder_date ?? "",
+    );
+    const reasons = Array.from(new Set(list.map(i => (i.reason ?? "").trim()).filter(Boolean)));
+    const handoffBases = Array.from(new Set(list.map(i => (i.handoff_basis ?? "").trim()).filter(Boolean)));
+    groups.push({
+      kind,
+      items: list,
+      state,
+      priority: list.some(i => i.priority),
+      latestDate,
+      reasons,
+      handoffBases,
+    });
+  }
+  return groups;
+}
+
+function formatRecipientDelivery(anomaly: OnboardingAnomalyItem): { text: string; tone?: string } {
+  const roleLabel = anomalyRoleLabels[anomaly.recipient_role];
+  const target = anomaly.recipient_name ? `${roleLabel}（${anomaly.recipient_name}）` : roleLabel;
+  const dispatches = anomaly.dispatches ?? [];
+  if (!dispatches.length) {
+    return { text: target };
+  }
+  const latestDispatch = dispatches[dispatches.length - 1];
+  const stateText = anomalyDispatchStateLabels[latestDispatch.state] ?? latestDispatch.state;
+  const tone =
+    latestDispatch.state === "BLOCKED" || latestDispatch.state === "FAILED"
+      ? "orange"
+      : latestDispatch.state === "SENT"
+        ? "blue"
+        : undefined;
+  return { text: `${target} · ${stateText}`, tone };
+}
+
 function OnboardingAnomalySection({
   row,
-  busy,
+  busyIds,
   disabled,
   canManage,
   onRecheck,
   onResolve,
 }: {
   row: LocalOnboardingRow;
-  busy?: number;
+  busyIds: Set<number>;
   disabled: boolean;
   canManage: boolean;
-  onRecheck: (id: number) => void;
-  onResolve: (id: number) => void;
+  onRecheck: (ids: number[]) => void;
+  onResolve: (ids: number[]) => void;
 }) {
   const anomalies = row.anomalies ?? [];
   const [expanded, setExpanded] = useState(false);
-  const openCount = anomalies.filter(a => a.state !== "RESOLVED").length;
-  const shouldCollapse = anomalies.length > 1 && !expanded;
-  const latest = anomalies[0];
-  const visibleAnomalies = shouldCollapse ? [] : anomalies;
+  const [resolvedExpanded, setResolvedExpanded] = useState(false);
+  const activeAnomalies = anomalies.filter(a => a.state !== "RESOLVED");
+  const resolvedAnomalies = anomalies.filter(a => a.state === "RESOLVED");
+  const activeGroups = groupAnomaliesByKind(activeAnomalies);
+  const resolvedGroups = groupAnomaliesByKind(resolvedAnomalies);
+  const shouldCollapseActive = activeGroups.length > 1 && !expanded;
+  const latestActive = activeGroups[0];
+  const visibleActiveGroups = shouldCollapseActive ? [] : activeGroups;
+
+  const renderGroupCard = (group: AnomalyGroup) => {
+    const groupIds = group.items.map(i => i.id);
+    const openIds = group.items.filter(i => i.state !== "RESOLVED").map(i => i.id);
+    const isBusy = groupIds.some(id => busyIds.has(id));
+    return (
+      <div key={`${group.kind}-${group.state}`} className="onboarding-anomaly-card">
+        <div className="onboarding-anomaly-card__header">
+          <Space wrap size={[6, 4]}>
+            <Typography.Text strong>{anomalyLabels[group.kind]}</Typography.Text>
+            <Tag color={group.state === "RESOLVED" ? "green" : group.state === "NEEDS_REVIEW" ? "orange" : "red"}>
+              {anomalyStateLabels[group.state]}
+            </Tag>
+            {group.priority && <Tag color="volcano">重点提醒</Tag>}
+            {group.latestDate && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                提醒日期：{group.latestDate}
+              </Typography.Text>
+            )}
+          </Space>
+          {canManage && (
+            <Space size={4} className="onboarding-anomaly-card__actions">
+              <Button size="small" loading={isBusy} disabled={disabled}
+                onClick={() => onRecheck(openIds.length ? openIds : groupIds)}>重新核对</Button>
+              {openIds.length > 0 && (
+                <Popconfirm
+                  title="确认已解决该入职异常？"
+                  description="确认后将停止该项异常提醒，请确保对应问题已实际处理完成。"
+                  okText="确认已解决"
+                  cancelText="取消"
+                  onConfirm={() => onResolve(openIds)}
+                >
+                  <Button size="small" type="link" loading={isBusy} disabled={disabled}>
+                    确认已解决
+                  </Button>
+                </Popconfirm>
+              )}
+            </Space>
+          )}
+        </div>
+        <div className="onboarding-anomaly-card__recipients">
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>通知对象：</Typography.Text>
+          {group.items.map(item => {
+            const info = formatRecipientDelivery(item);
+            return (
+              <Tag key={item.id} color={info.tone} style={{ marginInlineEnd: 0 }}>
+                {info.text}
+              </Tag>
+            );
+          })}
+        </div>
+        {group.handoffBases.length > 0 && (
+          <div className="onboarding-anomaly-card__meta">
+            <span>
+              触发来源：{group.handoffBases.map(b => anomalyHandoffLabels[b] ?? b).join("、")}
+            </span>
+          </div>
+        )}
+        {group.reasons.length > 0 && (
+          <div className="onboarding-anomaly-card__reason">
+            <Typography.Text type="warning">{group.reasons.join("；")}</Typography.Text>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return <section className="onboarding-dialog__panel" aria-label="入职异常提醒">
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <Space wrap size={[6, 4]}>
         <h3 className="onboarding-dialog__heading">入职异常提醒</h3>
-        {anomalies.length > 1 && (
-          <Tag color={openCount > 0 ? "orange" : "green"}>
-            共 {anomalies.length} 条{openCount > 0 ? `（待处理 ${openCount} 条）` : "（已全部解决）"}
+        {activeGroups.length > 0 && (
+          <Tag color="orange">
+            待处理 {activeGroups.length} 类{activeAnomalies.length > activeGroups.length ? `（${activeAnomalies.length} 条通知）` : ""}
           </Tag>
         )}
+        {activeGroups.length === 0 && resolvedAnomalies.length > 0 && (
+          <Tag color="green">已全部解决（{resolvedAnomalies.length} 条）</Tag>
+        )}
       </Space>
-      {anomalies.length > 1 && (
+      {activeGroups.length > 1 && (
         <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => setExpanded(prev => !prev)}>
-          {expanded ? "收起异常提醒" : `展开全部 ${anomalies.length} 条`}
+          {expanded ? "收起异常提醒" : `展开全部 ${activeGroups.length} 类待处理`}
         </Button>
       )}
     </div>
     {!anomalies.length && <Typography.Text type="secondary">暂无异常提醒</Typography.Text>}
-    {shouldCollapse && latest && (
+    {shouldCollapseActive && latestActive && (
       <div className="onboarding-anomaly-card">
         <div className="onboarding-anomaly-card__header">
           <Space wrap size={[6, 4]}>
-            <Typography.Text strong>最新：{anomalyLabels[latest.kind]}</Typography.Text>
-            <Tag color={latest.state === "RESOLVED" ? "green" : latest.state === "NEEDS_REVIEW" ? "orange" : "red"}>
-              {anomalyStateLabels[latest.state]}
+            <Typography.Text strong>最新：{anomalyLabels[latestActive.kind]}</Typography.Text>
+            <Tag color={latestActive.state === "NEEDS_REVIEW" ? "orange" : "red"}>
+              {anomalyStateLabels[latestActive.state]}
             </Tag>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              提醒日期：{latest.reminder_date}
+              提醒日期：{latestActive.latestDate}
             </Typography.Text>
           </Space>
         </div>
-        {latest.reason && (
+        <div className="onboarding-anomaly-card__recipients">
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>通知对象：</Typography.Text>
+          {latestActive.items.map(item => {
+            const info = formatRecipientDelivery(item);
+            return (
+              <Tag key={item.id} color={info.tone} style={{ marginInlineEnd: 0 }}>
+                {info.text}
+              </Tag>
+            );
+          })}
+        </div>
+        {latestActive.reasons.length > 0 && (
           <div className="onboarding-anomaly-card__reason">
-            <Typography.Text type="warning">{latest.reason}</Typography.Text>
+            <Typography.Text type="warning">{latestActive.reasons.join("；")}</Typography.Text>
           </div>
         )}
       </div>
     )}
-    {visibleAnomalies.length > 0 && <div className="onboarding-anomaly-list">
-      {visibleAnomalies.map(anomaly => (
-        <div key={anomaly.id} className="onboarding-anomaly-card">
-          <div className="onboarding-anomaly-card__header">
-            <Space wrap size={[6, 4]}>
-              <Typography.Text strong>{anomalyLabels[anomaly.kind]}</Typography.Text>
-              <Tag color={anomaly.state === "RESOLVED" ? "green" : anomaly.state === "NEEDS_REVIEW" ? "orange" : "red"}>
-                {anomalyStateLabels[anomaly.state]}
-              </Tag>
-              {anomaly.priority && <Tag color="volcano">重点提醒</Tag>}
-              {(anomaly.dispatches ?? []).map(dispatch => (
-                <Tag key={dispatch.id} color={dispatch.state === "BLOCKED" || dispatch.state === "FAILED" ? "orange" : undefined}>
-                  {anomalyDispatchStateLabels[dispatch.state] ?? dispatch.state}
-                </Tag>
-              ))}
-            </Space>
-            {canManage && (
-              <Space size={4} className="onboarding-anomaly-card__actions">
-                <Button size="small" loading={busy === anomaly.id} disabled={disabled}
-                  onClick={() => onRecheck(anomaly.id)}>重新核对</Button>
-                {anomaly.state !== "RESOLVED" && (
-                  <Popconfirm
-                    title="确认已解决该入职异常？"
-                    description="确认后将停止该项异常提醒，请确保对应问题已实际处理完成。"
-                    okText="确认已解决"
-                    cancelText="取消"
-                    onConfirm={() => onResolve(anomaly.id)}
-                  >
-                    <Button size="small" type="link" loading={busy === anomaly.id} disabled={disabled}>
-                      确认已解决
-                    </Button>
-                  </Popconfirm>
-                )}
-              </Space>
-            )}
+    {visibleActiveGroups.length > 0 && (
+      <div className="onboarding-anomaly-list">
+        {visibleActiveGroups.map(renderGroupCard)}
+      </div>
+    )}
+    {resolvedAnomalies.length > 0 && (
+      <div className="onboarding-anomaly-resolved">
+        <Button
+          type="link"
+          size="small"
+          style={{ paddingInline: 0 }}
+          aria-expanded={resolvedExpanded}
+          onClick={() => setResolvedExpanded(prev => !prev)}
+        >
+          {resolvedExpanded ? `收起已解决历史（${resolvedAnomalies.length} 条）` : `已解决历史（${resolvedAnomalies.length} 条）`}
+        </Button>
+        {resolvedExpanded && (
+          <div className="onboarding-anomaly-list" style={{ marginTop: 6 }}>
+            {resolvedGroups.map(renderGroupCard)}
           </div>
-          <div className="onboarding-anomaly-card__meta">
-            <span>接收人：{anomalyRoleLabels[anomaly.recipient_role]}{anomaly.recipient_name ? `（${anomaly.recipient_name}）` : ""}</span>
-            <span>提醒日期：{anomaly.reminder_date}</span>
-            {anomaly.handoff_basis && (
-              <span>触发来源：{anomalyHandoffLabels[anomaly.handoff_basis] ?? anomaly.handoff_basis}</span>
-            )}
-          </div>
-          {anomaly.reason && (
-            <div className="onboarding-anomaly-card__reason">
-              <Typography.Text type="warning">{anomaly.reason}</Typography.Text>
-            </div>
-          )}
-        </div>
-      ))}
-    </div>}
+        )}
+      </div>
+    )}
   </section>;
 }
 
@@ -510,11 +629,12 @@ export function LocalOnboardingPage({
     onboarding_id: String(selected.id),
   });
   const [pendingId, setPendingId] = useState<number>();
-  const [anomalyPendingId, setAnomalyPendingId] = useState<number>();
+  const [anomalyPendingIds, setAnomalyPendingIds] = useState<Set<number>>(() => new Set());
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [preparationOpen, setPreparationOpen] = useState(false);
   const [exitReason, setExitReason] = useState<string>();
   const [selectedBatchRows, setSelectedBatchRows] = useState<Record<number, BatchDispatchSeedPerson>>({});
+  const [singleDispatchSeed, setSingleDispatchSeed] = useState<BatchDispatchSeedPerson | null>(null);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const selectedBatchList = Object.values(selectedBatchRows);
   const [intakeOpen, setIntakeOpen] = useState(false);
@@ -556,7 +676,7 @@ export function LocalOnboardingPage({
     refreshNotice.current = undefined;
     if (!readFailed && notice.selectedId === selectedId && notice.load === load) void message.success?.(notice.text);
   }, [refreshing, readFailed, selectedId, load, message]);
-  const disabled = refreshing || readFailed || pendingId !== undefined || anomalyPendingId !== undefined;
+  const disabled = refreshing || readFailed || pendingId !== undefined || anomalyPendingIds.size > 0;
   const [accountNotice, setAccountNotice] = useState<{ id: number; text: string; prior?: string; checked?: string | null }>();
   async function requestAccount(row: LocalOnboardingRow) {
     if (disabled) return;
@@ -589,18 +709,34 @@ export function LocalOnboardingPage({
     }
   }
 
-  async function processAnomaly(anomalyId: number, action: "recheck" | "resolve") {
-    if (disabled) return;
-    setAnomalyPendingId(anomalyId);
+  function openSingleContractDispatch(row: LocalOnboardingRow) {
+    setSingleDispatchSeed({
+      itemKey: `onboarding-${row.id}`,
+      onboardingId: row.id,
+      personId: row.formal_registration?.person_id ?? null,
+      name: row.person_name || row.recruitment_number || `入职#${row.id}`,
+      employeeNo: row.employee_no || "",
+      scene: "ONBOARDING",
+    });
+    setBatchModalOpen(true);
+  }
+
+  async function processAnomalies(anomalyIds: number[], action: "recheck" | "resolve") {
+    if (disabled || !anomalyIds.length) return;
+    setAnomalyPendingIds(new Set(anomalyIds));
     setError("");
+    let succeededCount = 0;
     try {
-      if (action === "resolve") await hrApi.resolveOnboardingAnomaly(anomalyId);
-      else await hrApi.recheckOnboardingAnomaly(anomalyId);
-      reloadList();
+      for (const anomalyId of anomalyIds) {
+        if (action === "resolve") await hrApi.resolveOnboardingAnomaly(anomalyId);
+        else await hrApi.recheckOnboardingAnomaly(anomalyId);
+        succeededCount += 1;
+      }
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "异常提醒处理失败，请重试。");
     } finally {
-      setAnomalyPendingId(undefined);
+      if (succeededCount > 0) reloadList();
+      setAnomalyPendingIds(new Set());
     }
   }
 
@@ -708,22 +844,22 @@ export function LocalOnboardingPage({
 
   return <EntityListPage title="入职清单" showHeader={false} className="erp-sticky-list" filters={<FilterPanel
     onClear={hasFilters ? resetFilters : undefined}>
-    <Input allowClear aria-label="搜索姓名或编号" placeholder="姓名或编号"
+    <Input allowClear aria-label="搜索姓名或编号" placeholder="姓名或编号" style={{ width: 148 }}
       value={query} onChange={event => setFilters(prev => ({ ...prev, query: event.target.value, page: 1 }))} />
-    <Select allowClear aria-label="办理状态" placeholder="办理状态" style={{ width: 130 }}
+    <Select allowClear aria-label="办理状态" placeholder="办理状态" style={{ width: 112 }}
       value={processingFilter} options={processingOptions.map(value => ({ value }))}
       onChange={value => setFilters(prev => ({ ...prev, processingFilter: value, page: 1 }))} />
-    <Select allowClear aria-label="合同签署情况" placeholder="合同签署情况" style={{ width: 160 }}
+    <Select allowClear aria-label="合同签署情况" placeholder="合同签署情况" style={{ width: 132 }}
       value={contractFilter} options={contractOptions}
       onChange={value => setFilters(prev => ({ ...prev, contractFilter: value, page: 1 }))} />
-    <Select allowClear aria-label="资料完整情况" placeholder="资料完整情况" style={{ width: 170 }}
+    <Select allowClear aria-label="资料完整情况" placeholder="资料完整情况" style={{ width: 136 }}
       value={materialsFilter} onChange={value => setFilters(prev => ({ ...prev, materialsFilter: value, page: 1 }))} options={[
         ...materialStatuses.map(value => ({ value })),
         ...blockerGroups.slice(0, 2).flatMap(group =>
           group.codes.map(value => ({ value, label: blockerLabels[value] })),
         ),
       ]} />
-    <Select allowClear aria-label="需求项目" placeholder="需求项目" style={{ width: 160 }}
+    <Select allowClear aria-label="需求项目" placeholder="需求项目" style={{ width: 136 }}
       value={projectFilter} options={projects.map(value => ({ value }))}
       onChange={value => setFilters(prev => ({ ...prev, projectFilter: value, page: 1 }))} />
     <Button loading={refreshing} onClick={() => refresh("入职清单已刷新")}>刷新</Button>
@@ -731,7 +867,10 @@ export function LocalOnboardingPage({
       <Button
         type="primary"
         disabled={selectedBatchList.length === 0 || selectedBatchList.length > MAX_BATCH_PEOPLE}
-        onClick={() => setBatchModalOpen(true)}
+        onClick={() => {
+          setSingleDispatchSeed(null);
+          setBatchModalOpen(true);
+        }}
       >
         {`批量发送合同 (已选 ${selectedBatchList.length} 人)`}
       </Button>
@@ -822,20 +961,30 @@ export function LocalOnboardingPage({
           <RecruitmentLinkReview row={selected} candidateUrl={candidateUrl} navigate={navigate}
             busy={disabled} onCancel={() => { setRecruitmentReviewOpen(false); setError(""); }}
             onConfirm={() => void simulate(selected, "verify_materials")} />}
-        <Descriptions className="onboarding-dialog__summary" size="small"
-          column={{ xs: 1, sm: 2 }} items={[
-          { key: "recruitment", label: "招聘编号", children: selected.recruitment_number || "—" },
-          { key: "employee", label: "员工编号", children: selected.employee_no || "—" },
-          { key: "training", label: "培训通过日期", children: selected.training_passed_date || "—" },
-          { key: "intent", label: "入职意愿", children: selected.hiring_intent === "DECLINED"
-            ? "已记录不入职" : selected.hiring_confirmed ? "已确认入职" : "待确认" },
-        ]} />
-        <OnboardingAnomalySection row={selected} busy={anomalyPendingId} disabled={disabled} canManage={Boolean(selected.can_manage)}
-          onRecheck={id => void processAnomaly(id, "recheck")}
-          onResolve={id => void processAnomaly(id, "resolve")} />
-        {selected.can_prepare && (preparationOpen
-          ? <OnboardingPreparationPanel key={selected.id} onboardingId={selected.id} busy={disabled} onSaved={reloadList} onCancel={() => setPreparationOpen(false)} />
-          : <Button disabled={disabled} onClick={() => setPreparationOpen(true)}>维护入职意愿和任职信息</Button>)}
+        <section className="onboarding-dialog__summary" aria-label="入职概要">
+          <div className="onboarding-dialog__summary-header">
+            <h3 className="onboarding-dialog__heading">入职概要</h3>
+            {selected.can_prepare && !preparationOpen && (
+              <Button size="small" disabled={disabled} onClick={() => setPreparationOpen(true)}>
+                维护入职意愿和任职信息
+              </Button>
+            )}
+          </div>
+          <Descriptions size="small"
+            column={{ xs: 1, sm: 2 }} items={[
+            { key: "recruitment", label: "招聘编号", children: selected.recruitment_number || "—" },
+            { key: "employee", label: "员工编号", children: selected.employee_no || "—" },
+            { key: "training", label: "培训通过日期", children: selected.training_passed_date || "—" },
+            { key: "intent", label: "入职意愿", children: selected.hiring_intent === "DECLINED"
+              ? "已记录不入职" : selected.hiring_confirmed ? "已确认入职" : "待确认" },
+          ]} />
+        </section>
+        {selected.can_prepare && preparationOpen && (
+          <OnboardingPreparationPanel key={selected.id} onboardingId={selected.id} busy={disabled} onSaved={reloadList} onCancel={() => setPreparationOpen(false)} />
+        )}
+        <OnboardingAnomalySection row={selected} busyIds={anomalyPendingIds} disabled={disabled} canManage={Boolean(selected.can_manage)}
+          onRecheck={ids => void processAnomalies(ids, "recheck")}
+          onResolve={ids => void processAnomalies(ids, "resolve")} />
         <details ref={accountDetailsRef} className="onboarding-account">
           <summary className="onboarding-account__toggle">
             <span className="onboarding-account__heading">
@@ -878,6 +1027,9 @@ export function LocalOnboardingPage({
                 {selected.account_request?.state === "unknown" ? "核对原创建请求" : selected.account.evidence_source ? "重新核对激活" : "办理企业账号"}
               </Button>}
               {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => refresh("账号结果已刷新")}>刷新账号结果</Button>}
+              {navigate && selected.account.status !== "activated" && (
+                <Button {...spaLinkProps("/directory-sync", navigate)}>前往飞书同步中心</Button>
+              )}
               {selected.can_simulate && canAdvance && step?.action === "simulate_account" && selected.account.status !== "activated" &&
                 <Button disabled={disabled} onClick={() => void simulate(selected)}>
                   {selected.account.status === "pending" ? "模拟开通" : "模拟激活"}
@@ -899,7 +1051,44 @@ export function LocalOnboardingPage({
             <Typography.Text strong>待处理</Typography.Text>
             {conditionItems.filter(item => item.pending).map(item => <div className="onboarding-dialog__check" key={item.key}>
               <Typography.Text type="secondary">{item.label}</Typography.Text>
-              <Tag color="orange">{item.detail || "待处理"}</Tag>
+              <Space wrap size={[6, 4]}>
+                <Tag color="orange">{item.detail || "待处理"}</Tag>
+                {item.key === "account" && selected.can_request_account && (
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ paddingInline: 4, height: "auto" }}
+                    disabled={disabled || selected.account_request?.state === "checking" || selected.account_request?.state === "queued"}
+                    onClick={() => {
+                      openAccountDetails();
+                      void requestAccount(selected);
+                    }}
+                  >
+                    办理/核对账号
+                  </Button>
+                )}
+                {item.key === "account" && navigate && (
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ paddingInline: 4, height: "auto" }}
+                    {...spaLinkProps("/directory-sync", navigate)}
+                  >
+                    去飞书同步中心
+                  </Button>
+                )}
+                {item.key === "contract" && canDispatchContracts && !selected.training_terminated_at && !selected.exit && !selected.account.abandoned_at && (
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ paddingInline: 4, height: "auto" }}
+                    disabled={disabled}
+                    onClick={() => openSingleContractDispatch(selected)}
+                  >
+                    去发起电子合同
+                  </Button>
+                )}
+              </Space>
             </div>)}
             {!conditionItems.some(item => item.pending) && <Typography.Text type="secondary">暂无</Typography.Text>}
           </div>
@@ -982,6 +1171,13 @@ export function LocalOnboardingPage({
           {selected.contract_launch.status === "needs_review"
             ? <Alert showIcon type="warning" title={contractGuidance(selected)} />
             : <Typography.Text type="secondary">{contractGuidance(selected)}</Typography.Text>}
+          {canDispatchContracts && selected.contract_status !== "signed" && !selected.training_terminated_at && !selected.exit && !selected.account.abandoned_at && (
+            <div>
+              <Button type="primary" size="small" disabled={disabled} onClick={() => openSingleContractDispatch(selected)}>
+                发起电子合同
+              </Button>
+            </div>
+          )}
           {selected.can_simulate && !selected.account.abandoned_at && <Space wrap>
             {selected.contract_launch.status === "pending" && selected.contract_status === "unknown" && <>
               {selected.account.status === "activated" && selected.contract_launch.missing.includes(contractMaterialsMissing) &&
@@ -998,10 +1194,14 @@ export function LocalOnboardingPage({
               </Button>}
           </Space>}
         </section>
-        {selected.can_request_exit && <Button danger disabled={disabled}
-          onClick={() => { setError(""); setExitReason(""); }}>
-          {selected.hiring_intent == null ? "确认不入职" : "办理退出"}
-        </Button>}
+        {selected.can_request_exit && (
+          <div className="onboarding-dialog__danger-row">
+            <Button danger disabled={disabled}
+              onClick={() => { setError(""); setExitReason(""); }}>
+              {selected.hiring_intent == null ? "确认不入职" : "办理退出"}
+            </Button>
+          </div>
+        )}
       </div>}
     </Modal>}
     {intakeOpen && selected?.material_intake_id &&
@@ -1033,10 +1233,14 @@ export function LocalOnboardingPage({
       <ContractBatchDispatchModal
         open={batchModalOpen}
         entrySource="ONBOARDING_LIST"
-        initialPeople={selectedBatchList}
-        onClose={() => setBatchModalOpen(false)}
+        initialPeople={singleDispatchSeed ? [singleDispatchSeed] : selectedBatchList}
+        onClose={() => {
+          setBatchModalOpen(false);
+          setSingleDispatchSeed(null);
+        }}
         onDispatched={() => {
-          setSelectedBatchRows({});
+          if (!singleDispatchSeed) setSelectedBatchRows({});
+          setSingleDispatchSeed(null);
           reloadList();
         }}
       />

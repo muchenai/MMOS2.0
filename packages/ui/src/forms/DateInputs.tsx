@@ -12,7 +12,8 @@ export function DatePicker({ className, format, showTime, ...props }: PickerProp
   return <AntDatePicker {...props} locale={zhCN.DatePicker}
     className={["mmos-date-picker", className].filter(Boolean).join(" ")}
     classNames={{ popup: { root: "mmos-calendar-popup" } }}
-    showTime={showTime} format={format ?? (showTime ? "YYYY-MM-DD HH:mm:ss" : "YYYY-MM-DD")} />;
+    showTime={showTime}
+    format={format ?? (props.picker === "month" ? "YYYY-MM" : showTime ? "YYYY-MM-DD HH:mm:ss" : "YYYY-MM-DD")} />;
 }
 
 export function DateRangePicker({ className, ...props }: Omit<RangePickerProps, "classNames">) {

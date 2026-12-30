@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, DatePicker, Descriptions, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Descriptions, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import { DateRangePicker } from "@mmos/ui";
 import type { Dayjs } from "dayjs";
 import { useMutation, useResource } from "../projects/useResource";
 import {
@@ -219,7 +220,7 @@ export function CandidateSyncDialog({ permissions, close, refreshCandidates }: {
         </Typography.Text>
         <Form<SyncFormValues> layout="inline" onValuesChange={(_, values) => setFilters(values)} onFinish={submitUnified}>
           {permissions.supplement && <Form.Item name="name" label="姓名"><Input placeholder="姓名或关键字" maxLength={128} allowClear /></Form.Item>}
-          <Form.Item name="arrival" label="人员到岗日期"><DatePicker.RangePicker allowEmpty={[true, true]} /></Form.Item>
+          <Form.Item name="arrival" label="人员到岗日期"><DateRangePicker allowEmpty={[true, true]} /></Form.Item>
           <Space wrap>
             <Button type="primary" htmlType="submit" disabled={awaitingMatch} loading={mutation.pending}>
               {permissions.sync && permissions.supplement ? "开始同步" : permissions.sync ? "按到岗日期同步" : "按条件同步"}

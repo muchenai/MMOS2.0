@@ -16,6 +16,15 @@
     max-height: 65vh;
     overflow: auto;
   }
+  .mmos-calendar-popup .ant-picker-range-arrow {
+    display: none;
+  }
+  .mmos-calendar-popup .ant-picker-panel-layout,
+  .mmos-calendar-popup .ant-picker-month-panel,
+  .mmos-calendar-popup .ant-picker-year-panel,
+  .mmos-calendar-popup .ant-picker-decade-panel {
+    max-width: 100%;
+  }
   .mmos-date-range-popup .ant-picker-panels {
     flex-direction: column;
   }

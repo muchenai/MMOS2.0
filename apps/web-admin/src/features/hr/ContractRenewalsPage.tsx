@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, DatePicker, Descriptions, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { ClampedCellText, EntityListPage, FilterPanel } from '@mmos/ui';
+import { ClampedCellText, DateRangePicker, EntityListPage, FilterPanel } from '@mmos/ui';
 import { formatDateTime } from '../../shared/presentation/dateTime';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 import { employmentTypeLabel } from './employmentTypeLabels';
@@ -274,7 +274,7 @@ function RenewalList({
         onChange={value => onFiltersChange({ page: 1, stage: value || '' })}
         style={{ minWidth: 140 }}
       />
-      <DatePicker.RangePicker
+      <DateRangePicker
         aria-label="原合同到期日期"
         value={pickerDates}
         onChange={value => {
