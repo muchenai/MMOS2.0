@@ -78,6 +78,60 @@ def test_without_quote_pmo_confirms_and_pm_reads_frozen_requirement(signing):
     assert services.signing_todo_count(ctx.other) == 0
 
 
+@pytest.mark.parametrize("role", ("PA", "QA"))
+def test_member_signing_read_is_project_scoped_and_excludes_evidence(signing, settings, role):
+    from tests.granular_helpers import create_ready_actor
+
+    from modules.annotation.models import Project
+
+    ctx = signing
+    actor, person = create_ready_actor(settings, suffix="signing-" + role)
+    assignment = ctx.project.role_assignments.create(role=role, person=person)
+    other = Project.objects.create(
+        project_code="SIGN-OTHER",
+        project_name="其他项目",
+        customer=ctx.customer,
+        pm=ctx.person,
+        is_legacy=False,
+        project_origin="HISTORICAL_IMPORT",
+    )
+    services.ensure_project_signing(ctx.project)
+    assert services.project_signing(actor, ctx.project.pk)["state"] == "PENDING"
+    data = payload(ctx, aidp_project_id="TEST-AIDP")
+    services.update_project_signing(ctx.other, ctx.project.pk, data)
+    detail = services.project_signing(actor, ctx.project.pk)
+    summary = services.project_detail(actor, ctx.project.pk)["signing_summary"]
+    for projection in (summary, detail):
+        assert projection["state"] == "CONFIRMED"
+        assert projection["aidp_project_id"] == "TEST-AIDP"
+        assert not projection["can_manage"] and not projection["can_view_quotation"]
+        assert projection["signing_file_id"] is None and projection["signing_file_name"] == ""
+    assert detail["history"] == []
+    assert detail["evidence_restricted"] is True
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_signing(actor, other.pk)
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_file_access(
+            actor, ctx.project.pk, purpose="SIGNING", file_id=data["signing_file_id"]
+        )
+    with pytest.raises((PermissionDenied, Http404)):
+        services.update_project_signing(actor, ctx.project.pk, data)
+    grant_operation(person, "annotation.view_project", "all")
+    assert not services.project_detail(actor, ctx.project.pk).get("member_only_read")
+    restricted = services.project_signing(actor, ctx.project.pk)
+    assert restricted["evidence_restricted"] is True
+    assert restricted["signing_file_id"] is None and restricted["history"] == []
+    assignment.permission_overrides = {"signing_read": False}
+    assignment.save(update_fields=["permission_overrides"])
+    assert services.project_detail(actor, ctx.project.pk)["signing_summary"] is None
+    with pytest.raises((PermissionDenied, Http404)):
+        services.project_signing(actor, ctx.project.pk)
+    grant_operation(person, "annotation.view_project_signing", "all")
+    full = services.project_signing(actor, ctx.project.pk)
+    assert full["evidence_restricted"] is False
+    assert full["signing_file_id"] == data["signing_file_id"] and full["history"]
+
+
 def test_pmo_todos_created_once_and_closed_for_terminal_project(signing):
     ctx = signing
     services.ensure_project_signing(ctx.project)

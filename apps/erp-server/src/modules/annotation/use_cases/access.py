@@ -17,6 +17,7 @@ from modules.iam.services import (
     project_authorization_summary,
     project_has_permission,
     project_permission_scope,
+    settlement_ledger_operation,
 )
 
 from ..models import Project
@@ -97,12 +98,20 @@ def editable_project_fields(actor, project, authorization):
         actor, project, "update_project_progress", authorization=authorization
     )
     owner = authorization.person_id is not None and authorization.person_id == project.pm_id
+    progress_fields = PROGRESS_FIELDS if progress else ()
+    if progress and project.flow_revision == 7:
+        from .project_startup import _can_submit
+
+        if not _can_submit(actor, project, authorization=authorization):
+            progress_fields = tuple(
+                key for key in PROGRESS_FIELDS if key != "management_document_url"
+            )
     # A scoped progress grant on another project never confers personnel administration.
     # 报价人效 is a PMO basics field that exists only while the effective quote is 计件.
     return [
         *(BASIC_FIELDS if pmo_basics else ()),
         *(QUOTE_FIELDS if pmo_basics and is_piecework_project(project) else ()),
-        *(PROGRESS_FIELDS if progress else ()),
+        *progress_fields,
         *(PEOPLE_FIELDS if pmo_basics or (owner and progress) else ()),
     ]
 
@@ -158,7 +167,7 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             "annotation.manage_project_customers",
         )
         authorization = authorization or project_authorization_summary(
-            actor, permission_codes=source_codes
+            actor, permission_codes=source_codes, check_trial_role=True
         )
         scopes = authorization["scopes"]
         person_id = person_id if person_id is not None else active_person_id(actor)
@@ -202,7 +211,6 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             operations["annotation." + code] = own
         for code in (
             "update_project_progress",
-            "record_trial_result",
             "complete_trial_retrospective",
             "request_trial_recommendation",
             "request_trial_secondment",
@@ -221,9 +229,10 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
             "edit_project_basics",
             "reassign_project",
             "start_trial_retrospective",
-            "correct_trial_result",
         ):
             operations["annotation." + code] = manager and change
+        for code in ("record_trial_result", "correct_trial_result"):
+            operations["annotation." + code] = change and authorization["pmo_member"]
         for code in ("approve_application", "return_application"):
             operations["annotation." + code] = authorization["reviewer_eligible"]
         operations["annotation.direct_create_project"] = bool(authorization["direct_eligibility"])
@@ -242,7 +251,14 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
                 code: bool(allowed)
                 for code, allowed in operation_capability_scopes(
                     actor,
-                    [code for code in catalog if business_permission_dependencies(code)],
+                    # Ledger reads lost their 查看项目 dependency (FIN-019) but keep their
+                    # legacy settlement mapping, so they stay in this adapter-owned list.
+                    [
+                        code
+                        for code in catalog
+                        if business_permission_dependencies(code)
+                        or settlement_ledger_operation(code)
+                    ],
                     authorization=authorization,
                 ).items()
             }
@@ -382,7 +398,9 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         )
         operations.update(cash_operation_capabilities(scopes, granular=False))
         return operations
-    authorization = authorization or project_authorization_summary(actor, granular=True)
+    authorization = authorization or project_authorization_summary(
+        actor, granular=True, check_trial_role=True
+    )
     scopes = authorization["scopes"]
     owners = {
         "all": {"self", "other"},
@@ -447,6 +465,8 @@ def operation_capabilities(actor, *, authorization=None, person_id=None):
         operations[code] = bool(allowed)
     for code in ("annotation.approve_application", "annotation.return_application"):
         operations[code] &= authorization["reviewer_eligible"]
+    for code in ("annotation.record_trial_result", "annotation.correct_trial_result"):
+        operations[code] &= authorization["pmo_member"]
     # Assignment scopes cannot be flattened into owner-only scopes. This only
     # enables an entry; application_operation rechecks the concrete pending task.
     for code in (
@@ -510,6 +530,7 @@ def capabilities(actor):
     authorization = project_authorization_summary(
         actor,
         granular=granular,
+        check_trial_role=True,
         permission_codes=(
             "annotation.assign_application_pm",
             "annotation.create_subproject",
@@ -626,9 +647,11 @@ def capabilities(actor):
         from .member_permissions import member_permissions_by_project
 
         member_grants = member_permissions_by_project(actor)
+        result["can_initiate_member_acceptance"] = any(
+            "acceptance" in keys for keys in member_grants.values()
+        )
         result["can_view_member_trials"] = any(
-            {"trial_read", "trial_pass", "trial_fail", "trial_review"} & keys
-            for keys in member_grants.values()
+            {"trial_read", "trial_review"} & keys for keys in member_grants.values()
         )
         if not result["can_view_projects"]:
             result["can_view_projects"] = any(
@@ -992,7 +1015,9 @@ def project_result(
         project.project_type == "SUBPROJECT" and project.requires_trial is None
     ):
         result["can_view_trial"] = False
-    elif member_actions & {"trial_read", "trial_pass", "trial_fail", "trial_review"}:
+    elif "trial_read" in member_actions or (
+        "trial_review" in member_actions and project.status in {"TRIAL_FAILED", "RETROSPECTIVE"}
+    ):
         result["can_view_trial"] = True
     if member_actions and not permitted(
         actor, "annotation.view_project", owner_person_id=project.pm_id
@@ -1000,7 +1025,8 @@ def project_result(
         result["member_only_read"] = True
         # Unstructured import evidence and source documents have no field-level projection.
         result["historical_import_metadata"] = {}
-        result["management_document_url"] = ""
+        if "management_link" not in member_actions:
+            result["management_document_url"] = ""
         result["company_snapshot"] = None
         if result["parent"] and result["parent"]["project_id"] is None:
             result["parent"] = None

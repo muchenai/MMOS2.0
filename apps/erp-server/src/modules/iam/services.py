@@ -50,7 +50,10 @@ from .cli_admin import (
     cli_sensitive_result as cli_sensitive_result,
 )
 from .models import FeishuIdentity, LoginGrant, OAuthAttempt, User, UserPersonLink
-from .permission_catalog import business_permission_dependencies  # noqa: F401
+from .permission_catalog import (  # noqa: F401
+    business_permission_dependencies,
+    settlement_ledger_operation,
+)
 from .read_scope import authorization_read_scope as authorization_read_scope
 from .read_scope import invalidate_read_scope as invalidate_read_scope
 from .read_scope import memoized_read as memoized_authorization_read  # noqa: F401
@@ -642,6 +645,7 @@ from .use_cases.finance_authorization import (  # noqa: E402, F401
     finance_field_access,
     finance_workspace_allowed,
     require_finance_fields,
+    require_finance_resource,
     require_finance_workspace,
 )
 from .use_cases.finance_permission_conversion import (  # noqa: E402, F401

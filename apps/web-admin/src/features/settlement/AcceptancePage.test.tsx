@@ -227,6 +227,19 @@ it("exposes tax details and tax correction inside the detail modal in GRANULAR m
   expect(within(modal).queryByText("— 至 —")).not.toBeInTheDocument();
 });
 
+it("uses the selected project's delegation for acceptance creation and submission", async () => {
+  const caps = { ...EMPTY_CAPABILITIES, can_initiate_member_acceptance: true, operations: { "annotation.view_project": true } };
+  get.mockImplementation(async (path: string) => ok(path.endsWith("/projects/{project_id}")
+    ? { ...projectFixture, project_id: 7, project_name: "授权项目", can_create_acceptance: true, member_actions: ["acceptance"] }
+    : path.endsWith("/project-options") ? { count: 1, items: [{ id: 7, label: "P7 · 授权项目" }] }
+    : { count: 0, items: [] }));
+  render(<AppProviders><AcceptancePage capabilities={caps} canCreate canView={false} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(screen.getByRole("button", { name: "发起验收" }));
+  fireEvent.mouseDown(within(await screen.findByRole("dialog")).getByRole("combobox", { name: "项目" }));
+  fireEvent.click(await screen.findByText("P7 · 授权项目"));
+  expect(await screen.findByRole("button", { name: "提交验收" })).toBeInTheDocument();
+});
+
 it("shows a modal with reselect action when the selected project cannot create an acceptance", async () => {
   const caps = { ...EMPTY_CAPABILITIES, operations: { "annotation.create_acceptance": true } };
   get.mockImplementation(async (path: string) => ok(path.endsWith("/projects/{project_id}")
@@ -289,4 +302,66 @@ it("aligns draft 查看详情 button flush left with 编辑批次 and 提交验�
   expect(viewBtn).toHaveStyle({ paddingInline: "0px" });
   expect(screen.getByRole("button", { name: "编辑批次" })).toBeVisible();
   expect(screen.getByRole("button", { name: "提交验收" })).toBeVisible();
+});
+
+it("formats declared amounts with thousand separators, prevents invoice status wrapping, and unifies action link styling (UI-C06)", () => {
+  const rows: Acceptance[] = [
+    {
+      ...batch,
+      acceptance_id: 21,
+      workflow_version: 2,
+      amount: "8000.00",
+      status: "DRAFT",
+      invoice_status: "NOT_APPLICABLE",
+      can_edit: true,
+      can_submit: true,
+      can_withdraw: false,
+    },
+    {
+      ...batch,
+      acceptance_id: 22,
+      workflow_version: 2,
+      amount: "17280.00",
+      status: "SUBMITTED",
+      invoice_status: "PENDING",
+      can_edit: false,
+      can_submit: false,
+      can_withdraw: true,
+    },
+  ];
+  const { container } = render(
+    <AppProviders>
+      <AcceptanceTable
+        items={rows}
+        navigate={vi.fn()}
+        onSelect={vi.fn()}
+        onChanged={vi.fn()}
+        onDenied={vi.fn()}
+      />
+    </AppProviders>,
+  );
+  expect(screen.getByText("8,000.00")).toBeVisible();
+  expect(screen.getByText("17,280.00")).toBeVisible();
+  expect(screen.queryByText("8000.00")).not.toBeInTheDocument();
+  expect(screen.queryByText("17280.00")).not.toBeInTheDocument();
+
+  const invoiceStatus = screen.getByText("未产生开票申请");
+  expect(invoiceStatus).toHaveStyle({ whiteSpace: "nowrap" });
+  const cols = Array.from(container.querySelectorAll("colgroup col"));
+  expect(cols.some(col => (col as HTMLElement).style.width === "144px")).toBe(true);
+
+  const actionContainers = container.querySelectorAll(".acceptance-row-actions");
+  expect(actionContainers).toHaveLength(2);
+  for (const box of actionContainers) {
+    expect(box).not.toHaveClass("ant-space-vertical");
+  }
+  for (const button of [
+    ...screen.getAllByRole("button", { name: "查看详情" }),
+    screen.getByRole("button", { name: "编辑批次" }),
+    screen.getByRole("button", { name: "提交验收" }),
+    screen.getByRole("button", { name: "撤回验收" }),
+  ]) {
+    expect(button).toHaveClass("ant-btn-link");
+    expect(button).toHaveStyle({ paddingInline: "0px" });
+  }
 });

@@ -42,6 +42,10 @@ PERM_VIEW_COMMISSION_LEDGERS = "payroll.view_commission_ledgers"
 PERM_MANAGE_COMMISSION_LEDGERS = "payroll.manage_commission_ledgers"
 PERM_VIEW_SOCIAL_SECURITY = "payroll.view_social_security"
 PERM_MANAGE_SOCIAL_SECURITY = "payroll.manage_social_security"
+PERM_VIEW_COST_GRADE_STANDARDS = "payroll.view_cost_grade_standards"
+PERM_MANAGE_COST_GRADE_STANDARDS = "payroll.manage_cost_grade_standards"
+PERM_VIEW_COST_GRADE_MAPPINGS = "payroll.view_cost_grade_mappings"
+PERM_PUBLISH_COST_GRADE_REEVALUATION = "payroll.publish_cost_grade_reevaluation"
 
 ALL_PAYROLL_FOUNDATION_PERMS = (
     *sorted(COMPLETION_CODES),
@@ -64,6 +68,10 @@ ALL_PAYROLL_FOUNDATION_PERMS = (
     PERM_MANAGE_COMMISSION_LEDGERS,
     PERM_VIEW_SOCIAL_SECURITY,
     PERM_MANAGE_SOCIAL_SECURITY,
+    PERM_VIEW_COST_GRADE_STANDARDS,
+    PERM_MANAGE_COST_GRADE_STANDARDS,
+    PERM_VIEW_COST_GRADE_MAPPINGS,
+    PERM_PUBLISH_COST_GRADE_REEVALUATION,
 )
 
 

@@ -75,8 +75,28 @@ def summary(ctx, project):
     return read(ctx, f"/projects/{project.pk}/member-financial-summary")
 
 
+def test_default_cash_grants_follow_current_project_pm(member, settings):
+    member.pm.is_superuser = False
+    member.pm.save(update_fields=["is_superuser"])
+    grant_operation(member.project.pm, "annotation.delegate_project_member_invoice", "self")
+    item = summary(member, member.project)
+    assert Decimal(item["invoiced_amount"]) == Decimal("80")
+    assert item["received_amount"] is None
+    assert member.client.get(BASE + "/cash-journal").status_code in {403, 404}
+    _, next_pm = create_ready_actor(settings, suffix="new-cash-pm")
+    grant_operation(next_pm, "annotation.delegate_project_member_receipt", "self")
+    Project.objects.filter(pk=member.project.pk).update(pm=next_pm)
+    switched = summary(member, member.project)
+    assert switched["invoiced_amount"] is None
+    assert Decimal(switched["received_amount"]) == Decimal("10")
+    weekly = read(member, f"/operations/reports/{member.report.pk}")
+    assert weekly["financial_summary"]["invoiced_amount"] is None
+    assert Decimal(weekly["financial_summary"]["received_amount"]) == Decimal("10")
+
+
 def test_assignment_opens_read_only_reporting_and_progress_without_amounts(member):
     ctx = member
+    allow(ctx, ctx.project)
     caps = read(ctx, "/operations/capabilities")
     assert caps["can_view"] and not caps["can_submit"] and not caps["can_comment"]
     assert not caps["can_view_cash"] and not caps["is_finance"]

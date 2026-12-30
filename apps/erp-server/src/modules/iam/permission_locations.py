@@ -49,9 +49,9 @@ MENU_PAGES = (
         entry=(
             (FIN, "annotation.view_cash_journal"),
             (FIN, "annotation.view_bank_accounts"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_invoice"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_receivable"),
+            (FIN, "annotation.view_settlement_invoice"),
+            (FIN, "annotation.view_settlement_receipt"),
+            (FIN, "annotation.view_settlement_receivable"),
             (FIN, "integration.view_finance_approval"),
         ),
         note=(
@@ -158,8 +158,8 @@ MENU_PAGES = (
         "/finance/customers",
         labels=("客户台账",),
         entry=(
-            (FIN, "annotation.view_customers"),
-            (FIN, "annotation.create_customer"),
+            ("annotation.view_customers",),
+            ("annotation.create_customer",),
             ("annotation.view_project",),
             ("annotation.view_acceptance",),
             ("annotation.approve_acceptance",),
@@ -169,7 +169,7 @@ MENU_PAGES = (
             ("annotation.manage_customer_visits",),
             ("annotation.manage_project_customers",),
         ),
-        note="有财务入口且可查看或新增客户时显示「客户管理」，否则满足其余条件时显示「客户台账」。",
+        note="可查看完整资料或新增客户时显示「客户管理」，仅有摘要权限时显示「客户台账」。",
     ),
     MenuPage(
         "recruitment",
@@ -255,15 +255,15 @@ MENU_PAGES = (
         "invoices",
         ("财务", "开票与回款", "开票"),
         "/invoices",
-        entry=((FIN, "annotation.view_project", "annotation.view_settlement_invoice"),),
+        entry=((FIN, "annotation.view_settlement_invoice"),),
     ),
     MenuPage(
         "receipts",
         ("财务", "开票与回款", "回款"),
         "/receipts",
         entry=(
-            (FIN, "annotation.view_project", "annotation.view_settlement_receipt"),
-            (FIN, "annotation.view_project", "annotation.view_settlement_receivable"),
+            (FIN, "annotation.view_settlement_receipt"),
+            (FIN, "annotation.view_settlement_receivable"),
         ),
     ),
     MenuPage(
@@ -294,7 +294,12 @@ MENU_PAGES = (
         "position_costs",
         ("财务", "岗位成本"),
         "/position-costs",
-        entry=((FIN, "payroll.view_position_costs"), (FIN, "payroll.view_current_position_costs")),
+        entry=(
+            (FIN, "payroll.view_position_costs"),
+            (FIN, "payroll.view_current_position_costs"),
+            ("payroll.view_cost_grade_standards",),
+            ("payroll.view_cost_grade_mappings",),
+        ),
     ),
     MenuPage(
         "payroll_entities",
@@ -391,6 +396,7 @@ MENU_PAGES = (
         ("组织管理", "组织与职位维护"),
         "/organization",
         entry=(
+            ("organization.view_companies",),
             ("organization.view_departments",),
             ("organization.view_positions",),
             ("organization.view_work_locations",),
@@ -478,10 +484,12 @@ OBJECT_PLACEMENTS = {
     "part_time_settlement": Placement("finance_approvals", "项目付款"),
     "person": Placement("people"),
     "person_dashboard": Placement("workbench", "人事看板页签"),
-    "person_link": Placement("people", "人员详情 · 账号关联"),
+    # 独立的身份关联页已于 5b74d55e 下线；页面上的关联走「身份与登录」，由同步权限控制。
+    "person_link": Placement("people", "无页面按钮 · 仅接口或 CLI 关联账号"),
     "personnel_schedule": Placement("project_people", also=("intern_pool",)),
     "position": Placement("organization", "职位"),
     "position_cost": Placement("position_costs"),
+    "cost_grade_config": Placement("position_costs", "成本级别与岗位映射配置"),
     "payroll_entity": Placement("payroll_entities"),
     "salary_profile": Placement("payroll_profiles", also=("people",)),
     "payroll_bank_card": Placement("payroll_profiles", "发薪卡变更", ("people",)),

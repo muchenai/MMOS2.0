@@ -6,7 +6,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from tests import test_granular_project_operations as operations
 
-from granular_helpers import create_ready_actor, grant_operation
+from granular_helpers import bind_project_pmo, create_ready_actor, grant_operation
 from modules.annotation import services
 from modules.annotation.use_cases.applications import _application_result
 from modules.annotation.use_cases.catalog import requirement_result
@@ -48,6 +48,8 @@ def test_submit_ready_application_does_not_query_per_candidate_user(ctx, setting
 
 @pytest.mark.parametrize("kind", ["requirement", "application", "trial"])
 def test_default_write_response_projection_uses_fresh_bounded_authorization(ctx, kind):
+    if kind == "trial":
+        bind_project_pmo(ctx.person)
     operations.grant(
         ctx,
         "view_all_requirements",

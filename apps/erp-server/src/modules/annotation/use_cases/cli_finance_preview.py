@@ -41,10 +41,12 @@ from .access import project_for_actor
 from .billing_closure import financial_status_allowed
 from .operations import cash_business_links, cash_commands, cash_queries, invoice_receipts
 from .settlement_access import require_operation
+from .settlement_scope import project_scoped_settlements
 
 ZERO = Decimal("0.00")
 
 
+@project_scoped_settlements()
 def authorize_plan(actor, command_id, params, impact):
     """Authorize saved and current associations without first-write eligibility checks."""
     from django.core.exceptions import PermissionDenied
@@ -97,9 +99,12 @@ def authorize_plan(actor, command_id, params, impact):
         project_ids.add(debt.project_id)
         invoice_ids.add(debt.invoice_allocation.invoice_id)
     for invoice_id in invoice_ids:
-        get_object_or_404(
+        invoice = get_object_or_404(
             group_invoices.group_invoice_rows(actor, authorization=authorization), pk=invoice_id
         )
+        # The 开票/回款 pages no longer need 查看项目 (FIN-019); CLI finance commands still
+        # require it for every project the invoice covers, as their previews already do.
+        project_ids.update(_invoice_project_ids(invoice))
     for project_id in project_ids:
         project = project_for_actor(actor, project_id)
         require_operation(actor, project, "annotation.view_settlement_invoice")
@@ -110,6 +115,14 @@ def authorize_plan(actor, command_id, params, impact):
                 AcceptanceBatch, pk=params["allocations"][0]["batch_id"]
             ).project_id
         inspect_file_reference(actor, params["invoice_file_id"], project_id=owner_id, write=False)
+
+
+def _invoice_project_ids(invoice):
+    ids = {invoice.project_id} if invoice.project_id else set()
+    for source in (invoice.group, invoice.billing_application):
+        if source is not None:
+            ids.update(source.members.values_list("batch__project_id", flat=True))
+    return ids
 
 
 def _rows(query, lock):
@@ -254,6 +267,7 @@ def _facts(project_ids, *, group_id=None, entry_id=None, invoice_ids=()):
     ).hexdigest()
 
 
+@project_scoped_settlements()
 def preview(actor, command_id, params, *, lock=False):
     from ..cash_schemas import CashAllocationAppend, CashEntryCreate
     from ..cli_finance import INPUTS, RETIRED

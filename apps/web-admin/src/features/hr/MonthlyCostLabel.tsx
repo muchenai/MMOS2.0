@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Button, DatePicker, Select, Space, Tag } from 'antd';
+import { Alert, Button, DatePicker, Input, Popconfirm, Select, Space, Tag } from 'antd';
 import dayjs from 'dayjs';
 import { erpApi } from '../../shared/api/client';
 import { ApiError, result, type Schema } from '../projects/api';
@@ -30,6 +30,7 @@ export function MonthlyCostLabel(props: Props) {
 function LabelEditor({ personId, record, options, reload, deny, close }: Props & { close: () => void }) {
   const [month, setMonth] = useState(record.month.slice(0, 7));
   const [selection, setSelection] = useState<string>();
+  const [reason, setReason] = useState('');
   const date = `${month}-01`;
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month >= '2026-12';
   const history = useResource(useCallback((signal: AbortSignal) => validMonth && date !== record.month
@@ -42,6 +43,18 @@ function LabelEditor({ personId, record, options, reload, deny, close }: Props &
   const mutation = useMutation(deny);
   const stale = mutation.error instanceof ApiError && mutation.error.status === 409;
   const refresh = () => { close(); reload(); };
+  const needsConfirmation = effective?.requires_functional_confirmation;
+  const canSave = effective && selected && selected !== effective.label && reason.trim().length >= 5 && !stale;
+  const save = (confirmed: boolean) => {
+    if (!canSave) return;
+    return mutation.run(() => result(erpApi.PUT('/api/v1/hr/people/{person_id}/monthly-cost-label', {
+      params: { path: { person_id: personId } },
+      body: {
+        month: date, expected_version: effective.version, label: selected, reason: reason.trim(),
+        ...(confirmed && { confirm_functional_override: true }),
+      },
+    })), refresh);
+  };
   return <Space orientation="vertical">
     <Space wrap>
       <DatePicker
@@ -57,14 +70,18 @@ function LabelEditor({ personId, record, options, reload, deny, close }: Props &
         onChange={value => {
           setMonth(value ? value.format('YYYY-MM') : '');
           setSelection(undefined);
+          setReason('');
         }}
       />
       <Select aria-label="选择成本标签" placeholder="请选择成本级别" virtual={false} style={{ minWidth: 156 }} value={selected || undefined}
         onChange={setSelection} disabled={!effective || mutation.pending || stale} options={options.map(label => ({ value: label, label }))} />
-      <Button type="primary" size="small" loading={mutation.pending} disabled={!effective || !selected || selected === effective.label || stale}
-        onClick={() => effective && selected && void mutation.run(() => result(erpApi.PUT('/api/v1/hr/people/{person_id}/monthly-cost-label', {
-          params: { path: { person_id: personId } }, body: { month: date, expected_version: effective.version, label: selected },
-        })), refresh)}>保存</Button>
+      <Input aria-label="纠错原因" placeholder="纠错原因（5–200 字）" maxLength={200} value={reason}
+        disabled={!effective || mutation.pending || stale} onChange={event => setReason(event.target.value)} />
+      <Popconfirm title="确认维护职能人员成本级别？" description="职能人员通常不分级，仅限追溯历史交付错账。"
+        disabled={!needsConfirmation || !canSave} okText="确认保存" cancelText="取消" onConfirm={() => save(true)}>
+        <Button type="primary" size="small" loading={mutation.pending} disabled={!canSave}
+          onClick={needsConfirmation ? undefined : () => void save(false)}>保存</Button>
+      </Popconfirm>
       <Button size="small" disabled={mutation.pending} onClick={close}>取消</Button>
     </Space>
     {date !== record.month && history.error && <Alert type="error" title={history.error.message} action={<Button onClick={history.reload}>重试</Button>} />}

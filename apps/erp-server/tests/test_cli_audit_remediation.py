@@ -212,12 +212,12 @@ def test_plan_projection_redacts_sensitive_params_and_rehydrate_preserves_unset(
     assert projected["params"]["taxpayer_id"] == "***"
     assert projected["params"]["daily_cost"] == "***"
 
-    rehydrated_cost = rehydrate_params(
-        MonthlyCostLabelSaveCliInput,
-        {"person_id": 7, "month": "2026-12-01", "label": "CORE", "expected_version": 1},
-    )
-    assert isinstance(rehydrated_cost["month"], date)
-    assert rehydrated_cost["month"] == date(2026, 12, 1)
+    cost_params = {"person_id": 7, "month": "2026-12-01", "label": "L1", "expected_version": 1}
+    with pytest.raises(ValidationError, match="reason"):
+        rehydrate_params(MonthlyCostLabelSaveCliInput, cost_params)
+    cost_params["reason"] = "更正人员成本等级"
+    rehydrated_cost = rehydrate_params(MonthlyCostLabelSaveCliInput, cost_params)
+    assert rehydrated_cost == {**cost_params, "month": date(2026, 12, 1)}
 
     partial_update = rehydrate_params(
         PersonUpdateCliInput,

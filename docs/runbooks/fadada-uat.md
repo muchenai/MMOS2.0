@@ -81,10 +81,11 @@ MMOS 入职办理
 POST /api/v1/integrations/fadada/sign-task-events
 ```
 
-- 入参接受 `application/x-www-form-urlencoded`（`event` + `bizContent`）和 JSON 两种形态，只需要能取到 `signTaskId`。
+- 保存通知地址时，法大大发送带签名的 `notifyUrlVerify` 表单。验签通过且 `bizContent` 中的 `code` 为字符串 `10000`、不含任务号时，返回 HTTP 200 和 `success`，不查合同、不投递任务。
+- 正式应用配置 `FADADA_APP_ID` 和 `FADADA_APP_SECRET` 后，校验请求和业务通知都需要 FASC v5.1 签名。业务通知从已验签的 `bizContent` 对象读取任务号。
 - 命中合同后发布一次 `followup_only` 跟进任务，由 worker 重新调用 `/sign-task/get-detail` 拿权威状态；**回调本身从不写合同状态**，伪造或重放最多造成一次多余的查询。
-- 配置 `FADADA_CALLBACK_TOKEN` 后，请求必须带 `X-FADADA-Callback-Token` 或表单字段 `token`，比较使用常量时间；不配置则只按任务号匹配。
-- 响应固定为 `{"code":"100000","msg":"success"}`，避免法大大重复重推。
+- 配置 `FADADA_CALLBACK_TOKEN` 后，包括地址校验在内的请求还必须带 `X-FADADA-Callback-Token` 或表单字段 `token`。仅旧式业务通知在未配置应用密钥且未提供 FASC 头时可单独使用令牌。
+- 成功响应为 `{"code":"100000","msg":"success"}`。验签或令牌不符返回 401，业务内容格式错误或校验包混入任务号返回 400。
 
 需要在公网 HTTPS 暴露该路径时，用反向代理只放行这一个路径，不要顺带暴露 `/api/v1/hr/`。不接回调也可以，Beat 每 300 秒扫一次在途任务。
 

@@ -198,6 +198,17 @@ def test_real_bank_receipt_can_be_reallocated_after_price_drop(actor, account, d
     assert receipt.amount == Decimal("100.00")
     services.quotation_adjustment_resolve(actor, fix.pk, command)
     assert services.cash_entry(actor, entry.pk)["unallocated_amount"] == "0.00"
+    entry.refresh_from_db()
+    with pytest.raises(HttpError, match="剩余未关联金额"):
+        services.cash_append_allocations(
+            actor,
+            entry.pk,
+            dict(
+                version=entry.version,
+                idempotency_key="cannot-reuse-resolved-cash",
+                allocations=[dict(receivable_id=debts[0].pk, amount="1.00")],
+            ),
+        )
     expected = "180.00" if method == "REFUND" else "200.00"
     assert services.bank_balances(actor)["total_balance"] == expected
     assert resolve(pmo, fix).status_code == 200

@@ -93,7 +93,7 @@ export function MonthHistory({
           render: formatDateTime,
         },
         { title: "方式", dataIndex: "kind", render: monthChangeKind },
-        { title: "状态", render: (_, row) => row.is_replaced ? "已替代" : monthStatus(row.status) },
+        { title: "状态", render: (_, row) => row.is_replaced ? "已替代" : monthStatus(row.status, row.error_count) },
         {
           title: "有效/异常",
           render: (_, row) => `${row.valid_count}/${row.error_count}`,

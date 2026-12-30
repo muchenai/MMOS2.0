@@ -3,6 +3,7 @@ import { financeTable } from "../../shared/finance/FinanceTable";
 import { useProjectFinancialRead } from "../../shared/finance/projectFinancialContext";
 import { canUseObjectAction } from "../projects/permissions";
 import { ReverseButton } from "./ReverseButton";
+import { allocationReversalFacts } from "./reversalFacts";
 import { financeAllowed, projectFinancialResponse } from "../../shared/finance/fieldAccess";
 const Table = financeTable("receipt");
 import { Descriptions, Tag, Typography } from "antd";
@@ -31,7 +32,7 @@ export function ReceiptDetail({ receipt: sourceReceipt, capabilities, onChanged,
       ], projectRead)} /><Typography.Title level={5}>应收核销明细</Typography.Title><Table rowKey="id" pagination={false} size="small" dataSource={receipt.allocations} locale={{ emptyText: "暂无核销记录" }} columns={[{ title: "发票", dataIndex: "invoice_no" }, { title: "批次", dataIndex: "batch_title" }, { title: "核销金额（元）", dataIndex: "amount" }, { title: "状态", dataIndex: "status", render: status }, { title: "历史冲销原因", dataIndex: "reason" },
         ...(canRelease && receipt.allocations.some(line => line.can_reverse) ? [{
           title: "操作",
-          render: (_: unknown, line: Receipt["allocations"][number]) => <ReverseButton kind="allocation" allowed={line.can_reverse} id={line.id} version={line.version} onChanged={onChanged} onDenied={onDenied} />,
+          render: (_: unknown, line: Receipt["allocations"][number]) => <ReverseButton kind="allocation" internalTransfer={receipt.source_kind === "INTERNAL_TRANSFER"} allowed={line.can_reverse} id={line.id} version={line.version} facts={allocationReversalFacts(line, receipt)} onChanged={onChanged} onDenied={onDenied} />,
         }] : []),
       ]} /></>;
 }

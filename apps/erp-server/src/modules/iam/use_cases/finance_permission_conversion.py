@@ -22,6 +22,7 @@ from ..finance_field_catalog import (
     FINANCE_FIELDS,
     FINANCE_PERMISSION_CODES,
     FINANCE_PERMISSION_FIELDS,
+    FINANCE_WORKSPACE,
 )
 from ..models import (
     AuthorizationBinding,
@@ -37,7 +38,6 @@ from .finance_authorization import FinanceAuthorization, finance_field_access
 from .lifecycle_access import person_access_ended
 
 RECEIPT_KEY = "finance_field_permissions_v1"
-GATE = "iam.access_finance"
 MAX_NEW_SCOPES = 10000
 COPY_FIELDS = (
     "binding_id",
@@ -233,12 +233,15 @@ def _equivalence(actor, rows, edges, denies, role_codes, binding_roles, bindings
             # Intersect the original source row at each representative owner;
             # additional IAM predicates never replace the domain's page scope.
             granted = tuple(sorted(implied | exact))
+            scopes = dict.fromkeys(granted, source.scope)
+            if FINANCE_WORKSPACE in scopes:
+                scopes[FINANCE_WORKSPACE] = "all"
             context = FinanceAuthorization(
                 actor.pk,
                 True,
                 True,
                 1,
-                MappingProxyType(dict.fromkeys(granted, source.scope) | {GATE: "all"}),
+                MappingProxyType(scopes),
             )
             ownership = []
             for owner, person_id in (("self", 1), ("other", 2), ("unknown", None)):
@@ -408,7 +411,7 @@ def _build(actor):
             )
         for target in sorted(selected):
             values = _data(row)
-            if target == GATE:
+            if target == FINANCE_WORKSPACE:
                 values["scope"] = "all"
             role = binding_roles.get(row.binding_id)
             if row.binding_id and code not in role_codes[role] and target in planned_roles[role]:

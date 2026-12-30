@@ -5,6 +5,7 @@ from django.db.models import Exists, OuterRef, Q, Subquery
 from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
+from modules.iam.services import require_finance_workspace
 
 from ..models.customer_finance_sync import CustomerFinanceSync
 from .finance_projection import finance_read
@@ -173,6 +174,7 @@ def retry_customer_finance_sync(actor, customer_id):
     from .catalog import require_customer_admin
 
     require_customer_admin(actor)
+    require_finance_workspace(actor)
     customer = get_object_or_404(Customer.objects.select_for_update(), pk=customer_id)
     for row in customer.finance_syncs.exclude(status="COMPLETE"):
         transaction.on_commit(lambda pk=row.pk: dispatch_customer_finance_sync(pk), robust=True)

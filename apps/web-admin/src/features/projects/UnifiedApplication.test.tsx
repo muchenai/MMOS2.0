@@ -245,3 +245,158 @@ it("falls back to matching snapshot customer_code and never exposes raw database
   expect(fallbackCell).toHaveTextContent("—");
   expect(fallbackCell).not.toHaveTextContent("46");
 });
+
+it("brings in parent PM on 带入主项目 and lets PMO override it before saving", async () => {
+  const inheritance = {
+    flow_revision: 7,
+    parent_id: 20,
+    parent_version: 3,
+    inheritance_token: "tok",
+    default_pm_id: 42,
+    snapshot: {
+      main_project_name: "主项目甲",
+      customer_id: 5,
+      customer_name: "客户甲",
+      task_type: "标注",
+      security_level: "L2",
+      execution_plan: "主项目执行方案",
+      pm_id: 42,
+      pm_name: "张经理",
+      pm_employee_no: "E042",
+    },
+  };
+  get.mockImplementation(async (path: string) => {
+    if (path.includes("/inheritance")) return ok(inheritance);
+    if (path.endsWith("/pm-options")) return ok({ count: 2, items: [{ id: 88, label: "李经理 · E088" }] });
+    return ok(path.endsWith("/attachments") ? [] : { count: 0, items: [] });
+  });
+  render(<UnifiedApplication navigate={vi.fn()} pmo child parentId={20} allowChildren canSubmitNew />);
+  fireEvent.click(await screen.findByRole("button", { name: "带入主项目" }));
+  expect(await screen.findByText("张经理 · E042")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/unified",
+    {
+      body: expect.objectContaining({
+        action: "SAVE",
+        initiation_entry: "PMO",
+        project_type: "SUBPROJECT",
+        parent_id: 20,
+        pm_id: 42,
+        customer_id: 5,
+        task_type: "标注",
+        security_level: "L2",
+        execution_plan: "主项目执行方案",
+      }),
+    },
+  ));
+
+  // Manually override the inherited PM and save again.
+  const pmSelect = screen.getByRole("combobox", { name: "项目 PM" });
+  fireEvent.mouseDown(pmSelect);
+  fireEvent.click(await screen.findByText("李经理 · E088"));
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith(
+    "/api/v1/annotation-projects/applications/unified",
+    {
+      body: expect.objectContaining({
+        action: "SAVE",
+        pm_id: 88,
+      }),
+    },
+  ));
+});
+
+it.each([
+  ["without PM", { pm_id: null, pm_name: "", pm_employee_no: "" }],
+  ["with disqualified PM", { pm_id: 42, pm_name: "离职PM", pm_employee_no: "E042" }],
+])("keeps current PM selection when 带入主项目 loads a parent %s", async (_label, pmSnapshot) => {
+  const inheritance = {
+    flow_revision: 7,
+    parent_id: 20,
+    parent_version: 3,
+    inheritance_token: "tok",
+    default_pm_id: null,
+    snapshot: {
+      main_project_name: "主项目无PM",
+      customer_id: 5,
+      task_type: "语音质检",
+      security_level: "L1",
+      execution_plan: "方案B",
+      ...pmSnapshot,
+    },
+  };
+  get.mockImplementation(async (path: string) => {
+    if (path.includes("/inheritance")) return ok(inheritance);
+    if (path.endsWith("/pm-options")) return ok({ count: 1, items: [{ id: 88, label: "李经理 · E088" }] });
+    return ok(path.endsWith("/attachments") ? [] : { count: 0, items: [] });
+  });
+  render(<UnifiedApplication navigate={vi.fn()} pmo child parentId={20} allowChildren />);
+  await screen.findByRole("button", { name: "带入主项目" });
+  const pmSelect = screen.getByRole("combobox", { name: "项目 PM" });
+  fireEvent.mouseDown(pmSelect);
+  fireEvent.click(await screen.findByText("李经理 · E088"));
+
+  fireEvent.click(screen.getByRole("button", { name: "带入主项目" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存草稿" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/unified",
+    {
+      body: expect.objectContaining({
+        action: "SAVE",
+        pm_id: 88,
+        task_type: "语音质检",
+      }),
+    },
+  ));
+});
+
+it("blocks PMO draft save and direct submit when 责任 PM is empty, then clears validation on 带入主项目", async () => {
+  const inheritance = {
+    flow_revision: 7,
+    parent_id: 20,
+    parent_version: 3,
+    inheritance_token: "tok",
+    default_pm_id: 42,
+    snapshot: {
+      main_project_name: "主项目乙",
+      customer_id: 5,
+      task_type: "标注",
+      security_level: "L2",
+      execution_plan: "方案",
+      pm_id: 42,
+      pm_name: "张经理",
+      pm_employee_no: "E042",
+    },
+  };
+  get.mockImplementation(async (path: string) => {
+    if (path.includes("/inheritance")) return ok(inheritance);
+    return ok(path.endsWith("/attachments") ? [] : { count: 0, items: [] });
+  });
+  render(<UnifiedApplication navigate={vi.fn()} pmo child parentId={20} allowChildren canSubmitNew />);
+  const saveButton = screen.getByRole("button", { name: "保存草稿" });
+  await waitFor(() => expect(saveButton).toBeEnabled());
+
+  fireEvent.click(saveButton);
+  const saveError = await screen.findByText("请选择责任 PM");
+  expect(saveError).toBeInTheDocument();
+  expect(saveError.closest(".ant-form-item-explain-error")).not.toBeNull();
+  expect(screen.queryByText("请填写项目名称")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "确认立项" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^(OK|确\s*定)$/ }));
+  expect(await screen.findByText("请填写项目名称")).toBeInTheDocument();
+  expect(screen.getByText("请选择责任 PM")).toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "带入主项目" }));
+  await waitFor(() => expect(screen.queryByText("请选择责任 PM")).not.toBeInTheDocument());
+  expect(screen.getByText("张经理 · E042")).toBeVisible();
+
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/applications/unified",
+    { body: expect.objectContaining({ action: "SAVE", pm_id: 42 }) },
+  ));
+});

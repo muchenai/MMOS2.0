@@ -10,7 +10,7 @@ import {
   type RequirementFilterState,
 } from "./requirementFilters";
 import { useCallback, useState } from "react";
-import { Alert, Button, Select, Table } from "antd";
+import { Alert, Button, Select, Table, Tooltip } from "antd";
 import { CommercialListPage, ProjectNameCell } from "@mmos/ui";
 import { FileTextOutlined } from "@ant-design/icons";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
@@ -138,7 +138,7 @@ function RequirementsListContent({
           style={{ minHeight: 360 }}
           rowKey="id"
           dataSource={state.data.items}
-          scroll={{ x: 1240 }}
+          scroll={{ x: 1380 }}
           locale={{ emptyText: customerId || search || fixedStatus || status !== "ALL" ? "暂无匹配需求" : "暂无需求" }}
           pagination={{
             current: page,
@@ -161,12 +161,22 @@ function RequirementsListContent({
                 />
               ),
             },
-            { title: "客户", width: 180, dataIndex: "customer_name", render: (value: string | null, row) => (
-              <div className="requirement-customer">
-                <span>{value || "—"}</span>
-                <small>{row.customer_code || "—"}</small>
-              </div>
-            ) },
+            {
+              title: "客户",
+              width: 240,
+              ellipsis: { showTitle: false },
+              dataIndex: "customer_name",
+              render: (value: string | null, row) => {
+                const displayName = value?.trim();
+                const nameNode = <span className="requirement-customer-name">{displayName || "—"}</span>;
+                return (
+                  <div className="requirement-customer">
+                    {displayName ? <Tooltip title={displayName}>{nameNode}</Tooltip> : nameNode}
+                    <small>{row.customer_code || "—"}</small>
+                  </div>
+                );
+              },
+            },
             { title: "业务类型", dataIndex: "business_type", render: (value: string) => <EnumTag domain="businessType" value={value} /> },
             { title: "密级标记", dataIndex: "confidentiality_level", render: (value: string) => <EnumTag domain="security" value={value} /> },
             {

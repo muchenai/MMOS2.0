@@ -44,6 +44,36 @@ def test_validated_save_publishes_canonical_startup_and_work_in_same_transaction
     assert "OUTPUT" not in projected["missing_conditions"]
 
 
+def test_deferred_pricing_still_requires_validation_then_tracks_the_missing_link(output_fixture):
+    from modules.annotation.models import ProjectOutputConfiguration
+    from modules.annotation.use_cases.delivery import _transition
+    from modules.annotation.use_cases.quotation_timing import DEFERRED
+
+    f = startup(output_fixture)
+    f.configure()
+    assert not project_startup.evaluate_project_startup(f.project.pk)
+    assert project_startup.project_startup(f.actor, f.project.pk)["missing_conditions"] == [
+        "QUOTATION"
+    ]
+    f.project.quotation_timing = DEFERRED
+    f.project.save(update_fields=["quotation_timing"])
+    configs = ProjectOutputConfiguration.objects.filter(project=f.project)
+    configs.update(validated_at=None)
+    assert not project_startup.evaluate_project_startup(f.project.pk)
+    assert project_startup.project_startup(f.actor, f.project.pk)["missing_conditions"] == [
+        "OUTPUT"
+    ]
+    tasks = ProjectWorkItem.objects.filter(project=f.project, kind="STARTUP_MANAGEMENT")
+    assert not tasks.exists()
+    configs.update(validated_at=timezone.now())
+    assert project_startup.evaluate_project_startup(f.project.pk)
+    assert tasks.get().status == "OPEN"
+    f.project.refresh_from_db()
+    _transition(f.actor, f.project, "CLOSED", "结束", {})
+    item = tasks.get()
+    assert item.status == "RETIRED" and item.completed_at is None
+
+
 def test_history_alone_is_unvalidated_and_cannot_complete_work(output_fixture):
     f = startup(output_fixture)
     ProjectStartupLink.objects.create(
@@ -417,7 +447,7 @@ def test_reconciliation_keeps_original_completion_times_and_updates_canonical_ev
     project_work_items.ensure_startup_work_items(f.project)
     f.configure(version=1)
     items = {item.kind: item for item in ProjectWorkItem.objects.filter(project=f.project)}
-    assert items["STARTUP_MANAGEMENT"].completed_at == original
+    assert "STARTUP_MANAGEMENT" not in items
     assert items["OUTPUT_REPAIR"].completed_at == original
     assert items["OUTPUT_REPAIR"].evidence["source_version"] == 2
 

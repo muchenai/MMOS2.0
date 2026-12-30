@@ -1,5 +1,6 @@
 """Explicit domain-owned DTOs for delegated read commands."""
 
+from contextlib import nullcontext
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -16,6 +17,7 @@ from .models.acceptance import AcceptanceStatus
 from .models.trials import TrialStatus
 from .project_status import ProjectStatus
 from .quotation_schemas import QuotationStageFilter
+from .use_cases.settlement_scope import project_scoped_settlements
 
 
 class ProjectListInput(StrictSchema):
@@ -581,7 +583,9 @@ def cli_read(actor, command_id, params):
         if command != command_id:
             continue
         query = getattr(services, service)
-        result = query(actor, params[key]) if key else query(actor, **params)
+        scope = project_scoped_settlements() if command.startswith("settlement.") else nullcontext()
+        with scope:
+            result = query(actor, params[key]) if key else query(actor, **params)
         if command == "application.get" and (
             result.get("has_application_files") or params.get("submission_round")
         ):

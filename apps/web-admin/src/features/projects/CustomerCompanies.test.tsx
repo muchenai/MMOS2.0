@@ -4,7 +4,7 @@ import { AppProviders } from "../../app/AppProviders";
 import { fullFinanceAccess } from "../../test/financeFixtures";
 import { legacyCapabilities } from "../../test/fixtures";
 import { CustomerCompanies } from "./CustomerCompanies";
-import { PERMISSIONS_CHANGED_EVENT } from "./permissions";
+import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "./permissions";
 
 const { get, post, patch } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }));
 vi.mock("../../shared/api/client", () => ({ erpApi: { GET: get, POST: post, PATCH: patch } }));
@@ -32,6 +32,14 @@ it("creates a company under the customer, trims taxpayer_id with maxLength=32 an
   fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   expect(post.mock.calls[1][1].body.idempotency_key).toBe(first.idempotency_key);
+});
+
+it("keeps the disable action separate when no company profile field can be edited", async () => {
+  const row = { ...company, field_access: { status: access.status } };
+  get.mockResolvedValue({ data: { count: 1, items: [row] }, response: new Response() });
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={capabilities} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: "停用" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "编辑" })).not.toBeInTheDocument();
 });
 
 it("exits company editing without sending PATCH when no field changed", async () => {
@@ -69,6 +77,20 @@ it("edits company billing fields including zero terms without sending untouched 
   fireEvent.change(screen.getByLabelText("账期（天）"), { target: { value: "0" } });
   fireEvent.click(screen.getByRole("button", { name: "保存主体" }));
   await waitFor(() => expect(patch).toHaveBeenCalledWith("/api/v1/annotation-projects/customer-companies/{company_id}", expect.objectContaining({ params: { path: { company_id: 12 } }, body: { invoice_project_name: "数据服务", payment_terms_days: 0, version: 3 } })));
+});
+
+it("allows non-finance editors to view masked data without creating a company or retrying sync", async () => {
+  const customerAccess = { ...access, taxpayer_id: { read: "masked" as const, editable: false, exportable: false } };
+  const operations = { "annotation.view_customers": true, "annotation.edit_customer": true, "annotation.create_customer": true };
+  get.mockResolvedValue({ data: { count: 1, items: [{ ...company, taxpayer_id: "***-RAW", field_access: { ...companyAccess, taxpayer_id: customerAccess.taxpayer_id }, sync_status: "FAILED", can_retry_sync: true }] }, response: new Response() });
+  render(<AppProviders><CustomerCompanies customerId={7} capabilities={{ ...EMPTY_CAPABILITIES, operations, finance_fields: { customer: customerAccess } }} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: "编辑" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "新增公司主体" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "详情" }));
+  const dialog = await screen.findByRole("dialog", { name: "公司主体详情" });
+  expect(within(dialog).getByText("主体资料已保存，财务同步未完成")).toBeInTheDocument();
+  expect(within(dialog).getByText("***-RAW")).toBeInTheDocument();
+  expect(within(dialog).queryByText("重试主体财务同步")).not.toBeInTheDocument();
 });
 
 it("retries only the selected company's failed financial synchronization", async () => {

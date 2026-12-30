@@ -577,6 +577,7 @@ def people(
     employment_type: Annotated[str, Field(min_length=1, max_length=32)] | None = None,
     include_filter_options: bool = False,
     cost_label_pending: bool = False,
+    cost_month: date | None = None,
     hire_from: date | None = None,
     hire_to: date | None = None,
 ):
@@ -596,6 +597,7 @@ def people(
         employment_type=employment_type,
         include_filter_options=include_filter_options,
         cost_label_pending=cost_label_pending,
+        cost_month=cost_month,
         hire_from=hire_from,
         hire_to=hire_to,
     )

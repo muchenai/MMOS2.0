@@ -71,7 +71,7 @@ it("REQ-0039 F01: other pricing methods hide 报价人效 and clear a typed valu
   fireEvent.change(await screen.findByLabelText("报价人效"), { target: { value: "15" } });
   choose("包天");
   await waitFor(() => expect(screen.queryByLabelText("报价人效")).not.toBeInTheDocument());
-  // Check the same form before a successful submission reloads the quotation.
+  // Check the same form before a successful submission reloads the quotation context.
   choose("计件");
   expect(await screen.findByLabelText("报价人效")).toHaveValue("");
   fireEvent.change(screen.getByLabelText("报价人效"), { target: { value: "15" } });

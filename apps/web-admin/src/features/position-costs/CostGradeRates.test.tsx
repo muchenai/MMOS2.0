@@ -81,3 +81,33 @@ it('changes the selected month while preserving the inherited price month', asyn
   fireEvent.click(within(row).getByRole('button', { name: '改价' }));
   expect(await screen.findByRole('dialog', { name: /L3.*2027-02/ })).toBeInTheDocument();
 });
+
+it('formats hourly rates uniformly to two decimals while exposing exact values in hover tooltips (UI-C05)', async () => {
+  get.mockResolvedValue({
+    data: {
+      month: '2026-12',
+      can_edit: false,
+      items: [
+        { label: 'L0', daily_rate: '363.47', hourly_rate: '45.43375', effective_month: '2026-12', version: 'v1' },
+        { label: 'L3', daily_rate: '517.50', hourly_rate: '64.6875', effective_month: '2026-12', version: 'v2' },
+        { label: 'L8', daily_rate: '802.56', hourly_rate: '100.32', effective_month: '2026-12', version: 'v3' },
+        { label: 'PM', daily_rate: null, hourly_rate: null, effective_month: null, version: 'v4' },
+      ],
+    },
+    response: new Response(),
+  });
+  mount();
+  const l0Display = await screen.findByText('45.43');
+  const l3Display = screen.getByText('64.69');
+  expect(screen.getByText('100.32')).toBeVisible();
+  expect(screen.queryByText('45.43375')).not.toBeInTheDocument();
+  expect(screen.queryByText('64.6875')).not.toBeInTheDocument();
+  expect(screen.getAllByText('待补价')).toHaveLength(2);
+
+  fireEvent.mouseOver(l0Display);
+  expect(await screen.findByText('精确小时成本：45.43375 元/小时')).toBeInTheDocument();
+  fireEvent.mouseOut(l0Display);
+
+  fireEvent.mouseOver(l3Display);
+  expect(await screen.findByText('精确小时成本：64.6875 元/小时')).toBeInTheDocument();
+});

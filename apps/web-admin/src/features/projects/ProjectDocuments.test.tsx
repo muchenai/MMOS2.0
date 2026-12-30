@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ConfigProvider } from "antd";
 import { AppProviders } from "../../app/AppProviders";
 import { ProjectDocuments } from "./ProjectDocuments";
@@ -148,7 +148,7 @@ it("never submits an empty edited management link", async () => {
   show();
   fireEvent.change(await screen.findByLabelText("项目管理文档链接"), { target: { value: " " } });
   fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
-  await waitFor(() => expect(screen.getByText("请填写链接")).toBeVisible());
+  await waitFor(() => expect(screen.getByText("请填写有效管理文档链接")).toBeVisible());
   expect(post).not.toHaveBeenCalled();
 });
 it("clears the documents and management draft when save authorization is revoked", async () => {
@@ -195,161 +195,46 @@ it("shows a startup-authorized output file without loading configuration", async
   expect(get.mock.calls.some(([path]) => path.endsWith("/output-config"))).toBe(false);
 });
 
-describe("inherited management links awaiting startup submission", () => {
-  const inherited = { ...detail, missing_conditions: ["MANAGEMENT", "OUTPUT"] };
-  beforeEach(() => {
-    get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : inherited, response: new Response() }));
+it("keeps inherited links without a separate startup confirmation", async () => {
+  show();
+  const field = await screen.findByLabelText("项目管理文档链接");
+  expect(field).toHaveValue(detail.management_document_url);
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
+  fireEvent.change(field, { target: { value: "https://example.com/replacement" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][1].body).toEqual({
+    version: detail.project_version,
+    idempotency_key: expect.any(String),
+    management_url: "https://example.com/replacement",
   });
-  it("submits the unchanged link only after confirmation and prevents duplicate submissions", async () => {
-    let finish!: (value: unknown) => void;
-    post.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    const changed = show({ focusKind: "MANAGEMENT" });
-    const management = await screen.findByLabelText("项目管理文档链接");
-    expect(screen.queryByLabelText("飞书产出表格链接")).not.toBeInTheDocument();
-    expect(management).toHaveValue("https://example.com/manage");
-    expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
-    const confirmation = screen.getByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" });
-    expect(confirmation).not.toBeChecked();
-    fireEvent.click(confirmation);
-    expect(post).not.toHaveBeenCalled();
-    const save = screen.getByRole("button", { name: "保存资料" });
-    expect(save).toBeEnabled();
-    fireEvent.click(save);
-    fireEvent.click(save);
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-    expect(post.mock.calls[0][1].body).toEqual({ version: 4, idempotency_key: expect.any(String), management_url: "https://example.com/manage" });
-    expect(confirmation).toBeDisabled();
-    expect(management).toBeDisabled();
-    await act(async () => finish({ data: { ...detail, missing_conditions: ["OUTPUT"] }, response: new Response() }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
-    expect(changed).toHaveBeenCalledOnce();
-  });
-  it("preserves management confirmation on failure and retries the same command", async () => {
-    post.mockResolvedValue({ error: { detail: "来源暂时不可用" }, response: new Response(null, { status: 422 }) });
-    const changed = show();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" }));
-    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
-    await screen.findByText("来源暂时不可用");
-    expect(screen.getByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" })).toBeChecked();
-    expect(screen.getByLabelText("项目管理文档链接")).toHaveValue("https://example.com/manage");
-    expect(post.mock.calls[0][1].body).toEqual({ version: 4, idempotency_key: expect.any(String), management_url: "https://example.com/manage" });
-    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-    expect(post.mock.calls[1][1].body).toEqual(post.mock.calls[0][1].body);
-    expect(changed).not.toHaveBeenCalled();
-  });
-  it("cancels an unconfirmed link without claiming there are unsaved edits", async () => {
-    show();
-    const confirmation = await screen.findByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" });
-    fireEvent.click(confirmation);
-    fireEvent.click(confirmation);
-    expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
-    expect(screen.queryByText("有未保存的修改")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
-    expect(screen.queryByText("放弃未保存的资料？")).not.toBeInTheDocument();
-    expect(post).not.toHaveBeenCalled();
-  });
-  it("clears confirmation when editing the link and permits saving a replacement directly", async () => {
-    show();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" }));
-    const management = screen.getByLabelText("项目管理文档链接");
-    fireEvent.change(management, { target: { value: "https://example.com/replacement" } });
-    fireEvent.change(management, { target: { value: "https://example.com/manage" } });
-    expect(screen.getByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" })).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
-    fireEvent.change(management, { target: { value: "https://example.com/replacement" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
-    await waitFor(() => expect(post).toHaveBeenCalledOnce());
-    expect(post.mock.calls[0][1].body.management_url).toBe("https://example.com/replacement");
-  });
-  it("keeps the confirmed link while refreshing its conflicting project version", async () => {
-    post.mockResolvedValueOnce({ error: { detail: "项目已更新" }, response: new Response(null, { status: 409 }) });
-    show();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" }));
-    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
-    await screen.findByText("项目已更新");
-    get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : { ...inherited, project_version: 10 }, response: new Response() }));
-    fireEvent.click(screen.getByRole("button", { name: "刷新版本并保留输入" }));
-    await waitFor(() => expect(screen.queryByText("项目已更新")).not.toBeInTheDocument());
-    expect(screen.getByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" })).toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-    expect(post.mock.calls[1][1].body).toEqual({ version: 10, idempotency_key: expect.any(String), management_url: "https://example.com/manage" });
-    expect(post.mock.calls[1][1].body.idempotency_key).not.toBe(post.mock.calls[0][1].body.idempotency_key);
-  });
-  it("clears a confirmation-only draft when refreshed permissions revoke submission", async () => {
-    const denied = vi.fn();
-    post.mockResolvedValueOnce({ error: { detail: "项目已更新" }, response: new Response(null, { status: 409 }) });
-    show({ onDenied: denied });
-    fireEvent.click(await screen.findByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" }));
-    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
-    await screen.findByText("项目已更新");
-    get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : { ...inherited, can_submit_management: false }, response: new Response() }));
-    fireEvent.click(screen.getByRole("button", { name: "刷新版本并保留输入" }));
-    await waitFor(() => expect(denied).toHaveBeenCalledOnce());
-    expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "打开管理文档" })).not.toBeInTheDocument();
-    expect(post).toHaveBeenCalledOnce();
-  });
-  it.each([
-    { ...inherited, can_submit_management: false },
-    { ...detail, missing_conditions: [] },
-    { ...inherited, management_document_url: "" },
-  ])("does not offer confirmation without a writable, required, prefilled link ($can_submit_management, $management_document_url)", async state => {
-    get.mockImplementation(async (path: string) => ({ data: path.endsWith("/output-config") ? config : state, response: new Response() }));
-    show();
-    await screen.findByRole("button", { name: "保存资料" });
-    expect(screen.queryByRole("checkbox", { name: "确认使用此链接作为本轮启动管理文档" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "保存资料" })).toBeDisabled();
-  });
+});
 
-  it("uses 管理文档 consistently instead of 管理表 when MANAGEMENT condition is pending", async () => {
-    get.mockImplementation(async (path: string) => ({
-      data: path.endsWith("/output-config")
-        ? config
-        : { ...detail, missing_conditions: ["MANAGEMENT"] },
-      response: new Response(),
-    }));
-    render(<AppProviders><ProjectDocuments projectId={7} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
-    expect(await screen.findByText("待完成：管理文档")).toBeInTheDocument();
-    expect(screen.queryByText("待完成：管理表")).not.toBeInTheDocument();
-  });
+it("offers a delegated editor only the management field and refreshes the PM task on save", async () => {
+  get.mockResolvedValue({ data: { ...detail, project_status: "OPERATING", can_view_output: false, can_manage_output: false }, response: new Response() });
+  const refreshed = vi.fn();
+  window.addEventListener("erp:todos-changed", refreshed);
+  try {
+    show({ memberOnly: true });
+    const field = await screen.findByLabelText("项目管理文档链接");
+    expect(screen.queryByText("出勤表")).not.toBeInTheDocument();
+    expect(screen.queryByText("产出表")).not.toBeInTheDocument();
+    expect(get.mock.calls.some(([path]) => path.endsWith("/incentive-plans"))).toBe(false);
+    expect(refreshed).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "https://example.com/replacement" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存资料" }));
+    await waitFor(() => expect(refreshed).toHaveBeenCalledOnce());
+  } finally {
+    window.removeEventListener("erp:todos-changed", refreshed);
+  }
+});
 
-  it("isolates openManagementRequest by projectId and notifies parent upon consumption", async () => {
-    const consumed = vi.fn();
-    const view = render(
-      <AppProviders>
-        <ConfigProvider theme={{ token: { motion: false } }}>
-          <ProjectDocuments
-            projectId={7}
-            openManagementRequest={{ projectId: 7, seq: 1 }}
-            onManagementOpenConsumed={consumed}
-            onChanged={vi.fn()}
-            onDenied={vi.fn()}
-          />
-        </ConfigProvider>
-      </AppProviders>,
-    );
-    expect(await screen.findByRole("dialog", { name: "维护文档" })).toBeInTheDocument();
-    expect(consumed).toHaveBeenCalledWith({ projectId: 7, seq: 1 });
-
-    // Switching to another project with a stale request from project 7 closes and does not reopen the modal.
-    consumed.mockClear();
-    view.rerender(
-      <AppProviders>
-        <ConfigProvider theme={{ token: { motion: false } }}>
-          <ProjectDocuments
-            projectId={8}
-            openManagementRequest={{ projectId: 7, seq: 1 }}
-            onManagementOpenConsumed={consumed}
-            onChanged={vi.fn()}
-            onDenied={vi.fn()}
-          />
-        </ConfigProvider>
-      </AppProviders>,
-    );
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "维护文档" })).not.toBeInTheDocument());
-    expect(consumed).not.toHaveBeenCalled();
-  });
+it("does not open a management form through a stale link without permission", async () => {
+  get.mockResolvedValue({ data: { ...detail, can_submit_management: false }, response: new Response() });
+  show({ memberOnly: true });
+  expect(await screen.findByRole("button", { name: "配置产出表" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "维护文档" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("项目管理文档链接")).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "打开管理文档" })).not.toBeInTheDocument();
 });

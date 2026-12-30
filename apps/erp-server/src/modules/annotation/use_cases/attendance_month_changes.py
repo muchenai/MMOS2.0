@@ -42,6 +42,7 @@ from .attendance_month_validation import effective_key, prepare_rows, target_key
 from .project_attendance_evidence import attendance_sheet_reused
 
 ACTIVE = ("QUEUED", "RUNNING", "PREVIEW", "PENDING_REVIEW")
+SOURCE_CORRECTION_REQUIRED = {"no_valid_rows", "duplicate_employee"}
 APPROVAL_TYPE = "PM_MONTH_ATTENDANCE"
 OBJECT_TYPE = "attendance_month_change"
 
@@ -244,7 +245,7 @@ def create_attendance_month_change(actor, data):
                 idempotency_key=payload["idempotency_key"],
                 source_snapshot={"url": payload["source_url"], "locator": asdict(locator)},
             )
-            _audit(actor, change, "attendance.month_submitted")
+            _audit(actor, change, "attendance.month_read_requested")
             transaction.on_commit(lambda: enqueue_attendance_month_change(change.pk))
     except IntegrityError:
         replay = _replay(actor, intent)
@@ -261,12 +262,19 @@ def _save_preview(change, source_rows):
     AttendanceMonthRow.objects.bulk_create(candidates)
     change.valid_count = sum(not r.errors for r in candidates)
     change.error_count = len(candidates) - change.valid_count
-    change.status = "PREVIEW" if change.valid_count else "FAILED"
-    change.error_code = "" if change.valid_count else "no_valid_rows"
-    change.preview_snapshot = {
-        "token": token,
-        "missing": [{"id": e.pk, "version": e.version} for e in missing],
-    }
+    if any("duplicate_employee" in row.errors for row in candidates):
+        change.error_code = "duplicate_employee"
+    else:
+        change.error_code = "" if change.valid_count else "no_valid_rows"
+    change.status = "FAILED" if change.error_code else "PREVIEW"
+    change.preview_snapshot = (
+        {}
+        if change.error_code
+        else {
+            "token": token,
+            "missing": [{"id": e.pk, "version": e.version} for e in missing],
+        }
+    )
     change.version += 1
     change.finished_at = timezone.now()
     change.lease_token, change.lease_expires_at = "", None
@@ -614,9 +622,8 @@ def attendance_month_change_detail(actor, change_id):
         )
         readable = review_readable or key in read_targets
         source_readable = source_readable and readable
-        if not readable and not (
-            key in submit_targets or change.actor_id == actor.pk and row.errors
-        ):
+        in_scope = readable or key in submit_targets
+        if not in_scope and not (change.actor_id == actor.pk and row.errors):
             hidden = True
             continue
         visible.append(
@@ -624,9 +631,9 @@ def attendance_month_change_detail(actor, change_id):
                 "id": row.pk,
                 "ordinal": row.ordinal,
                 **_target_presentation(row),
-                "person_id": row.person_id,
+                "person_id": row.person_id if in_scope else None,
                 "employee_no": row.employee_no,
-                "name": row.name,
+                "name": row.name if in_scope else str(row.raw_values.get("name") or "")[:128],
                 "action": row.action,
                 "errors": row.errors,
                 "values": row.values if readable else None,
@@ -645,8 +652,8 @@ def attendance_month_change_detail(actor, change_id):
                 }
                 if readable or change.actor_id == actor.pk and row.errors
                 else None,
-                "expected_effective_id": row.expected_effective_id,
-                "expected_effective_version": row.expected_effective_version,
+                "expected_effective_id": row.expected_effective_id if in_scope else None,
+                "expected_effective_version": row.expected_effective_version if in_scope else None,
             }
         )
     missing = []
@@ -706,7 +713,7 @@ def attendance_month_change_detail(actor, change_id):
         and change.kind == "ONLINE"
         and change.status == "FAILED"
         and change.attempt < 3
-        and change.error_code != "no_valid_rows",
+        and change.error_code not in SOURCE_CORRECTION_REQUIRED,
         "review_reason": change.review_reason if not hidden else "",
         "reviewed_at": change.reviewed_at,
     }
@@ -788,6 +795,9 @@ def _local_change(actor, month, raw_rows, payload, *, kind, at, business_at, ext
         idempotency_key=payload["idempotency_key"],
     )
     rows, _, _ = prepare_rows(change, raw_rows)
+    duplicate_lines = [str(row.ordinal) for row in rows if "duplicate_employee" in row.errors]
+    if duplicate_lines:
+        raise HttpError(422, f"第 {'、'.join(duplicate_lines)} 行员工重复，未提交出勤")
     _assert_no_conflict(month, {effective_key(row) for row in rows if not row.errors})
     change.valid_count = sum(not row.errors for row in rows)
     change.error_count = len(rows) - change.valid_count
@@ -889,6 +899,8 @@ def edit_attendance_month_effective(actor, effective_id, data):
     raw = {
         **current.values,
         **payload["values"],
+        "person_id": current.person_id,
+        "role": current.row.role,
         "employee_no": current.person.employee_no,
         "name": current.person.name,
         "project_manager": current.row.raw_values.get("project_manager") or month.owner_pm.name,
@@ -931,7 +943,7 @@ def retry_attendance_month_change(actor, change_id, data):
         change.actor_id != actor.pk
         or change.status != "FAILED"
         or change.attempt >= 3
-        or change.error_code == "no_valid_rows"
+        or change.error_code in SOURCE_CORRECTION_REQUIRED
         or change.version != payload["version"]
     ):
         raise HttpError(409, "该任务不可重试，请重新提交或刷新")

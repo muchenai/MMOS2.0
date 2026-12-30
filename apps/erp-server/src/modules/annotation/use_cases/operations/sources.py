@@ -426,7 +426,9 @@ def load_report_sources(report, *, coverage_start=None, source_reads=None):
             labels, monthly_rates = pricing[fact.work_date.replace(day=1)]
             assignment = labels.get(fact.person_id, {})
             label = assignment.get("label") or None
-            rate = monthly_rates.get(label)
+            special_rate_raw = assignment.get("special_daily_rate")
+            special_rate = Decimal(str(special_rate_raw)) if special_rate_raw is not None else None
+            rate = special_rate if special_rate is not None else monthly_rates.get(label)
             hourly_cost = rate / 8 if rate is not None else None
             if rate is None:
                 monthly_issue = (

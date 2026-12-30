@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from modules.integration.adapters.fadada import FadadaClient, FadadaError
+from modules.integration.use_cases.fadada_word_pdf import FadadaWordPdfError, fadada_get_task_detail
 
 
 def make_client(http):
@@ -73,6 +74,49 @@ def test_signing_operations_post_to_configured_service(method, path, data):
     with httpx.Client(transport=httpx.MockTransport(send)) as http:
         operation = getattr(make_client(http), method)
         assert operation("test-token", {"signTemplateId": "template-1"}) == (data or {})
+
+
+def test_manual_claim_reads_actors_separately_and_converts_finish_time():
+    calls = []
+
+    def send(request):
+        calls.append(request.url.path)
+        assert json.loads(parse_qs(request.content.decode())["bizContent"][0]) == {
+            "signTaskId": "T1"
+        }
+        if request.url.path == "/api/sign-task/get-detail":
+            data = {
+                "signTaskId": "T1",
+                "signTaskStatus": "task_finished",
+                "finishTime": "1700000000000",
+            }
+        else:
+            assert request.url.path == "/api/sign-task/actor/list"
+            data = [{"actorId": "actor1", "actorType": "person"}]
+        return httpx.Response(200, json={"code": "100000", "data": data})
+
+    with httpx.Client(transport=httpx.MockTransport(send)) as http:
+        client = make_client(http)
+        client.get_access_token = lambda: "test-token"
+        assert "actors" not in fadada_get_task_detail("T1", client=client)
+        detail = fadada_get_task_detail("T1", client=client, include_actors=True)
+    assert calls.count("/api/sign-task/actor/list") == 1
+    assert detail["actors"][0]["actorId"] == "actor1"
+    assert detail["finishTime"] == "2023-11-14T22:13:20+00:00"
+
+
+@pytest.mark.parametrize("invalid", [{"signTaskId": "T2"}, {"cancelStatus": 1}, {"finishTime": ""}])
+def test_invalid_finished_task_cannot_be_claimed(invalid):
+    data = {"signTaskId": "T1", "signTaskStatus": "task_finished", "finishTime": "1700000000000"}
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"code": "100000", "data": data | invalid})
+        )
+    ) as http:
+        client = make_client(http)
+        client.get_access_token = lambda: "test-token"
+        with pytest.raises(FadadaWordPdfError):
+            fadada_get_task_detail("T1", client=client, include_actors=True)
 
 
 def test_uncertain_create_is_not_retried():

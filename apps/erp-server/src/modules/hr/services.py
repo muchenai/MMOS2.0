@@ -138,7 +138,9 @@ from .use_cases.manager_sync import (
 )
 from .use_cases.monthly_cost_labels import (
     apply_payroll_monthly_cost_label,
+    apply_payroll_monthly_cost_labels_batch,
     current_monthly_cost_labels,
+    effective_monthly_cost_labels_for_pricing,
     import_monthly_cost_label,
     monthly_cost_label_import_batch,
     monthly_cost_labels,
@@ -2119,6 +2121,8 @@ __all__ += [
     "require_people_admin",
     "resolve_contract_type",
     "apply_payroll_monthly_cost_label",
+    "apply_payroll_monthly_cost_labels_batch",
+    "effective_monthly_cost_labels_for_pricing",
     "auto_initialize_person_payroll_bank_card",
     "is_cmb_bank_name",
     "payroll_trial_person_meta",

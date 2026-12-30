@@ -149,7 +149,12 @@ def test_manual_correction_reprices_two_projects_and_import_replay_keeps_it(
     before = check_projects(None, None, 1)
     url = f"/api/v1/hr/people/{worker.pk}/monthly-cost-label"
     sign_in(editor)
-    edit = {"month": str(month), "label": "QA", "expected_version": initial["version"]}
+    edit = {
+        "month": str(month),
+        "label": "QA",
+        "expected_version": initial["version"],
+        "reason": "十二月项目成本测试纠错",
+    }
     response = client.put(url, edit, content_type="application/json")
     assert response.status_code == 200, response.content
     priced = check_projects("QA", "406.44", 0)

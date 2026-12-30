@@ -356,7 +356,8 @@ test('HXFP-020/027: incompatible batch selection shows adjust prompt and permiss
 
   // HXFP-027: 打开人员详情抽屉与办理弹窗后权限变更 -> 关闭弹窗、清空旧详情与人员敏感字段并重新读取工作区
   await page.getByRole('button', { name: '详情' }).first().click();
-  await expect(page.getByText('业务编号')).toBeVisible();
+  const detail = page.getByRole('dialog', { name: '安排详情' });
+  await expect(detail.getByText('E007', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '设置预计释放' }).last().click();
   await expect(page.getByRole('button', { name: '确认办理' })).toBeVisible();
 
@@ -364,7 +365,7 @@ test('HXFP-020/027: incompatible batch selection shows adjust prompt and permiss
   await page.evaluate(() => window.dispatchEvent(new Event('erp:permissions-changed')));
 
   await expect(page.getByRole('button', { name: '确认办理' })).toBeHidden();
-  await expect(page.getByText('业务编号')).toBeHidden();
+  await expect(detail).toBeHidden();
   await expect(page.getByText('林宁')).toBeHidden();
   await expect(page.getByText('当前范围没有可查看人员')).toBeVisible();
   expect(errors).toEqual([]);

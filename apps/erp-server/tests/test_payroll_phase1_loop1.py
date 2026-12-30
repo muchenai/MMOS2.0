@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
 from cryptography.fernet import Fernet
 from django.test import Client, override_settings
+from django.utils import timezone
 
 from granular_helpers import (
     activate_granular_permissions,
@@ -17,7 +18,13 @@ from granular_helpers import (
     grant_operation,
 )
 from modules.audit.models import BusinessOperation
-from modules.hr.models import EmploymentAssignment, EmploymentContract, Person, PersonBankAccount
+from modules.hr.models import (
+    EmploymentAssignment,
+    EmploymentContract,
+    Person,
+    PersonBankAccount,
+    PersonMonthlyCostLabel,
+)
 from modules.hr.services import switch_person_payroll_bank_card
 from modules.iam.models import FeishuIdentity
 from modules.organization.models import Organization, Position
@@ -627,8 +634,11 @@ def test_case4_cmb_first_auto_init_and_dual_entry_atomic_card_switch(settings):
         assert logs[2].to_last4 == "3333"
 
 
-def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallback(settings):
+def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallback(
+    settings, monkeypatch
+):
     """用例 ⑤：按公司薪资标准定级 16 项成本标签 + 特殊方案优先与到期回退 + 闭环二/三/五衔接。"""
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 12, 20, tzinfo=UTC))
     with override_settings(**_encryption_settings()):
         admin_user, admin_person = _ready_actor(settings, "cost_admin")
         _grant_all_payroll(admin_person)
@@ -699,7 +709,12 @@ def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallb
         assert promoted.status_code == 200
         detail = promoted.json()
         assert detail["cost_grade"]["standard_label"] == "L4"
-        assert detail["cost_grade"]["effective_label"] == "L4"
+        # 月中晋升只更新标准快照，已有档位按 4A 到次月才切换。
+        assert detail["cost_grade"]["effective_label"] == "L1"
+        assert (
+            effective_cost_grade_for_person(emp.pk, as_of=date(2027, 1, 1))["effective_label"]
+            == "L4"
+        )
 
         # 配置魔鬼训练营特殊成本方案（2026-12-01 ~ 2026-12-31 生效）
         plan_res = client.post(
@@ -722,8 +737,30 @@ def test_case5_cost_grading_by_standard_and_special_cost_plan_override_and_fallb
         after_window = effective_cost_grade_for_person(emp.pk, as_of=date(2027, 1, 5))
         assert in_window["source_mode"] == PayrollCostGradeLog.SourceMode.SPECIAL_PLAN
         assert in_window["effective_label"] == "魔鬼训练营第1月"
+        filtered = client.get("/api/v1/payroll/profiles", {"cost_label": "魔鬼训练营第1月"}).json()
+        assert filtered["items"][0]["effective_cost_label"] == "魔鬼训练营第1月"
+        for hidden_label in ("L1", "L4"):
+            assert (
+                client.get("/api/v1/payroll/profiles", {"cost_label": hidden_label}).json()["total"]
+                == 0
+            )
         assert after_window["source_mode"] == PayrollCostGradeLog.SourceMode.AUTO_STANDARD
         assert after_window["effective_label"] == "L4"
+
+        # 0086 以前创建的方案仅有月度标签，没有状态、方案 ID 或日价快照。
+        assert (
+            PersonMonthlyCostLabel.objects.filter(person=emp, month=date(2026, 12, 1)).update(
+                label_status="", write_source="", special_plan_id=None, special_daily_rate=None
+            )
+            == 1
+        )
+        legacy = effective_cost_grade_for_person(emp.pk, as_of=date(2026, 12, 20))
+        assert legacy["special_plan_id"] == plan["id"]
+        assert legacy["daily_rate"] == "260.00"
+        legacy_list = client.get(
+            "/api/v1/payroll/profiles", {"cost_label": "魔鬼训练营第1月"}
+        ).json()
+        assert legacy_list["items"][0]["cost_source_mode"] == "SPECIAL_PLAN"
 
         # 停用特殊方案立即回退
         deact = client.post(
@@ -1354,6 +1391,7 @@ def test_wp17_cost_label_write_source_expected_version_and_auto_fallback(setting
                 emp.pk,
                 plan_name="过期版本方案",
                 label="过期版本方案",
+                daily_rate=Decimal("260.00"),
                 effective_from=date(2026, 12, 10),
                 effective_to=date(2026, 12, 20),
                 expected_cost_label_version=dec_ver_after - 1,

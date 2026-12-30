@@ -2,7 +2,6 @@ import csv
 import io
 from datetime import date
 from decimal import Decimal
-from types import SimpleNamespace
 
 import pytest
 from cryptography.fernet import Fernet
@@ -22,7 +21,12 @@ from modules.hr.models import (
 )
 from modules.hr.use_cases.person_bank_accounts import _protect
 from modules.integration.models import FeishuPersonalAttendanceRead
-from modules.payroll.models import PayrollEntity, PayrollPersonIdentity, PayrollSocialChangeTask
+from modules.payroll.models import (
+    PayrollEntity,
+    PayrollPersonIdentity,
+    PayrollProfileVersion,
+    PayrollSocialChangeTask,
+)
 from modules.payroll.use_cases.attendance_fusion import _extract_feishu_workday_and_daily
 from modules.payroll.use_cases.payroll_cost_grading import resolve_standard_cost_label
 from modules.payroll.use_cases.payroll_identity import encrypt_id_number
@@ -134,16 +138,7 @@ def test_wave1_fix2_cost_grading_continuous_bands(monthly_std: Decimal, expected
         employee_no=f"W1-GR-{str(monthly_std).replace('.', '_')}",
         employment_type="FULL_TIME",
     )
-    version = SimpleNamespace(
-        position_grade="",
-        tax_type="REGULAR",
-        p_amount=monthly_std,
-        p_unit="MONTHLY",
-        a_amount=Decimal("0"),
-        a_unit="MONTHLY",
-        m_amount=Decimal("0"),
-        m_unit="MONTHLY",
-    )
+    version = PayrollProfileVersion(effective_from=date(2026, 12, 1), p_amount=monthly_std)
     assert resolve_standard_cost_label(person, version) == expected_label
 
 

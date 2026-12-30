@@ -68,6 +68,7 @@ PROJECT_FIELDS = {
 MODES = {
     "SELF",
     "PA_DELEGATED",
+    "QA_DELEGATED",
     "PMO_INTERVENTION",
     "SHARED_POOL_CLAIM",
     "HR_FINANCE_OVERRIDE",
@@ -182,7 +183,7 @@ def _filtered(rows, criteria):
     if modes:
         rows = rows.filter(acting_mode__in=modes)
     if criteria["delegated_only"]:
-        rows = rows.filter(acting_mode__in=("PA_DELEGATED", "PMO_INTERVENTION"))
+        rows = rows.filter(acting_mode__in=("PA_DELEGATED", "QA_DELEGATED", "PMO_INTERVENTION"))
     if (
         criteria.get("exclude_routine_notifications")
         and "SYSTEM_AUTOMATION" not in modes

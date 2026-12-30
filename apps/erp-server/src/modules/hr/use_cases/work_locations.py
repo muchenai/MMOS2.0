@@ -225,6 +225,19 @@ def apply_onboarding_work_location(actor, onboarding_id, payload):
         before=before | {"person_id": person.pk, "person_location_id": None},
         after=after | {"person_id": person.pk, "person_location_id": row.work_location_id},
     )
+    from modules.payroll import services as payroll_services
+
+    payroll_services.recalculate_cost_grade_for_assignment(
+        person=person,
+        assignment=assignment,
+        effective_date=assignment.effective_from,
+        before_department_id=assignment.organization_id,
+        before_position_id=assignment.position_id,
+        before_location_name="",
+        trigger_ref=f"入职地点登记 #{row.pk}",
+        reason="入职工作地点补录生效",
+        actor=actor,
+    )
     return after
 
 

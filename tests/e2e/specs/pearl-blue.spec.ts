@@ -138,12 +138,12 @@ for (const width of widths) {
     await expect(page.getByRole("combobox", { name: "产出项目筛选" })).toBeFocused();
 
     await page.goto("/hr-approvals/transfer");
-    await page.getByRole("textbox", { name: "接收日期起" }).click();
+    await page.getByPlaceholder("接收日期起", { exact: true }).click();
     const calendar = page.locator(".ant-picker-dropdown:visible .ant-picker-panel-container");
     await visiblePortal(calendar, width);
     await page.screenshot({ path: testInfo.outputPath(`calendar-${width}.png`), animations: "disabled" });
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("textbox", { name: "接收日期起" })).toBeFocused();
+    await expect(page.getByPlaceholder("接收日期起", { exact: true })).toBeFocused();
     expect(control.unexpected).toEqual([]);
     expect(control.errors).toEqual([]);
   });

@@ -28,3 +28,18 @@ class AttendanceEffectiveRow(Schema):
 class AttendanceEffectivePage(Schema):
     count: int
     items: list[AttendanceEffectiveRow]
+
+
+class ProjectMemberAttendanceRow(Schema):
+    id: int
+    name: str
+    role: str
+    attendance_days: str | None
+    effective_at: datetime
+
+
+class ProjectMemberAttendancePage(Schema):
+    count: int
+    total_days: str | None
+    missing_count: int
+    items: list[ProjectMemberAttendanceRow]

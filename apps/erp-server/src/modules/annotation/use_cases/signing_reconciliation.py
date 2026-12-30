@@ -13,7 +13,6 @@ from modules.integration import services as integration
 from modules.organization.services import lock_structure_mutation
 
 from ..models import Project, ProjectSigning, ProjectSigningRevision
-from ..models.project_flow import ProjectStartupLink
 from .project_read_authorization import ProjectReadAuthorization
 from .project_signing_management import (
     ensure_project_signing,
@@ -141,13 +140,7 @@ def reconcile_project_signing(*, actor=None, apply=False, project_id=None):
             ready = (
                 project.flow_revision == 7
                 and project.status == "WAITING_START"
-                and not _missing(
-                    project,
-                    {
-                        link.kind: link
-                        for link in ProjectStartupLink.objects.filter(project=project)
-                    },
-                )
+                and not _missing(project)
             )
             if ready:
                 report["ready_to_start"] += 1

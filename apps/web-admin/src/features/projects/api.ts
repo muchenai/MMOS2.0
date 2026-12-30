@@ -95,6 +95,10 @@ export async function result<T>(
   return data;
 }
 export const api = {
+  memberAttendance: (project_id: number, month: string, offset: number, signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-attendance", {
+      params: { path: { project_id }, query: { month, offset, limit: 20 } }, signal,
+    })),
   memberProgress: (project_id: number, section: "acceptance" | "recruitment" | "output", offset: number, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/member-progress/{section}", {
       params: { path: { project_id, section }, query: { offset, limit: 20 } }, signal,
@@ -352,6 +356,12 @@ export const api = {
     result(erpApi.POST("/api/v1/organization/positions", { body })),
   updatePosition: (position_id: number, body: Schema["PositionUpdateInput"]) =>
     result(erpApi.PATCH("/api/v1/organization/positions/{position_id}", { params: { path: { position_id } }, body })),
+  companies: (signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/organization/companies", { signal })),
+  createCompany: (body: Schema["CompanyInput"]) =>
+    result(erpApi.POST("/api/v1/organization/companies", { body })),
+  updateCompany: (company_id: number, body: Schema["CompanyUpdateInput"]) =>
+    result(erpApi.PATCH("/api/v1/organization/companies/{company_id}", { params: { path: { company_id } }, body })),
   customers: (query: Query, signal: AbortSignal) =>
     financialResponse(result(
       erpApi.GET("/api/v1/annotation-projects/customers", {

@@ -36,7 +36,7 @@ function SourcePicker({ projectId, pmId, actions, disabled, onCopy, onClose }: C
     }, source => {
       const defaultsFor = (role: keyof Defaults) => actions.filter(action => {
         if (action.key === "project_read") return true;
-        const allowed = role === "PA" ? action.pa_allowed : action.qa_allowed && action.kind === "read";
+        const allowed = role === "PA" ? action.pa_allowed : action.qa_allowed;
         return allowed && action.delegable && source.defaults[role].includes(action.key);
       }).map(action => action.key);
       onCopy({ PA: defaultsFor("PA"), QA: defaultsFor("QA") });

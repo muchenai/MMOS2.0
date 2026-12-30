@@ -592,3 +592,40 @@ it("renders workspace rows, filter options and binding picker in exact backend n
     expect(pickerKeys).toEqual(["120", "118", "57"]);
   });
 });
+
+it("keeps all four output action buttons on a single non-wrapping row with widened action column (UI-C07)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const css = readFileSync(resolve(import.meta.dirname, "../output-attendance/workspace.css"), "utf8");
+  expect(css).toMatch(/\.oa-row-actions\s*\{[^}]*white-space:\s*nowrap/);
+
+  mocks.workspace.mockResolvedValue({
+    count: 1,
+    items: [
+      {
+        ...row,
+        source_status: "CONFIGURED",
+        can_sync: true,
+        latest_job: outputJobFixture,
+      },
+    ],
+    today: "2026-10-15",
+    date_from: "2026-10-15",
+    date_to: "2026-10-15",
+    recent_date_from: "2026-10-01",
+  });
+  const { container } = render(
+    <AppProviders>
+      <OutputPage capabilities={capabilities} navigate={vi.fn()} />
+    </AppProviders>,
+  );
+  await screen.findByRole("button", { name: "修改产出表" });
+  const actionBox = container.querySelector(".oa-row-actions") as HTMLElement;
+  expect(actionBox).not.toBeNull();
+  expect(actionBox.style.flexWrap).not.toBe("wrap");
+  for (const label of ["修改产出表", "同步产出", "查看产出", "查看任务"]) {
+    expect(actionBox).toContainElement(screen.getByRole("button", { name: label }));
+  }
+  const cols = Array.from(container.querySelectorAll("colgroup col"));
+  expect(cols.some(col => (col as HTMLElement).style.width === "348px")).toBe(true);
+});

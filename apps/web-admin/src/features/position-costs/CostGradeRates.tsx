@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, DatePicker, Form, Input, Modal, Table } from 'antd';
+import { Alert, Button, DatePicker, Form, Input, Modal, Table, Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { FilterPanel, ScrollableListPage } from '@mmos/ui';
 import { usePersistedState } from '../../shared/navigation/usePersistedState';
+import { formatFixedTwoDecimals } from '../../shared/presentation/formatAmount';
 import { ApiError, type Schema } from '../projects/api';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
@@ -51,12 +52,21 @@ export function CostGradeRates({ allowMonthSelection, openHistory }: {
   const page = state.data;
   const selectedMonth = month ?? page?.month;
   const reload = () => { setEditing(undefined); state.reload(); };
-  const showAmount = (value: string | null, row: Grade) => value ?? (row.effective_month ? '无权限' : '待补价');
+  const showDailyRate = (value: string | null, row: Grade) =>
+    value === null ? (row.effective_month ? '无权限' : '待补价') : <span className="cost-number">{value}</span>;
+  const showHourlyRate = (value: string | null, row: Grade) => {
+    if (value === null) return row.effective_month ? '无权限' : '待补价';
+    return (
+      <Tooltip title={`精确小时成本：${value} 元/小时`}>
+        <span className="cost-number">{formatFixedTwoDecimals(value)}</span>
+      </Tooltip>
+    );
+  };
   const columns = [
     { title: '成本级别', dataIndex: 'label' },
     { title: '生效月份', dataIndex: 'effective_month', render: (value: string | null) => value || '—' },
-    { title: '日成本（元/人天）', dataIndex: 'daily_rate', align: 'right' as const, render: showAmount },
-    { title: '小时成本（元/小时）', dataIndex: 'hourly_rate', align: 'right' as const, render: showAmount },
+    { title: '日成本（元/人天）', dataIndex: 'daily_rate', align: 'right' as const, render: showDailyRate },
+    { title: '小时成本（元/小时）', dataIndex: 'hourly_rate', align: 'right' as const, render: showHourlyRate },
     ...(page?.can_edit ? [{ title: '操作', key: 'actions', render: (_: unknown, row: Grade) =>
       <Button type="link" onClick={() => setEditing(row)}>改价</Button> }] : []),
   ];

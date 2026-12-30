@@ -80,6 +80,7 @@ def test_capabilities_expose_conditional_entries_without_bypassing_denies(monkey
         scopes=dict.fromkeys(BUSINESS_CATALOG, "none"),
         application_context=context,
         reviewer_eligible=False,
+        pmo_member=False,
         direct_eligibility=None,
         audit_scope="none",
     )

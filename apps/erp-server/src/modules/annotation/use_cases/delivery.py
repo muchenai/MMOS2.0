@@ -363,7 +363,12 @@ def _transition(actor, project, target, reason, evidence):
         reason=reason,
     )
     if target in TERMINAL_PROJECT_STATUSES:
+        from ..models import ProjectWorkItem
         from ..services import end_project_members
+
+        ProjectWorkItem.objects.filter(
+            project=project, kind="STARTUP_MANAGEMENT", status="OPEN"
+        ).update(status="RETIRED", evidence={"status_history_id": history.pk})
 
         end_project_members(
             actor=actor,

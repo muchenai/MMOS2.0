@@ -4272,9 +4272,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -4318,9 +4325,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -7310,9 +7324,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -7356,9 +7377,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -10147,9 +10175,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -10193,9 +10228,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -12991,9 +13033,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -13037,9 +13086,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -27107,9 +27163,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -27153,9 +27216,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -36996,9 +37066,16 @@
                 "type": "integer"
               },
               "group_decision": {
-                "default": "",
-                "title": "Group Decision",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Group Decision"
               },
               "id": {
                 "title": "Id",
@@ -37042,9 +37119,16 @@
                 "title": "Initiation Method"
               },
               "initiation_source": {
-                "default": "",
-                "title": "Initiation Source",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Initiation Source"
               },
               "initiator_id": {
                 "anyOf": [
@@ -40665,9 +40749,16 @@
             "type": "integer"
           },
           "group_decision": {
-            "default": "",
-            "title": "Group Decision",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group Decision"
           },
           "id": {
             "title": "Id",
@@ -40711,9 +40802,16 @@
             "title": "Initiation Method"
           },
           "initiation_source": {
-            "default": "",
-            "title": "Initiation Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Initiation Source"
           },
           "initiator_id": {
             "anyOf": [
@@ -54083,6 +54181,18 @@
             "title": "Can Edit Projects",
             "type": "boolean"
           },
+          "can_initiate_member_acceptance": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Can Initiate Member Acceptance"
+          },
           "can_manage_project_signing": {
             "default": false,
             "title": "Can Manage Project Signing",
@@ -56057,6 +56167,10 @@
             "title": "Can View Quotation",
             "type": "boolean"
           },
+          "evidence_restricted": {
+            "title": "Evidence Restricted",
+            "type": "boolean"
+          },
           "history": {
             "items": {
               "$ref": "#/$defs/ProjectSigningHistoryOut"
@@ -56148,6 +56262,7 @@
           "state",
           "version",
           "project_id",
+          "evidence_restricted",
           "updated_by_name",
           "updated_at",
           "can_manage",
@@ -68537,6 +68652,10 @@
             "title": "Can View Quotation",
             "type": "boolean"
           },
+          "evidence_restricted": {
+            "title": "Evidence Restricted",
+            "type": "boolean"
+          },
           "history": {
             "items": {
               "$ref": "#/$defs/ProjectSigningHistoryOut"
@@ -68628,6 +68747,7 @@
           "state",
           "version",
           "project_id",
+          "evidence_restricted",
           "updated_by_name",
           "updated_at",
           "can_manage",
@@ -98464,6 +98584,174 @@
       "risk": "read",
       "scope": "output:read",
       "title_zh": "读取可重分类人员类型的项目"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "attendance",
+        "project",
+        "member"
+      ],
+      "command_id": "attendance.project.member",
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "attendance",
+      "http_reference": "GET /api/v1/annotation-projects/projects/{project_id}/member-attendance",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "pattern": "^\\d{4}-\\d{2}$",
+            "title": "Month",
+            "type": "string"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 100000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "month"
+        ],
+        "title": "ProjectMemberAttendanceInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ProjectMemberAttendanceRow": {
+            "properties": {
+              "attendance_days": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Attendance Days"
+              },
+              "effective_at": {
+                "format": "date-time",
+                "title": "Effective At",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "role": {
+                "title": "Role",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "role",
+              "attendance_days",
+              "effective_at"
+            ],
+            "title": "ProjectMemberAttendanceRow",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ProjectMemberAttendanceRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing_count": {
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Offset"
+          },
+          "pages_read": {
+            "default": 1,
+            "title": "Pages Read",
+            "type": "integer"
+          },
+          "total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Days"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "has_more",
+          "count",
+          "total_days",
+          "missing_count",
+          "items"
+        ],
+        "title": "CliPagedProjectMemberAttendancePage",
+        "type": "object"
+      },
+      "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "attendance:read",
+      "title_zh": "按项目成员权限查看月度出勤"
     },
     {
       "audit_action": "cli_command",
@@ -182480,9 +182768,16 @@
                 "type": "integer"
               },
               "group_decision": {
-                "default": "",
-                "title": "Group Decision",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Group Decision"
               },
               "id": {
                 "title": "Id",
@@ -182526,9 +182821,16 @@
                 "title": "Initiation Method"
               },
               "initiation_source": {
-                "default": "",
-                "title": "Initiation Source",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Initiation Source"
               },
               "initiator_id": {
                 "anyOf": [
@@ -198956,6 +199258,18 @@
                 "title": "Effective Label",
                 "type": "string"
               },
+              "in_delivery_scope": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "In Delivery Scope"
+              },
               "source_mode": {
                 "title": "Source Mode",
                 "type": "string"
@@ -199007,6 +199321,18 @@
                 ],
                 "default": null,
                 "title": "Special Plan Name"
+              },
+              "specialist_m_nonzero": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Specialist M Nonzero"
               },
               "standard_label": {
                 "title": "Standard Label",
@@ -200338,6 +200664,18 @@
                 "title": "Description",
                 "type": "string"
               },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Display Name"
+              },
               "is_grade_band": {
                 "title": "Is Grade Band",
                 "type": "boolean"
@@ -200345,6 +200683,18 @@
               "label": {
                 "title": "Label",
                 "type": "string"
+              },
+              "persona": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Persona"
               },
               "reference_salary_lower": {
                 "anyOf": [
@@ -201229,8 +201579,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -201300,8 +201650,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -201329,8 +201679,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -201642,6 +201992,18 @@
                 "title": "Effective Label",
                 "type": "string"
               },
+              "in_delivery_scope": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "In Delivery Scope"
+              },
               "source_mode": {
                 "title": "Source Mode",
                 "type": "string"
@@ -201693,6 +202055,18 @@
                 ],
                 "default": null,
                 "title": "Special Plan Name"
+              },
+              "specialist_m_nonzero": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Specialist M Nonzero"
               },
               "standard_label": {
                 "title": "Standard Label",
@@ -202991,6 +203365,18 @@
                 "title": "Effective Label",
                 "type": "string"
               },
+              "in_delivery_scope": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "In Delivery Scope"
+              },
               "source_mode": {
                 "title": "Source Mode",
                 "type": "string"
@@ -203042,6 +203428,18 @@
                 ],
                 "default": null,
                 "title": "Special Plan Name"
+              },
+              "specialist_m_nonzero": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Specialist M Nonzero"
               },
               "standard_label": {
                 "title": "Standard Label",
@@ -204098,6 +204496,18 @@
                 "title": "Effective Label",
                 "type": "string"
               },
+              "in_delivery_scope": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "In Delivery Scope"
+              },
               "source_mode": {
                 "title": "Source Mode",
                 "type": "string"
@@ -204149,6 +204559,18 @@
                 ],
                 "default": null,
                 "title": "Special Plan Name"
+              },
+              "specialist_m_nonzero": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Specialist M Nonzero"
               },
               "standard_label": {
                 "title": "Standard Label",
@@ -205203,6 +205625,18 @@
                 "title": "Effective Label",
                 "type": "string"
               },
+              "in_delivery_scope": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "In Delivery Scope"
+              },
               "source_mode": {
                 "title": "Source Mode",
                 "type": "string"
@@ -205254,6 +205688,18 @@
                 ],
                 "default": null,
                 "title": "Special Plan Name"
+              },
+              "specialist_m_nonzero": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Specialist M Nonzero"
               },
               "standard_label": {
                 "title": "Standard Label",
@@ -206420,6 +206866,18 @@
                 "title": "Effective Label",
                 "type": "string"
               },
+              "in_delivery_scope": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "In Delivery Scope"
+              },
               "source_mode": {
                 "title": "Source Mode",
                 "type": "string"
@@ -206471,6 +206929,18 @@
                 ],
                 "default": null,
                 "title": "Special Plan Name"
+              },
+              "specialist_m_nonzero": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Specialist M Nonzero"
               },
               "standard_label": {
                 "title": "Standard Label",
@@ -207651,7 +208121,7 @@
             "type": "integer"
           },
           "plan_name": {
-            "maxLength": 128,
+            "maxLength": 64,
             "minLength": 1,
             "title": "Plan Name",
             "type": "string"
@@ -227770,6 +228240,3396 @@
       "scope": "payroll:social-security:write",
       "title_zh": "确认导入五险实缴明细与税票并触发智能对账",
       "transport": "multipart"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "standards",
+        "list"
+      ],
+      "command_id": "payroll.cost-grade-center.standards.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/cost-grade-center/standards",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          }
+        },
+        "title": "OptionalMonthInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeStandardItemOut": {
+            "properties": {
+              "daily_rate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Daily Rate"
+              },
+              "display_name": {
+                "title": "Display Name",
+                "type": "string"
+              },
+              "hourly_rate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hourly Rate"
+              },
+              "is_grade_band": {
+                "title": "Is Grade Band",
+                "type": "boolean"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "median_unit": {
+                "title": "Median Unit",
+                "type": "string"
+              },
+              "median_value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Median Value"
+              },
+              "persona": {
+                "title": "Persona",
+                "type": "string"
+              },
+              "positioning": {
+                "title": "Positioning",
+                "type": "string"
+              },
+              "rate_effective_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Rate Effective Month"
+              },
+              "rate_version": {
+                "title": "Rate Version",
+                "type": "string"
+              },
+              "salary_lower": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Lower"
+              },
+              "salary_upper": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Upper"
+              },
+              "standard_effective_month": {
+                "title": "Standard Effective Month",
+                "type": "string"
+              },
+              "standard_version": {
+                "title": "Standard Version",
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "display_name",
+              "is_grade_band",
+              "median_unit",
+              "positioning",
+              "persona",
+              "standard_effective_month",
+              "standard_version",
+              "rate_version"
+            ],
+            "title": "CostGradeStandardItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_edit_rates": {
+            "title": "Can Edit Rates",
+            "type": "boolean"
+          },
+          "can_edit_standards": {
+            "title": "Can Edit Standards",
+            "type": "boolean"
+          },
+          "can_publish_reevaluation": {
+            "title": "Can Publish Reevaluation",
+            "type": "boolean"
+          },
+          "can_retry_recalculation": {
+            "title": "Can Retry Recalculation",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CostGradeStandardItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "can_edit_rates",
+          "can_edit_standards",
+          "can_publish_reevaluation",
+          "can_retry_recalculation",
+          "items"
+        ],
+        "title": "CostGradeStandardsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:read",
+      "title_zh": "按月查询 16 项成本等级标准与人员画像"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "mappings",
+        "list"
+      ],
+      "command_id": "payroll.cost-grade-center.mappings.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/cost-grade-center/mappings",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Month"
+          }
+        },
+        "title": "OptionalMonthInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeDeliveryDeptOut": {
+            "properties": {
+              "include_descendants": {
+                "title": "Include Descendants",
+                "type": "boolean"
+              },
+              "organization_id": {
+                "title": "Organization Id",
+                "type": "integer"
+              },
+              "organization_name": {
+                "title": "Organization Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "organization_id",
+              "organization_name",
+              "include_descendants"
+            ],
+            "title": "CostGradeDeliveryDeptOut",
+            "type": "object"
+          },
+          "CostGradePositionMappingOut": {
+            "properties": {
+              "department_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Department Id"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "effective_month": {
+                "title": "Effective Month",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_active": {
+                "title": "Is Active",
+                "type": "boolean"
+              },
+              "location_mode": {
+                "title": "Location Mode",
+                "type": "string"
+              },
+              "path_type": {
+                "title": "Path Type",
+                "type": "string"
+              },
+              "position_code": {
+                "title": "Position Code",
+                "type": "string"
+              },
+              "position_id": {
+                "title": "Position Id",
+                "type": "integer"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "target_label": {
+                "title": "Target Label",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "position_id",
+              "position_code",
+              "position_name",
+              "department_name",
+              "path_type",
+              "target_label",
+              "location_mode",
+              "is_active",
+              "effective_month",
+              "version"
+            ],
+            "title": "CostGradePositionMappingOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "delivery_departments": {
+            "items": {
+              "$ref": "#/$defs/CostGradeDeliveryDeptOut"
+            },
+            "title": "Delivery Departments",
+            "type": "array"
+          },
+          "expanded_department_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Expanded Department Ids",
+            "type": "array"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/$defs/CostGradePositionMappingOut"
+            },
+            "title": "Mappings",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "scope_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scope Effective Month"
+          },
+          "scope_version": {
+            "title": "Scope Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "can_edit",
+          "scope_version",
+          "delivery_departments",
+          "expanded_department_ids",
+          "mappings"
+        ],
+        "title": "CostGradeMappingsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:read",
+      "title_zh": "按月查询交付部门范围与岗位成本映射"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "reevaluations",
+        "list"
+      ],
+      "command_id": "payroll.cost-grade-center.reevaluations.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/cost-grade-center/reevaluations",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PREVIEW",
+                  "RUNNING",
+                  "COMPLETED",
+                  "PARTIAL_FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          },
+          "target_month": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target Month"
+          }
+        },
+        "title": "CostGradeReevaluationBatchQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeRecalcStatusBriefOut": {
+            "properties": {
+              "change_id": {
+                "title": "Change Id",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "change_id",
+              "status"
+            ],
+            "title": "CostGradeRecalcStatusBriefOut",
+            "type": "object"
+          },
+          "CostGradeReevaluationBatchOut": {
+            "properties": {
+              "added_count": {
+                "title": "Added Count",
+                "type": "integer"
+              },
+              "cancelled_count": {
+                "title": "Cancelled Count",
+                "type": "integer"
+              },
+              "downgraded_count": {
+                "title": "Downgraded Count",
+                "type": "integer"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "items": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/CostGradeReevaluationItemOut"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Items"
+              },
+              "items_total": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Items Total"
+              },
+              "limit": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Limit"
+              },
+              "mode": {
+                "title": "Mode",
+                "type": "string"
+              },
+              "overwrite_manual": {
+                "title": "Overwrite Manual",
+                "type": "boolean"
+              },
+              "page": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Page"
+              },
+              "pending_salary_count": {
+                "title": "Pending Salary Count",
+                "type": "integer"
+              },
+              "preview_digest": {
+                "title": "Preview Digest",
+                "type": "string"
+              },
+              "previewed_at": {
+                "title": "Previewed At",
+                "type": "string"
+              },
+              "previewed_by_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Previewed By Name"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Published At"
+              },
+              "published_by_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Published By Name"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "recalculation_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Recalculation Ids",
+                "type": "array"
+              },
+              "recalculation_statuses": {
+                "items": {
+                  "$ref": "#/$defs/CostGradeRecalcStatusBriefOut"
+                },
+                "title": "Recalculation Statuses",
+                "type": "array"
+              },
+              "special_preserved_count": {
+                "title": "Special Preserved Count",
+                "type": "integer"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "target_month": {
+                "title": "Target Month",
+                "type": "string"
+              },
+              "total_evaluated": {
+                "title": "Total Evaluated",
+                "type": "integer"
+              },
+              "unchanged_count": {
+                "title": "Unchanged Count",
+                "type": "integer"
+              },
+              "upgraded_count": {
+                "title": "Upgraded Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "target_month",
+              "mode",
+              "status",
+              "preview_digest",
+              "overwrite_manual",
+              "reason",
+              "total_evaluated",
+              "upgraded_count",
+              "downgraded_count",
+              "added_count",
+              "cancelled_count",
+              "special_preserved_count",
+              "unchanged_count",
+              "pending_salary_count",
+              "recalculation_ids",
+              "previewed_at"
+            ],
+            "title": "CostGradeReevaluationBatchOut",
+            "type": "object"
+          },
+          "CostGradeReevaluationItemOut": {
+            "properties": {
+              "after_label": {
+                "title": "After Label",
+                "type": "string"
+              },
+              "after_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "After Status"
+              },
+              "before_label": {
+                "title": "Before Label",
+                "type": "string"
+              },
+              "before_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Before Status"
+              },
+              "change_category": {
+                "title": "Change Category",
+                "type": "string"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "has_manual_override": {
+                "title": "Has Manual Override",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "location_conflict": {
+                "title": "Location Conflict",
+                "type": "boolean"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "salary_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Basis"
+              },
+              "special_plan_preserved": {
+                "title": "Special Plan Preserved",
+                "type": "boolean"
+              },
+              "specialist_m_nonzero": {
+                "title": "Specialist M Nonzero",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "department_name",
+              "position_name",
+              "before_label",
+              "after_label",
+              "change_category",
+              "specialist_m_nonzero",
+              "has_manual_override",
+              "special_plan_preserved",
+              "location_conflict",
+              "note"
+            ],
+            "title": "CostGradeReevaluationItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CostGradeReevaluationBatchOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "CostGradeReevaluationBatchListOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:read",
+      "title_zh": "查询成本等级改版试算与批量重评批次列表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "reevaluations",
+        "detail"
+      ],
+      "command_id": "payroll.cost-grade-center.reevaluations.detail",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/cost-grade-center/reevaluations/{batch_id}",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "exclusiveMaximum": 9223372036854775808,
+            "exclusiveMinimum": 0,
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "change_category": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Change Category"
+          },
+          "include_unchanged": {
+            "default": false,
+            "title": "Include Unchanged",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id"
+        ],
+        "title": "CliCostGradeReevaluationDetailInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeRecalcStatusBriefOut": {
+            "properties": {
+              "change_id": {
+                "title": "Change Id",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "change_id",
+              "status"
+            ],
+            "title": "CostGradeRecalcStatusBriefOut",
+            "type": "object"
+          },
+          "CostGradeReevaluationItemOut": {
+            "properties": {
+              "after_label": {
+                "title": "After Label",
+                "type": "string"
+              },
+              "after_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "After Status"
+              },
+              "before_label": {
+                "title": "Before Label",
+                "type": "string"
+              },
+              "before_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Before Status"
+              },
+              "change_category": {
+                "title": "Change Category",
+                "type": "string"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "has_manual_override": {
+                "title": "Has Manual Override",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "location_conflict": {
+                "title": "Location Conflict",
+                "type": "boolean"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "salary_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Basis"
+              },
+              "special_plan_preserved": {
+                "title": "Special Plan Preserved",
+                "type": "boolean"
+              },
+              "specialist_m_nonzero": {
+                "title": "Specialist M Nonzero",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "department_name",
+              "position_name",
+              "before_label",
+              "after_label",
+              "change_category",
+              "specialist_m_nonzero",
+              "has_manual_override",
+              "special_plan_preserved",
+              "location_conflict",
+              "note"
+            ],
+            "title": "CostGradeReevaluationItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "cancelled_count": {
+            "title": "Cancelled Count",
+            "type": "integer"
+          },
+          "downgraded_count": {
+            "title": "Downgraded Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/CostGradeReevaluationItemOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items"
+          },
+          "items_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items Total"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "overwrite_manual": {
+            "title": "Overwrite Manual",
+            "type": "boolean"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page"
+          },
+          "pending_salary_count": {
+            "title": "Pending Salary Count",
+            "type": "integer"
+          },
+          "preview_digest": {
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "previewed_at": {
+            "title": "Previewed At",
+            "type": "string"
+          },
+          "previewed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Previewed By Name"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Published At"
+          },
+          "published_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Published By Name"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recalculation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recalculation Ids",
+            "type": "array"
+          },
+          "recalculation_statuses": {
+            "items": {
+              "$ref": "#/$defs/CostGradeRecalcStatusBriefOut"
+            },
+            "title": "Recalculation Statuses",
+            "type": "array"
+          },
+          "special_preserved_count": {
+            "title": "Special Preserved Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_month": {
+            "title": "Target Month",
+            "type": "string"
+          },
+          "total_evaluated": {
+            "title": "Total Evaluated",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          },
+          "upgraded_count": {
+            "title": "Upgraded Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "target_month",
+          "mode",
+          "status",
+          "preview_digest",
+          "overwrite_manual",
+          "reason",
+          "total_evaluated",
+          "upgraded_count",
+          "downgraded_count",
+          "added_count",
+          "cancelled_count",
+          "special_preserved_count",
+          "unchanged_count",
+          "pending_salary_count",
+          "recalculation_ids",
+          "previewed_at"
+        ],
+        "title": "CostGradeReevaluationBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:sensitive:read",
+      "title_zh": "查询成本等级试算/重评批次详情与逐人明细"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "person",
+        "timeline"
+      ],
+      "command_id": "payroll.cost-grade-center.person.timeline",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/cost-grade-center/people/{person_id}/timeline",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "person_id": {
+            "exclusiveMaximum": 9223372036854775808,
+            "exclusiveMinimum": 0,
+            "title": "Person Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "title": "CliCostGradePersonTimelineInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeTimelineItemOut": {
+            "properties": {
+              "actor_name": {
+                "title": "Actor Name",
+                "type": "string"
+              },
+              "after_label": {
+                "title": "After Label",
+                "type": "string"
+              },
+              "after_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "After Status"
+              },
+              "before_label": {
+                "title": "Before Label",
+                "type": "string"
+              },
+              "before_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Before Status"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "effective_month": {
+                "title": "Effective Month",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "is_system": {
+                "title": "Is System",
+                "type": "boolean"
+              },
+              "location_conflict": {
+                "title": "Location Conflict",
+                "type": "boolean"
+              },
+              "metadata": {
+                "additionalProperties": true,
+                "title": "Metadata",
+                "type": "object"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              },
+              "source_mode": {
+                "title": "Source Mode",
+                "type": "string"
+              },
+              "source_mode_label": {
+                "title": "Source Mode Label",
+                "type": "string"
+              },
+              "specialist_m_nonzero": {
+                "title": "Specialist M Nonzero",
+                "type": "boolean"
+              },
+              "trigger_ref": {
+                "title": "Trigger Ref",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "effective_month",
+              "before_label",
+              "after_label",
+              "source_mode",
+              "source_mode_label",
+              "trigger_ref",
+              "actor_name",
+              "is_system",
+              "reason",
+              "specialist_m_nonzero",
+              "location_conflict",
+              "created_at"
+            ],
+            "title": "CostGradeTimelineItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CostGradeTimelineItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "CostGradeTimelineOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:read",
+      "title_zh": "查询人员成本等级按月变更时间轴"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "reviews",
+        "specialist-m-nonzero"
+      ],
+      "command_id": "payroll.cost-grade-center.reviews.specialist-m-nonzero",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/cost-grade-center/reviews/specialist-m-nonzero",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "SpecialistMNonzeroQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "SpecialistMNonzeroItemOut": {
+            "properties": {
+              "a_amount": {
+                "title": "A Amount",
+                "type": "string"
+              },
+              "a_unit": {
+                "title": "A Unit",
+                "type": "string"
+              },
+              "current_label": {
+                "title": "Current Label",
+                "type": "string"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "effective_month": {
+                "title": "Effective Month",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "m_amount": {
+                "title": "M Amount",
+                "type": "string"
+              },
+              "m_unit": {
+                "title": "M Unit",
+                "type": "string"
+              },
+              "p_amount": {
+                "title": "P Amount",
+                "type": "string"
+              },
+              "p_unit": {
+                "title": "P Unit",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "salary_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Basis"
+              },
+              "version_effective_from": {
+                "title": "Version Effective From",
+                "type": "string"
+              },
+              "version_no": {
+                "title": "Version No",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "person_id",
+              "employee_no",
+              "person_name",
+              "department_name",
+              "position_name",
+              "p_amount",
+              "p_unit",
+              "a_amount",
+              "a_unit",
+              "m_amount",
+              "m_unit",
+              "current_label",
+              "effective_month",
+              "version_no",
+              "version_effective_from"
+            ],
+            "title": "SpecialistMNonzeroItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/SpecialistMNonzeroItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "SpecialistMNonzeroReviewOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:sensitive:read",
+      "title_zh": "查询交付专员岗 M≠0 复核台账"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "recalculations",
+        "list"
+      ],
+      "command_id": "payroll.cost-grade-center.recalculations.list",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "GET /api/v1/payroll/cost-grade-center/recalculations",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "RUNNING",
+                  "SUCCEEDED",
+                  "FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          }
+        },
+        "title": "CostGradeRecalculationsQuery",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeRecalcTargetOut": {
+            "properties": {
+              "error_code": {
+                "title": "Error Code",
+                "type": "string"
+              },
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              },
+              "report_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Report Id"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "week_start": {
+                "title": "Week Start",
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id",
+              "project_name",
+              "week_start",
+              "status",
+              "error_code"
+            ],
+            "title": "CostGradeRecalcTargetOut",
+            "type": "object"
+          },
+          "CostGradeRecalculationRowOut": {
+            "properties": {
+              "affected_project_ids": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Affected Project Ids",
+                "type": "array"
+              },
+              "change_id": {
+                "title": "Change Id",
+                "type": "string"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "error_code": {
+                "title": "Error Code",
+                "type": "string"
+              },
+              "failed_project_ids": {
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Failed Project Ids",
+                "type": "array"
+              },
+              "generation": {
+                "title": "Generation",
+                "type": "integer"
+              },
+              "saved_report_count": {
+                "title": "Saved Report Count",
+                "type": "integer"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "targets": {
+                "items": {
+                  "$ref": "#/$defs/CostGradeRecalcTargetOut"
+                },
+                "title": "Targets",
+                "type": "array"
+              },
+              "unsubmitted_week_count": {
+                "title": "Unsubmitted Week Count",
+                "type": "integer"
+              },
+              "updated_at": {
+                "title": "Updated At",
+                "type": "string"
+              }
+            },
+            "required": [
+              "change_id",
+              "status",
+              "generation",
+              "error_code",
+              "affected_project_ids",
+              "failed_project_ids",
+              "saved_report_count",
+              "unsubmitted_week_count",
+              "targets",
+              "created_at",
+              "updated_at"
+            ],
+            "title": "CostGradeRecalculationRowOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CostGradeRecalculationRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "can_retry",
+          "items"
+        ],
+        "title": "CostGradeRecalculationsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:read",
+      "title_zh": "查询成本级别异步项目重算任务状态"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "standards",
+        "update"
+      ],
+      "command_id": "payroll.cost-grade-center.standards.update",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "PUT /api/v1/payroll/cost-grade-center/standards/{label}",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "expected_version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Expected Version",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "median_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MONTHLY",
+                  "DAILY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Median Unit"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Median Value"
+          },
+          "month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Month",
+            "type": "string"
+          },
+          "persona": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Persona",
+            "type": "string"
+          },
+          "positioning": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Positioning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "month",
+          "display_name",
+          "expected_version"
+        ],
+        "title": "CliCostGradeStandardMetadataUpdateInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeStandardItemOut": {
+            "properties": {
+              "daily_rate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Daily Rate"
+              },
+              "display_name": {
+                "title": "Display Name",
+                "type": "string"
+              },
+              "hourly_rate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hourly Rate"
+              },
+              "is_grade_band": {
+                "title": "Is Grade Band",
+                "type": "boolean"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "median_unit": {
+                "title": "Median Unit",
+                "type": "string"
+              },
+              "median_value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Median Value"
+              },
+              "persona": {
+                "title": "Persona",
+                "type": "string"
+              },
+              "positioning": {
+                "title": "Positioning",
+                "type": "string"
+              },
+              "rate_effective_month": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Rate Effective Month"
+              },
+              "rate_version": {
+                "title": "Rate Version",
+                "type": "string"
+              },
+              "salary_lower": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Lower"
+              },
+              "salary_upper": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Upper"
+              },
+              "standard_effective_month": {
+                "title": "Standard Effective Month",
+                "type": "string"
+              },
+              "standard_version": {
+                "title": "Standard Version",
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "display_name",
+              "is_grade_band",
+              "median_unit",
+              "positioning",
+              "persona",
+              "standard_effective_month",
+              "standard_version",
+              "rate_version"
+            ],
+            "title": "CostGradeStandardItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "can_edit_rates": {
+            "title": "Can Edit Rates",
+            "type": "boolean"
+          },
+          "can_edit_standards": {
+            "title": "Can Edit Standards",
+            "type": "boolean"
+          },
+          "can_publish_reevaluation": {
+            "title": "Can Publish Reevaluation",
+            "type": "boolean"
+          },
+          "can_retry_recalculation": {
+            "title": "Can Retry Recalculation",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CostGradeStandardItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "can_edit_rates",
+          "can_edit_standards",
+          "can_publish_reevaluation",
+          "can_retry_recalculation",
+          "items"
+        ],
+        "title": "CostGradeStandardsOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:write",
+      "title_zh": "维护成本等级名称、中位值、定位与人员画像"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "mappings",
+        "validate"
+      ],
+      "command_id": "payroll.cost-grade-center.mappings.validate",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/cost-grade-center/mappings/validate",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "CostGradeDeliveryDeptIn": {
+            "additionalProperties": false,
+            "properties": {
+              "include_descendants": {
+                "default": true,
+                "title": "Include Descendants",
+                "type": "boolean"
+              },
+              "organization_id": {
+                "exclusiveMinimum": 0,
+                "title": "Organization Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "organization_id"
+            ],
+            "title": "CostGradeDeliveryDeptIn",
+            "type": "object"
+          },
+          "CostGradePositionMappingIn": {
+            "additionalProperties": false,
+            "properties": {
+              "is_active": {
+                "default": true,
+                "title": "Is Active",
+                "type": "boolean"
+              },
+              "location_mode": {
+                "default": "ANY",
+                "enum": [
+                  "ANY",
+                  "ONLINE",
+                  "OFFLINE"
+                ],
+                "title": "Location Mode",
+                "type": "string"
+              },
+              "path_type": {
+                "enum": [
+                  "FIXED_MANAGEMENT",
+                  "DELIVERY_INTERN",
+                  "PROFESSIONAL_BAND"
+                ],
+                "title": "Path Type",
+                "type": "string"
+              },
+              "position_id": {
+                "exclusiveMinimum": 0,
+                "title": "Position Id",
+                "type": "integer"
+              },
+              "target_label": {
+                "default": "",
+                "maxLength": 32,
+                "title": "Target Label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "position_id",
+              "path_type"
+            ],
+            "title": "CostGradePositionMappingIn",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "delivery_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/CostGradeDeliveryDeptIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Delivery Departments"
+          },
+          "mappings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/CostGradePositionMappingIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mappings"
+          },
+          "month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CostGradeMappingValidateIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "expanded_department_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Expanded Department Ids",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "month",
+          "expanded_department_ids"
+        ],
+        "title": "CostGradeMappingValidateOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:write",
+      "title_zh": "校验交付部门范围与岗位成本映射草案"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "reevaluations",
+        "preview"
+      ],
+      "command_id": "payroll.cost-grade-center.reevaluations.preview",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/cost-grade-center/reevaluations/preview",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "$defs": {
+          "CostGradeDeliveryDeptIn": {
+            "additionalProperties": false,
+            "properties": {
+              "include_descendants": {
+                "default": true,
+                "title": "Include Descendants",
+                "type": "boolean"
+              },
+              "organization_id": {
+                "exclusiveMinimum": 0,
+                "title": "Organization Id",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "organization_id"
+            ],
+            "title": "CostGradeDeliveryDeptIn",
+            "type": "object"
+          },
+          "CostGradePositionMappingIn": {
+            "additionalProperties": false,
+            "properties": {
+              "is_active": {
+                "default": true,
+                "title": "Is Active",
+                "type": "boolean"
+              },
+              "location_mode": {
+                "default": "ANY",
+                "enum": [
+                  "ANY",
+                  "ONLINE",
+                  "OFFLINE"
+                ],
+                "title": "Location Mode",
+                "type": "string"
+              },
+              "path_type": {
+                "enum": [
+                  "FIXED_MANAGEMENT",
+                  "DELIVERY_INTERN",
+                  "PROFESSIONAL_BAND"
+                ],
+                "title": "Path Type",
+                "type": "string"
+              },
+              "position_id": {
+                "exclusiveMinimum": 0,
+                "title": "Position Id",
+                "type": "integer"
+              },
+              "target_label": {
+                "default": "",
+                "maxLength": 32,
+                "title": "Target Label",
+                "type": "string"
+              }
+            },
+            "required": [
+              "position_id",
+              "path_type"
+            ],
+            "title": "CostGradePositionMappingIn",
+            "type": "object"
+          },
+          "CostGradeStandardDraftItemIn": {
+            "additionalProperties": false,
+            "properties": {
+              "display_name": {
+                "anyOf": [
+                  {
+                    "maxLength": 32,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Display Name"
+              },
+              "label": {
+                "maxLength": 32,
+                "minLength": 1,
+                "title": "Label",
+                "type": "string"
+              },
+              "median_unit": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "MONTHLY",
+                      "DAILY"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Median Unit"
+              },
+              "median_value": {
+                "anyOf": [
+                  {
+                    "maxLength": 20,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Median Value"
+              },
+              "persona": {
+                "anyOf": [
+                  {
+                    "maxLength": 4000,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Persona"
+              },
+              "positioning": {
+                "anyOf": [
+                  {
+                    "maxLength": 128,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Positioning"
+              },
+              "salary_lower": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Lower"
+              },
+              "salary_upper": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Upper"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "title": "CostGradeStandardDraftItemIn",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "draft_delivery_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/CostGradeDeliveryDeptIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Draft Delivery Departments"
+          },
+          "draft_mappings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/CostGradePositionMappingIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Draft Mappings"
+          },
+          "draft_standards": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/CostGradeStandardDraftItemIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Draft Standards"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "RULE_CHANGE",
+            "enum": [
+              "RULE_CHANGE",
+              "CUTOVER_CALIBRATION"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "overwrite_manual": {
+            "default": false,
+            "title": "Overwrite Manual",
+            "type": "boolean"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "target_month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Target Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_month"
+        ],
+        "title": "CostGradeReevaluationPreviewIn",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeRecalcStatusBriefOut": {
+            "properties": {
+              "change_id": {
+                "title": "Change Id",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "change_id",
+              "status"
+            ],
+            "title": "CostGradeRecalcStatusBriefOut",
+            "type": "object"
+          },
+          "CostGradeReevaluationItemOut": {
+            "properties": {
+              "after_label": {
+                "title": "After Label",
+                "type": "string"
+              },
+              "after_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "After Status"
+              },
+              "before_label": {
+                "title": "Before Label",
+                "type": "string"
+              },
+              "before_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Before Status"
+              },
+              "change_category": {
+                "title": "Change Category",
+                "type": "string"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "has_manual_override": {
+                "title": "Has Manual Override",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "location_conflict": {
+                "title": "Location Conflict",
+                "type": "boolean"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "salary_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Basis"
+              },
+              "special_plan_preserved": {
+                "title": "Special Plan Preserved",
+                "type": "boolean"
+              },
+              "specialist_m_nonzero": {
+                "title": "Specialist M Nonzero",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "department_name",
+              "position_name",
+              "before_label",
+              "after_label",
+              "change_category",
+              "specialist_m_nonzero",
+              "has_manual_override",
+              "special_plan_preserved",
+              "location_conflict",
+              "note"
+            ],
+            "title": "CostGradeReevaluationItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "cancelled_count": {
+            "title": "Cancelled Count",
+            "type": "integer"
+          },
+          "downgraded_count": {
+            "title": "Downgraded Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/CostGradeReevaluationItemOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items"
+          },
+          "items_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items Total"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "overwrite_manual": {
+            "title": "Overwrite Manual",
+            "type": "boolean"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page"
+          },
+          "pending_salary_count": {
+            "title": "Pending Salary Count",
+            "type": "integer"
+          },
+          "preview_digest": {
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "previewed_at": {
+            "title": "Previewed At",
+            "type": "string"
+          },
+          "previewed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Previewed By Name"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Published At"
+          },
+          "published_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Published By Name"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recalculation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recalculation Ids",
+            "type": "array"
+          },
+          "recalculation_statuses": {
+            "items": {
+              "$ref": "#/$defs/CostGradeRecalcStatusBriefOut"
+            },
+            "title": "Recalculation Statuses",
+            "type": "array"
+          },
+          "special_preserved_count": {
+            "title": "Special Preserved Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_month": {
+            "title": "Target Month",
+            "type": "string"
+          },
+          "total_evaluated": {
+            "title": "Total Evaluated",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          },
+          "upgraded_count": {
+            "title": "Upgraded Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "target_month",
+          "mode",
+          "status",
+          "preview_digest",
+          "overwrite_manual",
+          "reason",
+          "total_evaluated",
+          "upgraded_count",
+          "downgraded_count",
+          "added_count",
+          "cancelled_count",
+          "special_preserved_count",
+          "unchanged_count",
+          "pending_salary_count",
+          "recalculation_ids",
+          "previewed_at"
+        ],
+        "title": "CostGradeReevaluationBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:write",
+      "title_zh": "发起成本等级改版或上线存量校准试算预览"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "reevaluations",
+        "publish"
+      ],
+      "command_id": "payroll.cost-grade-center.reevaluations.publish",
+      "confirmation_mode": "session",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/cost-grade-center/reevaluations/{batch_id}/publish",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "exclusiveMaximum": 9223372036854775808,
+            "exclusiveMinimum": 0,
+            "title": "Batch Id",
+            "type": "integer"
+          },
+          "confirm_high_risk": {
+            "title": "Confirm High Risk",
+            "type": "boolean"
+          },
+          "preview_digest": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch_id",
+          "preview_digest",
+          "reason",
+          "confirm_high_risk"
+        ],
+        "title": "CliCostGradeReevaluationPublishInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CostGradeRecalcStatusBriefOut": {
+            "properties": {
+              "change_id": {
+                "title": "Change Id",
+                "type": "string"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "change_id",
+              "status"
+            ],
+            "title": "CostGradeRecalcStatusBriefOut",
+            "type": "object"
+          },
+          "CostGradeReevaluationItemOut": {
+            "properties": {
+              "after_label": {
+                "title": "After Label",
+                "type": "string"
+              },
+              "after_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "After Status"
+              },
+              "before_label": {
+                "title": "Before Label",
+                "type": "string"
+              },
+              "before_status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Before Status"
+              },
+              "change_category": {
+                "title": "Change Category",
+                "type": "string"
+              },
+              "department_name": {
+                "title": "Department Name",
+                "type": "string"
+              },
+              "employee_no": {
+                "title": "Employee No",
+                "type": "string"
+              },
+              "has_manual_override": {
+                "title": "Has Manual Override",
+                "type": "boolean"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "location_conflict": {
+                "title": "Location Conflict",
+                "type": "boolean"
+              },
+              "note": {
+                "title": "Note",
+                "type": "string"
+              },
+              "person_id": {
+                "title": "Person Id",
+                "type": "integer"
+              },
+              "person_name": {
+                "title": "Person Name",
+                "type": "string"
+              },
+              "position_name": {
+                "title": "Position Name",
+                "type": "string"
+              },
+              "salary_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Salary Basis"
+              },
+              "special_plan_preserved": {
+                "title": "Special Plan Preserved",
+                "type": "boolean"
+              },
+              "specialist_m_nonzero": {
+                "title": "Specialist M Nonzero",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "person_id",
+              "employee_no",
+              "person_name",
+              "department_name",
+              "position_name",
+              "before_label",
+              "after_label",
+              "change_category",
+              "specialist_m_nonzero",
+              "has_manual_override",
+              "special_plan_preserved",
+              "location_conflict",
+              "note"
+            ],
+            "title": "CostGradeReevaluationItemOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "cancelled_count": {
+            "title": "Cancelled Count",
+            "type": "integer"
+          },
+          "downgraded_count": {
+            "title": "Downgraded Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/CostGradeReevaluationItemOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items"
+          },
+          "items_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items Total"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "overwrite_manual": {
+            "title": "Overwrite Manual",
+            "type": "boolean"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Page"
+          },
+          "pending_salary_count": {
+            "title": "Pending Salary Count",
+            "type": "integer"
+          },
+          "preview_digest": {
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "previewed_at": {
+            "title": "Previewed At",
+            "type": "string"
+          },
+          "previewed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Previewed By Name"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Published At"
+          },
+          "published_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Published By Name"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recalculation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recalculation Ids",
+            "type": "array"
+          },
+          "recalculation_statuses": {
+            "items": {
+              "$ref": "#/$defs/CostGradeRecalcStatusBriefOut"
+            },
+            "title": "Recalculation Statuses",
+            "type": "array"
+          },
+          "special_preserved_count": {
+            "title": "Special Preserved Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_month": {
+            "title": "Target Month",
+            "type": "string"
+          },
+          "total_evaluated": {
+            "title": "Total Evaluated",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          },
+          "upgraded_count": {
+            "title": "Upgraded Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "target_month",
+          "mode",
+          "status",
+          "preview_digest",
+          "overwrite_manual",
+          "reason",
+          "total_evaluated",
+          "upgraded_count",
+          "downgraded_count",
+          "added_count",
+          "cancelled_count",
+          "special_preserved_count",
+          "unchanged_count",
+          "pending_salary_count",
+          "recalculation_ids",
+          "previewed_at"
+        ],
+        "title": "CostGradeReevaluationBatchOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:publish",
+      "title_zh": "高风险二次确认发布成本等级改版并批量重评"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "payroll",
+        "cost-grade-center",
+        "recalculations",
+        "retry"
+      ],
+      "command_id": "payroll.cost-grade-center.recalculations.retry",
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_idempotency_key": null,
+      "group": "payroll",
+      "http_reference": "POST /api/v1/payroll/cost-grade-center/recalculations/{change_id}/retry",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "change_id": {
+            "format": "uuid",
+            "title": "Change Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id"
+        ],
+        "title": "RecalcRetryCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "status",
+          "generation",
+          "error_code"
+        ],
+        "title": "CostGradeRecalcRetryOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:retry",
+      "title_zh": "重试失败的成本级别项目异步重算任务"
     },
     {
       "audit_action": "cli_command",
@@ -273083,6 +276943,30 @@
                 "title": "Pending",
                 "type": "boolean"
               },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reason"
+              },
+              "requires_functional_confirmation": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Requires Functional Confirmation"
+              },
               "source": {
                 "enum": [
                   "FEISHU",
@@ -273092,9 +276976,45 @@
                 "title": "Source",
                 "type": "string"
               },
+              "special_daily_rate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Special Daily Rate"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
               "version": {
                 "title": "Version",
                 "type": "integer"
+              },
+              "write_source": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Write Source"
               }
             },
             "required": [
@@ -273667,6 +277587,30 @@
                 "title": "Pending",
                 "type": "boolean"
               },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reason"
+              },
+              "requires_functional_confirmation": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Requires Functional Confirmation"
+              },
               "source": {
                 "enum": [
                   "FEISHU",
@@ -273676,9 +277620,45 @@
                 "title": "Source",
                 "type": "string"
               },
+              "special_daily_rate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Special Daily Rate"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
               "version": {
                 "title": "Version",
                 "type": "integer"
+              },
+              "write_source": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Write Source"
               }
             },
             "required": [
@@ -277744,6 +281724,30 @@
             "title": "Pending",
             "type": "boolean"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          },
+          "requires_functional_confirmation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requires Functional Confirmation"
+          },
           "source": {
             "enum": [
               "FEISHU",
@@ -277753,9 +281757,45 @@
             "title": "Source",
             "type": "string"
           },
+          "special_daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Special Daily Rate"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "write_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Write Source"
           }
         },
         "required": [
@@ -282308,6 +286348,18 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "confirm_functional_override": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Confirm Functional Override"
+          },
           "expected_version": {
             "minimum": 0,
             "title": "Expected Version",
@@ -282328,13 +286380,20 @@
             "exclusiveMinimum": 0,
             "title": "Person Id",
             "type": "integer"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
           "person_id",
           "month",
           "label",
-          "expected_version"
+          "expected_version",
+          "reason"
         ],
         "title": "CliMonthlyCostLabelSaveInput",
         "type": "object"
@@ -282361,6 +286420,30 @@
             "title": "Pending",
             "type": "boolean"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reason"
+          },
+          "requires_functional_confirmation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requires Functional Confirmation"
+          },
           "source": {
             "enum": [
               "FEISHU",
@@ -282370,9 +286453,45 @@
             "title": "Source",
             "type": "string"
           },
+          "special_daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Special Daily Rate"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Status"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "write_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Write Source"
           }
         },
         "required": [
@@ -314909,6 +319028,30 @@
                 "title": "Pending",
                 "type": "boolean"
               },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reason"
+              },
+              "requires_functional_confirmation": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Requires Functional Confirmation"
+              },
               "source": {
                 "enum": [
                   "FEISHU",
@@ -314918,9 +319061,45 @@
                 "title": "Source",
                 "type": "string"
               },
+              "special_daily_rate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Special Daily Rate"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
               "version": {
                 "title": "Version",
                 "type": "integer"
+              },
+              "write_source": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Write Source"
               }
             },
             "required": [
@@ -315622,6 +319801,30 @@
                 "title": "Pending",
                 "type": "boolean"
               },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reason"
+              },
+              "requires_functional_confirmation": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Requires Functional Confirmation"
+              },
               "source": {
                 "enum": [
                   "FEISHU",
@@ -315631,9 +319834,45 @@
                 "title": "Source",
                 "type": "string"
               },
+              "special_daily_rate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Special Daily Rate"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Status"
+              },
               "version": {
                 "title": "Version",
                 "type": "integer"
+              },
+              "write_source": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Write Source"
               }
             },
             "required": [
@@ -325828,6 +330067,11 @@
                 "default": null,
                 "title": "Finance Resource Label"
               },
+              "high_risk": {
+                "default": false,
+                "title": "High Risk",
+                "type": "boolean"
+              },
               "integration_status": {
                 "title": "Integration Status",
                 "type": "string"
@@ -331341,8 +335585,8 @@
   "contract_version": "1",
   "domains": [
     {
-      "available_count": 353,
-      "command_count": 369,
+      "available_count": 354,
+      "command_count": 370,
       "domain": "annotation",
       "label": "项目经营与财务",
       "not_enabled_count": 16,
@@ -331365,8 +335609,8 @@
       "order": 30
     },
     {
-      "available_count": 194,
-      "command_count": 194,
+      "available_count": 206,
+      "command_count": 206,
       "domain": "payroll",
       "label": "职位成本与薪资",
       "not_enabled_count": 0,
@@ -331447,6 +335691,7 @@
         "approval:routing:read",
         "organization:calendar:read",
         "organization:read",
+        "payroll:cost-grade-center:read",
         "payroll:cost-rate:read",
         "payroll:position-cost:read",
         "hr:candidate:read",
@@ -331588,6 +335833,7 @@
       "name": "payroll:read-all",
       "risk": "read",
       "scopes": [
+        "payroll:cost-grade-center:read",
         "payroll:cost-rate:read",
         "payroll:position-cost:read"
       ]
@@ -332645,6 +336891,7 @@
         "attendance.months.summary",
         "attendance.months.targets",
         "attendance.project.effective",
+        "attendance.project.member",
         "attendance.scopes.list",
         "attendance.scopes.options"
       ],
@@ -334198,6 +338445,39 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.cost-grade-center.mappings.list",
+        "payroll.cost-grade-center.person.timeline",
+        "payroll.cost-grade-center.recalculations.list",
+        "payroll.cost-grade-center.reevaluations.list",
+        "payroll.cost-grade-center.standards.list"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "读取成本等级标准、画像、岗位映射、重评批次、个人时间轴与重算状态",
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.cost-grade-center.reevaluations.detail",
+        "payroll.cost-grade-center.reviews.specialist-m-nonzero"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "读取含薪资依据的成本等级试算明细与专员岗 M≠0 复核台账（敏感只读）",
+      "risk": "read",
+      "scope": "payroll:cost-grade-center:sensitive:read"
+    },
+    {
+      "availability": "available",
+      "commands": [
         "payroll.cost-grade-rates.list"
       ],
       "confirmation_mode": "none",
@@ -334674,6 +338954,36 @@
     {
       "availability": "available",
       "commands": [
+        "payroll.cost-grade-center.recalculations.retry"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "重试失败的成本级别项目异步重算任务",
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:retry"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.cost-grade-center.mappings.validate",
+        "payroll.cost-grade-center.reevaluations.preview",
+        "payroll.cost-grade-center.standards.update"
+      ],
+      "confirmation_mode": "none",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "维护成本等级标准画像、校验岗位映射草案并发起改版试算预览",
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:write"
+    },
+    {
+      "availability": "available",
+      "commands": [
         "payroll.entity.create",
         "payroll.entity.set-status",
         "payroll.entity.update"
@@ -335022,6 +339332,20 @@
       "label": "确认个税豁免",
       "risk": "write",
       "scope": "payroll:closing:tax-waiver"
+    },
+    {
+      "availability": "available",
+      "commands": [
+        "payroll.cost-grade-center.reevaluations.publish"
+      ],
+      "confirmation_mode": "session",
+      "domain": "payroll",
+      "domain_label": "职位成本与薪资",
+      "group": "payroll",
+      "group_label": "职位成本与薪资",
+      "label": "高风险确认发布成本等级改版并批量重评全员标签",
+      "risk": "write",
+      "scope": "payroll:cost-grade-center:publish"
     },
     {
       "availability": "available",

@@ -23,31 +23,6 @@ def settings_override(settings):
 
 def setup_quote(*, success=True, legacy=False):
     pmo, pm, project, trial = _approved_trial(commercial_workflow_version=2)
-    # New submissions validate that a live non-self reviewer exists. The historic
-    # superuser fixture had session identity but no personnel/assignment identity.
-    from django.utils import timezone
-
-    from modules.hr.models import EmploymentAssignment, Person
-    from modules.iam.models import User, UserPersonLink
-    from modules.organization.models import Organization, Position
-
-    user = User.objects.get(pk=pmo.session["_auth_user_id"])
-    department = Organization.objects.create(
-        organization_code="quote-review", organization_name="报价审核"
-    )
-    position = Position.objects.create(
-        position_code="quote-review", position_name="审核员", organization=department
-    )
-    reviewer = Person.objects.create(
-        employee_no="REVIEW-PMO", name="报价审核员", organization=department, position=position
-    )
-    EmploymentAssignment.objects.create(
-        person=reviewer,
-        organization=department,
-        position=position,
-        effective_from=timezone.localdate(),
-    )
-    UserPersonLink.objects.create(user=user, person=reviewer, created_by=user)
     Permission.objects.get(
         content_type__app_label="annotation", codename="bypass_quotation_review"
     ).user_set.add(pmo.session["_auth_user_id"])
@@ -60,7 +35,7 @@ def setup_quote(*, success=True, legacy=False):
             defaults={"name": codename},
         )[0].user_set.add(pm.session["_auth_user_id"])
     if success:
-        assert _record_result(pm, trial).status_code == 200
+        assert _record_result(pmo, trial).status_code == 200
     project.refresh_from_db()
     if legacy:
         project.commercial_workflow_version = 1

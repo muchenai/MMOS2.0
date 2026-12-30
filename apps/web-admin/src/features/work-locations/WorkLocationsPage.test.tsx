@@ -130,6 +130,7 @@ it('requires confirmation before deleting and sends the displayed version', asyn
   remove.mockResolvedValue(ok({ deleted: true }));
   render(<AppProviders><WorkLocationsPage capabilities={{ ...capabilities, operations: { ...capabilities.operations, 'organization.delete_work_location': true } }} /></AppProviders>);
   fireEvent.click(await screen.findByRole('button', { name: /^删\s*除$/ }));
+  expect(within(screen.getByRole('dialog')).getByText(/删除后将从工作地点列表中移除，且不能恢复/)).toBeInTheDocument();
   expect(remove).not.toHaveBeenCalled();
   get.mockResolvedValue(ok({ items: [], business_day: '2026-11-10' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '确认删除' }));

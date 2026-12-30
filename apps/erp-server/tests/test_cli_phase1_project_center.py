@@ -51,7 +51,8 @@ def test_phase1_registry_coverage_and_security_invariants():
     assert len(cli_execution.operations()) == 57
     assert by_id["application.new-people-options"]["scope"] == "application:read"
     assert by_id["application.unified"]["scope"] == "application:unified"
-    assert len(cli_output_attendance.operations()) == 65
+    assert len(cli_output_attendance.operations()) == 66
+    assert by_id["attendance.project.member"]["scope"] == "attendance:read"
     assert len(cli_operating.operations()) == 24
     assert len(cmds) >= 262
 
@@ -390,6 +391,18 @@ def test_phase1_sensitive_plan_lifecycle_and_stale_rejection(client, ctx, settin
     )
     assert direct.status_code == 409
     assert direct.json()["error"]["code"] == "CONFIRMATION_REQUIRED"
+
+    retired = post(
+        client,
+        PLANS,
+        {
+            "command_id": "project.member-permissions.update",
+            "operation_revision": "1",
+            "params": {**payload, "defaults": {"PA": ["trial_pass"], "QA": []}},
+        },
+        **headers,
+    )
+    assert retired.status_code == 422, retired.content
 
     # Plan -> ERP Session Confirm -> Execute -> Idempotent Replay
     planned = post(

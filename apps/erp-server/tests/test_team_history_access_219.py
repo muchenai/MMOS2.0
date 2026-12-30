@@ -8,7 +8,7 @@ from django.utils import timezone
 from tests.granular_helpers import create_ready_actor, grant_operation
 from tests.output_person_type_fixtures import ensure_output_person_type_seeds
 from tests.test_project_approval_routing import routing_case as _routing_case
-from tests.test_project_member_actions import delegate, member
+from tests.test_project_member_actions import member
 from tests.test_rev7_trial_review import trial_setup
 from tests.trial_history_helpers import legacy_trial_task
 
@@ -151,7 +151,6 @@ def test_pa_and_represented_pm_need_current_trial_access_for_initiated_tasks(set
     settings.SESSION_COOKIE_SECURE = False
     admin, pm, project, trial = trial_setup()
     pa = member(admin, project)
-    delegate(pm, project, "trial_fail")
     task = legacy_trial_task(
         trial,
         initiator_id=int(pa.session["_auth_user_id"]),

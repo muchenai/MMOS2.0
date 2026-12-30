@@ -3999,6 +3999,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/projects/{project_id}/member-attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project Member Attendance */
+        get: operations["modules_annotation_attendance_api_project_member_attendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/projects/{project_id}/member-financial-summary": {
         parameters: {
             query?: never;
@@ -13281,6 +13298,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/cost-grade-center/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Center Mappings */
+        get: operations["modules_payroll_api_cost_grade_center_mappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/mappings/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cost Grade Center Mappings Validate */
+        post: operations["modules_payroll_api_cost_grade_center_mappings_validate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/people/{person_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Center Person Timeline */
+        get: operations["modules_payroll_api_cost_grade_center_person_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/recalculations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Center Recalculations */
+        get: operations["modules_payroll_api_cost_grade_center_recalculations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/recalculations/{change_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cost Grade Center Recalculation Retry */
+        post: operations["modules_payroll_api_cost_grade_center_recalculation_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/reevaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Center Reevaluations List */
+        get: operations["modules_payroll_api_cost_grade_center_reevaluations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/reevaluations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cost Grade Center Reevaluation Preview */
+        post: operations["modules_payroll_api_cost_grade_center_reevaluation_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/reevaluations/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Center Reevaluation Detail */
+        get: operations["modules_payroll_api_cost_grade_center_reevaluation_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/reevaluations/{batch_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cost Grade Center Reevaluation Publish */
+        post: operations["modules_payroll_api_cost_grade_center_reevaluation_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/reviews/specialist-m-nonzero": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Center Specialist M Nonzero */
+        get: operations["modules_payroll_api_cost_grade_center_specialist_m_nonzero"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/standards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost Grade Center Standards */
+        get: operations["modules_payroll_api_cost_grade_center_standards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/cost-grade-center/standards/{label}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cost Grade Center Standard Update */
+        put: operations["modules_payroll_api_cost_grade_center_standard_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/cost-grade-rates": {
         parameters: {
             query?: never;
@@ -18785,6 +19006,11 @@ export interface components {
             finance_resource?: string | null;
             /** Finance Resource Label */
             finance_resource_label?: string | null;
+            /**
+             * High Risk
+             * @default false
+             */
+            high_risk: boolean;
             /** Integration Status */
             integration_status: string;
             /**
@@ -21777,6 +22003,8 @@ export interface components {
             can_direct_create_project: boolean;
             /** Can Edit Projects */
             can_edit_projects: boolean;
+            /** Can Initiate Member Acceptance */
+            can_initiate_member_acceptance?: boolean | null;
             /**
              * Can Manage Project Signing
              * @default false
@@ -27469,10 +27697,14 @@ export interface components {
             daily_rate?: string | null;
             /** Description */
             description: string;
+            /** Display Name */
+            display_name?: string | null;
             /** Is Grade Band */
             is_grade_band: boolean;
             /** Label */
             label: string;
+            /** Persona */
+            persona?: string | null;
             /** Reference Salary Lower */
             reference_salary_lower?: number | null;
             /** Reference Salary Upper */
@@ -27482,6 +27714,113 @@ export interface components {
         CostGradeCatalogOut: {
             /** Items */
             items: components["schemas"]["CostGradeCatalogItem"][];
+        };
+        /** CostGradeDeliveryDeptIn */
+        CostGradeDeliveryDeptIn: {
+            /**
+             * Include Descendants
+             * @default true
+             */
+            include_descendants: boolean;
+            /** Organization Id */
+            organization_id: number;
+        };
+        /** CostGradeDeliveryDeptOut */
+        CostGradeDeliveryDeptOut: {
+            /** Include Descendants */
+            include_descendants: boolean;
+            /** Organization Id */
+            organization_id: number;
+            /** Organization Name */
+            organization_name: string;
+        };
+        /** CostGradeMappingValidateIn */
+        CostGradeMappingValidateIn: {
+            /** Delivery Departments */
+            delivery_departments?: components["schemas"]["CostGradeDeliveryDeptIn"][] | null;
+            /** Mappings */
+            mappings?: components["schemas"]["CostGradePositionMappingIn"][] | null;
+            /** Month */
+            month: string;
+        };
+        /** CostGradeMappingValidateOut */
+        CostGradeMappingValidateOut: {
+            /** Expanded Department Ids */
+            expanded_department_ids: number[];
+            /** Month */
+            month: string;
+            /** Valid */
+            valid: boolean;
+        };
+        /** CostGradeMappingsOut */
+        CostGradeMappingsOut: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Delivery Departments */
+            delivery_departments: components["schemas"]["CostGradeDeliveryDeptOut"][];
+            /** Expanded Department Ids */
+            expanded_department_ids: number[];
+            /** Mappings */
+            mappings: components["schemas"]["CostGradePositionMappingOut"][];
+            /** Month */
+            month: string;
+            /** Scope Effective Month */
+            scope_effective_month?: string | null;
+            /** Scope Version */
+            scope_version: number;
+        };
+        /** CostGradePositionMappingIn */
+        CostGradePositionMappingIn: {
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Location Mode
+             * @default ANY
+             * @enum {string}
+             */
+            location_mode: "ANY" | "ONLINE" | "OFFLINE";
+            /**
+             * Path Type
+             * @enum {string}
+             */
+            path_type: "FIXED_MANAGEMENT" | "DELIVERY_INTERN" | "PROFESSIONAL_BAND";
+            /** Position Id */
+            position_id: number;
+            /**
+             * Target Label
+             * @default
+             */
+            target_label: string;
+        };
+        /** CostGradePositionMappingOut */
+        CostGradePositionMappingOut: {
+            /** Department Id */
+            department_id?: number | null;
+            /** Department Name */
+            department_name: string;
+            /** Effective Month */
+            effective_month: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Location Mode */
+            location_mode: string;
+            /** Path Type */
+            path_type: string;
+            /** Position Code */
+            position_code: string;
+            /** Position Id */
+            position_id: number;
+            /** Position Name */
+            position_name: string;
+            /** Target Label */
+            target_label: string;
+            /** Version */
+            version: number;
         };
         /** CostGradeRate */
         CostGradeRate: {
@@ -27513,6 +27852,428 @@ export interface components {
             items: components["schemas"]["CostGradeRate"][];
             /** Month */
             month: string;
+        };
+        /** CostGradeRecalcRetryOut */
+        CostGradeRecalcRetryOut: {
+            /** Change Id */
+            change_id: string;
+            /** Error Code */
+            error_code: string;
+            /** Generation */
+            generation: number;
+            /** Status */
+            status: string;
+        };
+        /** CostGradeRecalcStatusBriefOut */
+        CostGradeRecalcStatusBriefOut: {
+            /** Change Id */
+            change_id: string;
+            /** Status */
+            status: string;
+        };
+        /** CostGradeRecalcTargetOut */
+        CostGradeRecalcTargetOut: {
+            /** Error Code */
+            error_code: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Report Id */
+            report_id?: number | null;
+            /** Status */
+            status: string;
+            /** Week Start */
+            week_start: string;
+        };
+        /** CostGradeRecalculationRowOut */
+        CostGradeRecalculationRowOut: {
+            /** Affected Project Ids */
+            affected_project_ids: number[];
+            /** Change Id */
+            change_id: string;
+            /** Created At */
+            created_at: string;
+            /** Error Code */
+            error_code: string;
+            /** Failed Project Ids */
+            failed_project_ids: number[];
+            /** Generation */
+            generation: number;
+            /** Saved Report Count */
+            saved_report_count: number;
+            /** Status */
+            status: string;
+            /** Targets */
+            targets: components["schemas"]["CostGradeRecalcTargetOut"][];
+            /** Unsubmitted Week Count */
+            unsubmitted_week_count: number;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** CostGradeRecalculationsOut */
+        CostGradeRecalculationsOut: {
+            /** Can Retry */
+            can_retry: boolean;
+            /** Items */
+            items: components["schemas"]["CostGradeRecalculationRowOut"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+        };
+        /** CostGradeRecalculationsQuery */
+        CostGradeRecalculationsQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /** Status */
+            status?: ("PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED") | null;
+        };
+        /** CostGradeReevaluationBatchListOut */
+        CostGradeReevaluationBatchListOut: {
+            /** Items */
+            items: components["schemas"]["CostGradeReevaluationBatchOut"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+        };
+        /** CostGradeReevaluationBatchOut */
+        CostGradeReevaluationBatchOut: {
+            /** Added Count */
+            added_count: number;
+            /** Cancelled Count */
+            cancelled_count: number;
+            /** Downgraded Count */
+            downgraded_count: number;
+            /** Id */
+            id: number;
+            /** Items */
+            items?: components["schemas"]["CostGradeReevaluationItemOut"][] | null;
+            /** Items Total */
+            items_total?: number | null;
+            /** Limit */
+            limit?: number | null;
+            /** Mode */
+            mode: string;
+            /** Overwrite Manual */
+            overwrite_manual: boolean;
+            /** Page */
+            page?: number | null;
+            /** Pending Salary Count */
+            pending_salary_count: number;
+            /** Preview Digest */
+            preview_digest: string;
+            /** Previewed At */
+            previewed_at: string;
+            /** Previewed By Name */
+            previewed_by_name?: string | null;
+            /** Published At */
+            published_at?: string | null;
+            /** Published By Name */
+            published_by_name?: string | null;
+            /** Reason */
+            reason: string;
+            /** Recalculation Ids */
+            recalculation_ids: string[];
+            /** Recalculation Statuses */
+            recalculation_statuses?: components["schemas"]["CostGradeRecalcStatusBriefOut"][];
+            /** Special Preserved Count */
+            special_preserved_count: number;
+            /** Status */
+            status: string;
+            /** Target Month */
+            target_month: string;
+            /** Total Evaluated */
+            total_evaluated: number;
+            /** Unchanged Count */
+            unchanged_count: number;
+            /** Upgraded Count */
+            upgraded_count: number;
+        };
+        /** CostGradeReevaluationBatchQuery */
+        CostGradeReevaluationBatchQuery: {
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /** Status */
+            status?: ("PREVIEW" | "RUNNING" | "COMPLETED" | "PARTIAL_FAILED") | null;
+            /** Target Month */
+            target_month?: string | null;
+        };
+        /** CostGradeReevaluationDetailQuery */
+        CostGradeReevaluationDetailQuery: {
+            /** Change Category */
+            change_category?: string | null;
+            /**
+             * Include Unchanged
+             * @default false
+             */
+            include_unchanged: boolean;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+        };
+        /** CostGradeReevaluationItemOut */
+        CostGradeReevaluationItemOut: {
+            /** After Label */
+            after_label: string;
+            /** After Status */
+            after_status?: string | null;
+            /** Before Label */
+            before_label: string;
+            /** Before Status */
+            before_status?: string | null;
+            /** Change Category */
+            change_category: string;
+            /** Department Name */
+            department_name: string;
+            /** Employee No */
+            employee_no: string;
+            /** Has Manual Override */
+            has_manual_override: boolean;
+            /** Id */
+            id: number;
+            /** Location Conflict */
+            location_conflict: boolean;
+            /** Note */
+            note: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string;
+            /** Salary Basis */
+            salary_basis?: string | null;
+            /** Special Plan Preserved */
+            special_plan_preserved: boolean;
+            /** Specialist M Nonzero */
+            specialist_m_nonzero: boolean;
+        };
+        /** CostGradeReevaluationPreviewIn */
+        CostGradeReevaluationPreviewIn: {
+            /** Draft Delivery Departments */
+            draft_delivery_departments?: components["schemas"]["CostGradeDeliveryDeptIn"][] | null;
+            /** Draft Mappings */
+            draft_mappings?: components["schemas"]["CostGradePositionMappingIn"][] | null;
+            /** Draft Standards */
+            draft_standards?: components["schemas"]["CostGradeStandardDraftItemIn"][] | null;
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Mode
+             * @default RULE_CHANGE
+             * @enum {string}
+             */
+            mode: "RULE_CHANGE" | "CUTOVER_CALIBRATION";
+            /**
+             * Overwrite Manual
+             * @default false
+             */
+            overwrite_manual: boolean;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /** Target Month */
+            target_month: string;
+        };
+        /** CostGradeReevaluationPublishIn */
+        CostGradeReevaluationPublishIn: {
+            /** Confirm High Risk */
+            confirm_high_risk: boolean;
+            /** Preview Digest */
+            preview_digest: string;
+            /** Reason */
+            reason: string;
+        };
+        /** CostGradeStandardDraftItemIn */
+        CostGradeStandardDraftItemIn: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Label */
+            label: string;
+            /** Median Unit */
+            median_unit?: ("MONTHLY" | "DAILY") | null;
+            /** Median Value */
+            median_value?: string | null;
+            /** Persona */
+            persona?: string | null;
+            /** Positioning */
+            positioning?: string | null;
+            /** Salary Lower */
+            salary_lower?: number | null;
+            /** Salary Upper */
+            salary_upper?: number | null;
+        };
+        /** CostGradeStandardItemOut */
+        CostGradeStandardItemOut: {
+            /** Daily Rate */
+            daily_rate?: string | null;
+            /** Display Name */
+            display_name: string;
+            /** Hourly Rate */
+            hourly_rate?: string | null;
+            /** Is Grade Band */
+            is_grade_band: boolean;
+            /** Label */
+            label: string;
+            /** Median Unit */
+            median_unit: string;
+            /** Median Value */
+            median_value?: string | null;
+            /** Persona */
+            persona: string;
+            /** Positioning */
+            positioning: string;
+            /** Rate Effective Month */
+            rate_effective_month?: string | null;
+            /** Rate Version */
+            rate_version: string;
+            /** Salary Lower */
+            salary_lower?: number | null;
+            /** Salary Upper */
+            salary_upper?: number | null;
+            /** Standard Effective Month */
+            standard_effective_month: string;
+            /** Standard Version */
+            standard_version: string;
+        };
+        /** CostGradeStandardMetadataUpdateIn */
+        CostGradeStandardMetadataUpdateIn: {
+            /** Display Name */
+            display_name: string;
+            /** Expected Version */
+            expected_version: string;
+            /** Median Unit */
+            median_unit?: ("MONTHLY" | "DAILY") | null;
+            /** Median Value */
+            median_value?: string | null;
+            /** Month */
+            month: string;
+            /**
+             * Persona
+             * @default
+             */
+            persona: string;
+            /**
+             * Positioning
+             * @default
+             */
+            positioning: string;
+        };
+        /** CostGradeStandardsOut */
+        CostGradeStandardsOut: {
+            /** Can Edit Rates */
+            can_edit_rates: boolean;
+            /** Can Edit Standards */
+            can_edit_standards: boolean;
+            /** Can Publish Reevaluation */
+            can_publish_reevaluation: boolean;
+            /** Can Retry Recalculation */
+            can_retry_recalculation: boolean;
+            /** Items */
+            items: components["schemas"]["CostGradeStandardItemOut"][];
+            /** Month */
+            month: string;
+        };
+        /** CostGradeTimelineItemOut */
+        CostGradeTimelineItemOut: {
+            /** Actor Name */
+            actor_name: string;
+            /** After Label */
+            after_label: string;
+            /** After Status */
+            after_status?: string | null;
+            /** Before Label */
+            before_label: string;
+            /** Before Status */
+            before_status?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Effective Month */
+            effective_month: string;
+            /** Id */
+            id: number;
+            /** Is System */
+            is_system: boolean;
+            /** Location Conflict */
+            location_conflict: boolean;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason: string;
+            /** Source Mode */
+            source_mode: string;
+            /** Source Mode Label */
+            source_mode_label: string;
+            /** Specialist M Nonzero */
+            specialist_m_nonzero: boolean;
+            /** Trigger Ref */
+            trigger_ref: string;
+        };
+        /** CostGradeTimelineOut */
+        CostGradeTimelineOut: {
+            /** Employee No */
+            employee_no: string;
+            /** Items */
+            items: components["schemas"]["CostGradeTimelineItemOut"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Total */
+            total: number;
+        };
+        /** CostGradeTimelineQuery */
+        CostGradeTimelineQuery: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
         };
         /** CoverageBillConfirmIn */
         CoverageBillConfirmIn: {
@@ -33880,16 +34641,28 @@ export interface components {
             month: string;
             /** Pending */
             pending: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Requires Functional Confirmation */
+            requires_functional_confirmation?: boolean | null;
             /**
              * Source
              * @enum {string}
              */
             source: "FEISHU" | "MANUAL" | "NONE";
+            /** Special Daily Rate */
+            special_daily_rate?: string | null;
+            /** Status */
+            status?: string | null;
             /** Version */
             version: number;
+            /** Write Source */
+            write_source?: string | null;
         };
         /** MonthlyCostLabelInput */
         MonthlyCostLabelInput: {
+            /** Confirm Functional Override */
+            confirm_functional_override?: boolean | null;
             /** Expected Version */
             expected_version: number;
             /** Label */
@@ -33899,6 +34672,8 @@ export interface components {
              * Format: date
              */
             month: string;
+            /** Reason */
+            reason: string;
         };
         /** MonthlySalaryTrialOut */
         MonthlySalaryTrialOut: {
@@ -37876,6 +38651,8 @@ export interface components {
             daily_rate?: string | null;
             /** Effective Label */
             effective_label: string;
+            /** In Delivery Scope */
+            in_delivery_scope?: boolean | null;
             /** Source Mode */
             source_mode: string;
             /** Special Effective From */
@@ -37886,6 +38663,8 @@ export interface components {
             special_plan_id?: number | null;
             /** Special Plan Name */
             special_plan_name?: string | null;
+            /** Specialist M Nonzero */
+            specialist_m_nonzero?: boolean | null;
             /** Standard Label */
             standard_label: string;
         };
@@ -38190,7 +38969,7 @@ export interface components {
              */
             a_amount: number | string;
             /** A Unit */
-            a_unit?: ("DAILY" | "MONTHLY") | null;
+            a_unit?: ("MONTHLY" | "DAILY") | null;
             /**
              * Approval Ref
              * @default
@@ -38224,14 +39003,14 @@ export interface components {
              */
             m_amount: number | string;
             /** M Unit */
-            m_unit?: ("DAILY" | "MONTHLY") | null;
+            m_unit?: ("MONTHLY" | "DAILY") | null;
             /**
              * P Amount
              * @default 0.00
              */
             p_amount: number | string;
             /** P Unit */
-            p_unit?: ("DAILY" | "MONTHLY") | null;
+            p_unit?: ("MONTHLY" | "DAILY") | null;
             /** Payroll Entity Id */
             payroll_entity_id?: number | null;
             /** Person Id */
@@ -42287,6 +43066,33 @@ export interface components {
             /** Qa Allowed */
             qa_allowed: boolean;
         };
+        /** ProjectMemberAttendancePage */
+        ProjectMemberAttendancePage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["ProjectMemberAttendanceRow"][];
+            /** Missing Count */
+            missing_count: number;
+            /** Total Days */
+            total_days: string | null;
+        };
+        /** ProjectMemberAttendanceRow */
+        ProjectMemberAttendanceRow: {
+            /** Attendance Days */
+            attendance_days: string | null;
+            /**
+             * Effective At
+             * Format: date-time
+             */
+            effective_at: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+        };
         /** ProjectMemberDefaults */
         ProjectMemberDefaults: {
             /** Pa */
@@ -43259,6 +44065,8 @@ export interface components {
             can_manage: boolean;
             /** Can View Quotation */
             can_view_quotation: boolean;
+            /** Evidence Restricted */
+            evidence_restricted: boolean;
             /** History */
             history: components["schemas"]["ProjectSigningHistoryOut"][];
             /** Project Id */
@@ -50335,6 +51143,72 @@ export interface components {
             synced_rows: number;
             /** Unmatched Rows */
             unmatched_rows: number;
+        };
+        /** SpecialistMNonzeroItemOut */
+        SpecialistMNonzeroItemOut: {
+            /** A Amount */
+            a_amount: string;
+            /** A Unit */
+            a_unit: string;
+            /** Current Label */
+            current_label: string;
+            /** Department Name */
+            department_name: string;
+            /** Effective Month */
+            effective_month: string;
+            /** Employee No */
+            employee_no: string;
+            /** M Amount */
+            m_amount: string;
+            /** M Unit */
+            m_unit: string;
+            /** P Amount */
+            p_amount: string;
+            /** P Unit */
+            p_unit: string;
+            /** Person Id */
+            person_id: number;
+            /** Person Name */
+            person_name: string;
+            /** Position Name */
+            position_name: string;
+            /** Salary Basis */
+            salary_basis?: string | null;
+            /** Version Effective From */
+            version_effective_from: string;
+            /** Version No */
+            version_no: number;
+        };
+        /** SpecialistMNonzeroQuery */
+        SpecialistMNonzeroQuery: {
+            /**
+             * Limit
+             * @default 50
+             */
+            limit: number;
+            /**
+             * Page
+             * @default 1
+             */
+            page: number;
+            /**
+             * Search
+             * @default
+             */
+            search: string;
+        };
+        /** SpecialistMNonzeroReviewOut */
+        SpecialistMNonzeroReviewOut: {
+            /** Items */
+            items: components["schemas"]["SpecialistMNonzeroItemOut"][];
+            /** Limit */
+            limit: number;
+            /** Month */
+            month: string;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
         };
         /** StagedRequirementFile */
         StagedRequirementFile: {
@@ -71271,6 +72145,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectMaintenanceHistory"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_attendance_api_project_member_attendance: {
+        parameters: {
+            query: {
+                month: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemberAttendancePage"];
                 };
             };
             /** @description Unauthorized */
@@ -93967,6 +94912,7 @@ export interface operations {
                 employment_type?: string | null;
                 include_filter_options?: boolean;
                 cost_label_pending?: boolean;
+                cost_month?: string | null;
                 hire_from?: string | null;
                 hire_to?: string | null;
             };
@@ -113863,6 +114809,837 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CostGradeCatalogOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_mappings: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeMappingsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_mappings_validate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostGradeMappingValidateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeMappingValidateOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_person_timeline: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeTimelineOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_recalculations: {
+        parameters: {
+            query?: {
+                status?: ("PENDING" | "RUNNING" | "SUCCEEDED" | "FAILED") | null;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeRecalculationsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_recalculation_retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeRecalcRetryOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_reevaluations_list: {
+        parameters: {
+            query?: {
+                target_month?: string | null;
+                status?: ("PREVIEW" | "RUNNING" | "COMPLETED" | "PARTIAL_FAILED") | null;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeReevaluationBatchListOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_reevaluation_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostGradeReevaluationPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeReevaluationBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_reevaluation_detail: {
+        parameters: {
+            query?: {
+                change_category?: string | null;
+                include_unchanged?: boolean;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeReevaluationBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_reevaluation_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostGradeReevaluationPublishIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeReevaluationBatchOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_specialist_m_nonzero: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecialistMNonzeroReviewOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_standards: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeStandardsOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_payroll_api_cost_grade_center_standard_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostGradeStandardMetadataUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostGradeStandardsOut"];
                 };
             };
             /** @description Unauthorized */

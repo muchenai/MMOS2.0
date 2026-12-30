@@ -13,6 +13,7 @@ import { useClampPage, usePersistedState } from "../../shared/navigation/usePers
 
 import { statuses, statusColors, representativeDeliveryStatus, filterDeliveryStatuses } from "./recruitmentLabels";
 import { RecruitmentRequestDetail, AssignmentDialog } from "./RecruitmentRequestDetail";
+import "./recruitment.css";
 
 export default function RecruitmentPage({ path, navigate }: { path: string; navigate: (path: string) => void }) {
   const normalizedPath = path.replace(/\/$/, "") || "/";
@@ -176,11 +177,11 @@ function RecruitmentList({ navigate }: { navigate: (path: string) => void }) {
   }>
     {state.error && state.data && <Alert type="error" title={state.error.message} action={<Button onClick={state.reload}>重新加载</Button>} />}
     {options.error && <Alert type="error" title={options.error.message} action={<Button onClick={options.reload}>重新加载目录</Button>} />}
-    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<RecruitmentRequest> sticky rowKey="id" dataSource={state.data.items} scroll={{ x: 1508 }}
+    {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Table<RecruitmentRequest> className="recruitment-list-table" sticky rowKey="id" dataSource={state.data.items} scroll={{ x: 1508 }}
       rowSelection={options.data?.capabilities.can_assign ? { selectedRowKeys: selected.map(row => row.id), onChange: (_, rows) => setSelected(rows), getCheckboxProps: row => ({ disabled: !row.capabilities.can_assign }) } : undefined}
       pagination={{ current: page, pageSize: 20, total: state.data.total, showSizeChanger: false, onChange: value => { setFilters(prev => ({ ...prev, page: value })); setSelected([]); } }}
       columns={[
-        { title: "需求ID", width: 80, render: (_, row) => <Button type="link" style={{ paddingInline: 0 }} onClick={() => navigate(`/recruitment-requests/${row.id}`)}>#{row.id}</Button> },
+        { title: "需求ID", width: 80, render: (_, row) => <Button type="link" onClick={() => navigate(`/recruitment-requests/${row.id}`)}>#{row.id}</Button> },
         { title: "需求归属", dataIndex: "ownership_name", width: 170, ellipsis: true },
         { title: "岗位", dataIndex: "position_name", width: 140, ellipsis: true },
         { title: "人数", dataIndex: "headcount", width: 68 },
@@ -192,7 +193,7 @@ function RecruitmentList({ navigate }: { navigate: (path: string) => void }) {
         { title: "申请部门", dataIndex: "department_name", width: 130, ellipsis: true },
         { title: "申请时间", dataIndex: "submitted_at", width: 152, render: formatDateTime },
         { title: "优先级", width: 88, render: (_, row) => row.form.priority },
-        { title: "操作", width: 152, fixed: "right", render: (_, row) => <Space size={4} wrap={false}><Button type="link" style={{ paddingInline: 4 }} onClick={() => navigate(`/recruitment-requests/${row.id}`)}>{row.capabilities.can_review ? "审批" : row.capabilities.can_resubmit ? "修改重提" : "查看"}</Button>{row.capabilities.can_assign && <Button size="small" onClick={() => { setSelected([row]); setAssignOpen(true); }}>分配HR</Button>}</Space> },
+        { title: "操作", width: 152, fixed: "right", render: (_, row) => <Space size={8} wrap={false}><Button type="link" onClick={() => navigate(`/recruitment-requests/${row.id}`)}>{row.capabilities.can_review ? "审批" : row.capabilities.can_resubmit ? "修改重提" : "查看"}</Button>{row.capabilities.can_assign && <Button size="small" onClick={() => { setSelected([row]); setAssignOpen(true); }}>分配HR</Button>}</Space> },
       ]} />}
     {assignOpen && <AssignmentDialog requests={selected} onClose={() => setAssignOpen(false)} onChanged={() => { state.reload(); setSelected([]); }} />}
   </EntityListPage>;

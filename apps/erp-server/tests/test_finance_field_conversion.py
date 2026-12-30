@@ -141,6 +141,41 @@ def test_self_fields_remain_self_while_gate_is_all(setup):
     assert not services.business_has_permission(ctx.actor, "annotation.view_project")
 
 
+def test_customer_operations_convert_fields_without_granting_finance_workspace(setup):
+    ctx = setup
+    for code in (
+        "annotation.view_customers",
+        "annotation.create_customer",
+        "annotation.edit_customer",
+        "annotation.set_customer_status",
+        "annotation.delete_customer",
+    ):
+        bound(ctx, code)
+    value = preview(ctx)
+    assert all(row["permission_code"] != "iam.access_finance" for row in value["sources"])
+    assert all("iam.access_finance" not in r["permission_codes"] for r in value["role_changes"])
+    apply(ctx)
+    assert not services.finance_workspace_allowed(ctx.actor)
+    assert not ctx.role.permissions.filter(pk=permission("iam.access_finance").pk).exists()
+    access = services.finance_field_access(ctx.actor, "customer")
+    assert access["customer_name"]["editable"] and access["status"]["editable"]
+
+
+def test_mixed_role_only_grants_finance_within_the_finance_source_window(setup):
+    ctx = setup
+    bound(ctx, "annotation.view_customers")
+    start = timezone.now() + timedelta(days=1)
+    contract = bound(ctx, "annotation.view_contracts", valid_from=start)
+    receipt = apply(ctx)
+    gates = [
+        row for row in receipt["source_mappings"] if row["permission_code"] == "iam.access_finance"
+    ]
+    assert [row["source_ids"] for row in gates] == [[contract.pk]]
+    assert PermissionScope.objects.get(pk=gates[0]["scope_id"]).valid_from == start
+    assert not services.finance_workspace_allowed(ctx.actor)
+    assert services.finance_field_access(ctx.actor, "customer")["customer_name"]["read"] == "full"
+
+
 def test_single_page_deny_does_not_deny_workspace_or_contract(setup):
     ctx = setup
     bound(ctx, "annotation.view_customers")
@@ -165,7 +200,7 @@ def test_single_page_deny_does_not_deny_workspace_or_contract(setup):
 def test_bound_different_windows_block_gate_union_and_do_not_write(setup):
     ctx = setup
     now = timezone.now()
-    bound(ctx, "annotation.view_customers", valid_until=now + timedelta(days=1))
+    bound(ctx, "annotation.view_cash_journal", valid_until=now + timedelta(days=1))
     bound(ctx, "annotation.view_contracts", valid_from=now + timedelta(days=2))
     before = snapshot()
     value = preview(ctx)
@@ -182,17 +217,18 @@ def test_personal_disjoint_windows_and_expired_deny_stay_distinct(setup):
     ctx = setup
     now = timezone.now()
     grant_operation(ctx.person, "annotation.view_customers", valid_until=now + timedelta(days=1))
-    grant_operation(ctx.person, "annotation.view_contracts", valid_from=now + timedelta(days=2))
+    contract = grant_operation(
+        ctx.person, "annotation.view_contracts", valid_from=now + timedelta(days=2)
+    )
     denied = grant_operation(
         ctx.person, "annotation.view_customers", effect="deny", valid_until=now - timedelta(days=1)
     )
     apply(ctx)
-    assert (
-        PermissionScope.objects.filter(
-            person=ctx.person, permission=permission("iam.access_finance")
-        ).count()
-        == 2
+    gate = PermissionScope.objects.get(
+        person=ctx.person, permission=permission("iam.access_finance")
     )
+    assert gate.valid_from == contract.valid_from
+    assert not services.finance_workspace_allowed(ctx.actor)
     assert PermissionScope.objects.filter(
         person=ctx.person,
         permission=permission("iam.fin_customer_customer_name_view"),
@@ -294,6 +330,27 @@ def test_receipt_replay_never_restores_revoked_grants(setup):
         BusinessOperation.objects.filter(action="authorization.finance_fields_converted").count()
         == 1
     )
+
+
+def test_prior_customer_conversion_receipt_preserves_existing_finance_grant(setup):
+    from modules.iam.use_cases.finance_permission_conversion import RECEIPT_KEY
+
+    ctx = setup
+    bound(ctx, "annotation.view_customers")
+    gate = bound(ctx, "iam.access_finance")
+    receipt = {
+        "converter_version": "finance-source-paths.v2",
+        "actor_id": ctx.admin.pk,
+        "fingerprint": "previous-customer-conversion",
+        "scope_ids": [gate.pk],
+    }
+    BusinessPermissionCutover.objects.filter(pk=1).update(mapping={RECEIPT_KEY: receipt})
+    before = snapshot()
+    assert preview(ctx)["status"] == "APPLIED"
+    replay = services.apply_finance_field_permissions(ctx.admin, receipt["fingerprint"])
+    assert replay["already_applied"]
+    assert snapshot() == before
+    assert services.finance_workspace_allowed(ctx.actor)
 
 
 def test_real_superuser_is_required_including_stale_and_duck_typed_actor(setup):
@@ -560,6 +617,7 @@ def test_create_only_customer_preserves_current_customer_subject_boundary(setup)
     ctx = setup
     bound(ctx, "annotation.create_customer")
     apply(ctx)
+    assert not services.finance_workspace_allowed(ctx.actor)
     data = {
         "customer_name": "converted create",
         "project_prefix": "CONV",
@@ -605,7 +663,7 @@ def test_personal_windows_within_one_millisecond_remain_distinct_after_conversio
     for start, end in windows:
         grant_operation(
             ctx.person,
-            "annotation.view_customers",
+            "annotation.view_contracts",
             reason="same source reason",
             valid_from=start,
             valid_until=end,
@@ -613,14 +671,14 @@ def test_personal_windows_within_one_millisecond_remain_distinct_after_conversio
     before = snapshot()
     value = preview(ctx)
     assert snapshot() == before
-    for code in ("iam.access_finance", "iam.fin_customer_customer_name_view"):
+    for code in ("iam.access_finance", "iam.fin_contract_amount_view"):
         assert [
             (row["valid_from"], row["valid_until"])
             for row in value["sources"]
             if row["permission_code"] == code
         ] == windows
     apply(ctx)
-    for code in ("iam.access_finance", "iam.fin_customer_customer_name_view"):
+    for code in ("iam.access_finance", "iam.fin_contract_amount_view"):
         assert (
             list(
                 PermissionScope.objects.filter(person=ctx.person, permission=permission(code))
@@ -657,7 +715,7 @@ def test_cli_preview_displays_exact_source_microseconds(setup):
     ctx = setup
     start = (timezone.now() + timedelta(days=1)).replace(microsecond=123100)
     end = start.replace(microsecond=123200)
-    grant_operation(ctx.person, "annotation.view_customers", valid_from=start, valid_until=end)
+    grant_operation(ctx.person, "annotation.view_contracts", valid_from=start, valid_until=end)
     stream = StringIO()
     call_command("refine_finance_field_permissions", actor_id=ctx.admin.pk, stdout=stream)
     value = json.loads(stream.getvalue())

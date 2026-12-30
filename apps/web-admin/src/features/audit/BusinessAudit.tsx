@@ -9,7 +9,7 @@ import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 
 const modes: Record<string, string> = {
-  SELF: "本人操作", PA_DELEGATED: "PA 代操作", PMO_INTERVENTION: "PMO 干预",
+  SELF: "本人操作", PA_DELEGATED: "PA 代操作", QA_DELEGATED: "QA 代操作", PMO_INTERVENTION: "PMO 干预",
   SHARED_POOL_CLAIM: "共享池处理", HR_FINANCE_OVERRIDE: "职能纠错",
   EXTERNAL_APPROVAL_SYNC: "飞书同步", SYSTEM_AUTOMATION: "系统执行",
 };

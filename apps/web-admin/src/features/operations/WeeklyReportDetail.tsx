@@ -5,6 +5,7 @@ import { DetailPageHeader, useStickyStack } from '@mmos/ui';
 import { PilotNavigationContext, useReturnOrigin } from '../../shared/navigation/pilotNavigation';
 import { usePersistedEntityState } from '../../shared/navigation/usePersistedState';
 import { formatDateTime } from '../../shared/presentation/dateTime';
+import { formatUnitPrice } from '../../shared/presentation/formatUnitPrice';
 import { ResourceState } from '../projects/ResourceState';
 import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
 import { useMutation } from '../projects/useResource';
@@ -97,7 +98,7 @@ export default function WeeklyReportDetail({ id, navigate }: { id: number; navig
       { key: 'mentor', label: '带教PM', children: report.lookups.mentor_pm_name ?? '未指定' },
       { key: 'auto', label: '系统产值计费量', children: <WeeklySystemQuantity report={report} /> },
       { key: 'checked', label: '核对有效量', children: <WeeklyCheckedQuantity report={report} /> },
-      { key: 'price', label: '报价单价（元）', children: quoteAllowed(report) ? display(report.lookups.unit_price) : '无权限' },
+      { key: 'price', label: '报价单价（元）', children: quoteAllowed(report) ? formatUnitPrice(report.lookups.unit_price) : '无权限' },
       ...metricItems('operating'),
     ]} /><WeeklyBillingBasis report={report} pending={report.calculated_version !== report.input_version} /><WeeklyCostBreakdown report={report} /></section>
 

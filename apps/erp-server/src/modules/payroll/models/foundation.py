@@ -439,6 +439,7 @@ class CostGradeRateChange(models.Model):
     previous_month = models.DateField(null=True)
     previous_rate = models.DecimalField(max_digits=12, decimal_places=2, null=True)
     daily_rate = models.DecimalField(max_digits=12, decimal_places=2)
+    recalculation_id = models.UUIDField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -669,6 +670,7 @@ class PayrollProfileVersion(models.Model):
     approval_ref = models.CharField(max_length=128, blank=True)
     reason = models.CharField(max_length=500, blank=True)
     cost_label_snapshot = models.CharField(max_length=64, blank=True)
+    specialist_m_nonzero = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -870,12 +872,19 @@ class PayrollSpecialCostPlan(models.Model):
 
 
 class PayrollCostGradeLog(models.Model):
-    """成本标签自动定级与特殊方案切换不可变留痕。"""
+    """成本标签自动定级、调岗换档/取消、改版重评、特殊方案切换与人工纠错不可变留痕。"""
 
     class SourceMode(models.TextChoices):
-        AUTO_STANDARD = "AUTO_STANDARD", "按公司薪资标准自动定级"
-        SPECIAL_PLAN = "SPECIAL_PLAN", "特殊成本方案优先"
-        SPECIAL_PLAN_EXPIRED = "SPECIAL_PLAN_EXPIRED", "特殊方案到期回退常规标准"
+        AUTO_STANDARD = "AUTO_STANDARD", "薪资变动自动定级"
+        SPECIAL_PLAN = "SPECIAL_PLAN", "特殊方案启用"
+        SPECIAL_PLAN_EXPIRED = "SPECIAL_PLAN_EXPIRED", "特殊方案到期回退"
+        TRANSFER_INTERNAL = "TRANSFER_INTERNAL", "交付内调岗换档"
+        TRANSFER_INTO_DELIVERY = "TRANSFER_INTO_DELIVERY", "职能转入交付定级"
+        TRANSFER_OUT_FUNCTIONAL = "TRANSFER_OUT_FUNCTIONAL", "转出职能取消"
+        RULE_REEVALUATION = "RULE_REEVALUATION", "规则改版批量重评"
+        MANUAL_OVERRIDE = "MANUAL_OVERRIDE", "人工补填/纠错"
+        HISTORICAL_IMPORT = "HISTORICAL_IMPORT", "历史导入"
+        LOCATION_CONFLICT = "LOCATION_CONFLICT", "实习生岗位与地点冲突待核"
 
     id = models.BigAutoField(primary_key=True)
     person = models.ForeignKey(
@@ -895,10 +904,24 @@ class PayrollCostGradeLog(models.Model):
         on_delete=models.PROTECT,
         related_name="cost_grade_logs",
     )
+    reevaluation_batch = models.ForeignKey(
+        "payroll.CostGradeReevaluationBatch",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="grade_logs",
+    )
+    assignment_id = models.BigIntegerField(null=True, blank=True)
+    trigger_ref = models.CharField(max_length=128, blank=True, default="")
     before_label = models.CharField(max_length=64, blank=True)
+    before_status = models.CharField(max_length=32, blank=True, default="")
     after_label = models.CharField(max_length=64, blank=True)
+    after_status = models.CharField(max_length=32, blank=True, default="")
     source_mode = models.CharField(max_length=32, choices=SourceMode.choices)
     effective_month = models.DateField()
+    specialist_m_nonzero = models.BooleanField(default=False)
+    location_conflict = models.BooleanField(default=False)
+    metadata = models.JSONField(default=dict, blank=True)
     reason = models.CharField(max_length=500, blank=True)
     actor = models.ForeignKey(
         "iam.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
