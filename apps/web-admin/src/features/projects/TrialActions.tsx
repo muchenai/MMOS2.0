@@ -11,7 +11,14 @@ type TrialActionItem = Pick<Schema["TrialOut"],
   "trial_id" | "version" | "can_record_result" | "can_record_failure" | "can_complete_retrospective" |
   "failure_reason" | "retrospective_content" | "material_url"> & Partial<Schema["TrialOut"]>;
 type ReviewFields = { failure_reason: string; retrospective_content: string; material_url: string; responsibility: string };
+type ReviewMode = "record" | "complete";
 const emptyCodes = { failure_reason_code: "", responsibility_code: "", failure_description: "", evidence_text: "", evidence_url: "" };
+const quotationTimings: Record<string, string> = { BEFORE_START: "正常报价", DEFERRED_BEFORE_ACCEPTANCE: "延迟报价" };
+// 补交复盘只补资料：已登记的失败原因和责任方只读，原为空时才可补填。
+const reviewLocks = (item: TrialActionItem, mode: ReviewMode | null) => ({
+  reason: mode === "complete" && !!item.failure_reason?.trim(),
+  responsibility: mode === "complete" && item.flow_revision === 7 && !!item.responsibility?.trim(),
+});
 const materialUrlRule = {
   validator: (_: unknown, value?: string) => {
     if (!value?.trim()) return Promise.resolve();
@@ -28,7 +35,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
   onChanged: (result?: Schema["TrialOut"]) => void;
   mutation: ReturnType<typeof useMutation>;
 }) {
-  const [reviewMode, setReviewMode] = useState<"record" | "complete" | null>(null);
+  const [reviewMode, setReviewMode] = useState<ReviewMode | null>(null);
   const [outputOpen, setOutputOpen] = useState(false);
   const [form] = Form.useForm<ReviewFields>();
   const revision7 = trial.flow_revision === 7;
@@ -38,6 +45,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
   const currentTrial = useRef(trial);
   useLayoutEffect(() => { currentTrial.current = trial; }, [trial]);
   const canSubmitReview = reviewMode === "record" ? trial.can_record_failure : trial.can_complete_retrospective;
+  const locked = reviewLocks(trial, reviewMode);
   const changed = (result?: Schema["TrialOut"]) => {
     refreshTodos();
     onChanged(result);
@@ -49,7 +57,7 @@ export function TrialActions({ trial, onChanged, mutation }: {
       improvement_actions: "", material_url: "",
     }), changed);
   };
-  const openReview = (mode: "record" | "complete") => {
+  const openReview = (mode: ReviewMode) => {
     if (mutation.pending || (mode === "record" && missingOutput) || !(mode === "record" ? trial.can_record_failure : trial.can_complete_retrospective)) return;
     form.setFieldsValue({
       failure_reason: trial.failure_reason,
@@ -66,19 +74,28 @@ export function TrialActions({ trial, onChanged, mutation }: {
         const latest = currentTrial.current;
         if (!(reviewMode === "record" ? latest.can_record_failure : latest.can_complete_retrospective))
           throw new Error("当前无权提交失败复盘，请刷新后重试。");
-        const review = {
+        const material = {
           version: latest.version,
-          failure_reason: values.failure_reason.trim(),
           retrospective_content: values.retrospective_content?.trim() ?? "",
           material_url: values.material_url?.trim() ?? "",
-          ...(revision7 ? { responsibility: values.responsibility?.trim() ?? "" } : {}),
         };
+        if (reviewMode === "record") {
+          return api.recordTrialResult(latest.trial_id, {
+            ...emptyCodes, ...material, result: "FAILURE", failure_reason: values.failure_reason.trim(),
+            lessons_learned: "", improvement_actions: "",
+          });
+        }
+        const kept = reviewLocks(latest, reviewMode);
+        // 只读字段不提交，由服务端沿用已登记的值。
+        const review = {
+          ...material,
+          ...(kept.reason ? {} : { failure_reason: values.failure_reason.trim() }),
+          ...(revision7 && !kept.responsibility ? { responsibility: values.responsibility?.trim() ?? "" } : {}),
+        };
+        if (!revision7) return api.completeTrialRetrospective(latest.trial_id, review);
         const content = JSON.stringify(review);
-        if (revision7 && (!command.current || command.current.content !== content)) command.current = { content, key: createIdempotencyKey() };
-        const submitted = revision7 ? { ...review, idempotency_key: command.current!.key } : review;
-        return reviewMode === "record"
-          ? api.recordTrialResult(latest.trial_id, { ...emptyCodes, ...submitted, result: "FAILURE", lessons_learned: "", improvement_actions: "" })
-          : api.completeTrialRetrospective(latest.trial_id, submitted);
+        if (command.current?.content !== content) command.current = { content, key: createIdempotencyKey() };
+        return api.completeTrialRetrospective(latest.trial_id, { ...review, idempotency_key: command.current.key });
       },
       () => {
         setReviewMode(null);
@@ -99,9 +116,10 @@ export function TrialActions({ trial, onChanged, mutation }: {
         {trial.can_record_result && (
           <Tooltip title={missingOutputTip}>
             <span style={{ display: "inline-block" }}>
-              <Popconfirm disabled={missingOutput} title="确认试标通过？" onConfirm={outcome}
-                okText="确认通过" cancelText="取消">
-                <Button type="primary" disabled={missingOutput} loading={mutation.pending}>试标通过</Button>
+              <Popconfirm disabled={missingOutput} title="确认试标成功？" onConfirm={outcome}
+                description={`报价时点：${quotationTimings[trial.quotation_timing ?? ""] ?? "—"}`}
+                okText="确认成功" cancelText="取消">
+                <Button type="primary" disabled={missingOutput} loading={mutation.pending}>试标成功</Button>
               </Popconfirm>
             </span>
           </Tooltip>
@@ -136,11 +154,16 @@ export function TrialActions({ trial, onChanged, mutation }: {
         <p>{revision7 ? "资料未齐时保持复盘中；补齐后项目结束。" : "提交成功后，试标记为失败，项目结束。"}</p>
         {mutation.error && <Alert type="error" title={mutation.error.message} style={{ marginBottom: 16 }} />}
         <Form<ReviewFields> form={form} layout="vertical" disabled={mutation.pending}>
-          <Form.Item name="failure_reason" label="试标失败原因"
-            rules={[{ required: true, whitespace: true, message: "请填写试标失败原因" }]}>
-            <Input.TextArea rows={3} maxLength={1000} showCount />
-          </Form.Item>
-          {revision7 ? <Form.Item name="responsibility" label="责任方" extra="可稍后补充"><Input maxLength={200} /></Form.Item> : <Form.Item name="retrospective_content" label="失败复盘内容"
+          {locked.reason
+            ? <Form.Item label="试标失败原因"><span style={{ whiteSpace: "pre-wrap" }}>{trial.failure_reason}</span></Form.Item>
+            : <Form.Item name="failure_reason" label="试标失败原因"
+              rules={[{ required: true, whitespace: true, message: "请填写试标失败原因" }]}>
+              <Input.TextArea rows={3} maxLength={1000} showCount />
+            </Form.Item>}
+          {revision7 && (locked.responsibility
+            ? <Form.Item label="责任方"><span>{trial.responsibility}</span></Form.Item>
+            : <Form.Item name="responsibility" label="责任方" extra="可稍后补充"><Input maxLength={200} /></Form.Item>)}
+          {!revision7 && <Form.Item name="retrospective_content" label="失败复盘内容"
             rules={[{ required: true, whitespace: true, message: "请填写失败复盘内容" }]}>
             <Input.TextArea rows={4} maxLength={9000} />
           </Form.Item>}

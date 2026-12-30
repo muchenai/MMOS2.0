@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { ConfigProvider } from "antd";
 import { beforeEach, expect, it, vi } from "vitest";
 import { AppProviders } from "../../app/AppProviders";
+import { fillDateInput } from "../../test/dateInput";
+import { TODO_CHANGED } from "../todos/api";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
 import { AcceptanceTaxCorrection } from "./AcceptanceTax";
 import { AcceptanceReview, AcceptanceReviewContext } from "./AcceptanceReview";
@@ -29,7 +31,7 @@ it("补录含税历史批次时默认含税并按口径自动测算税额", asyn
 it("explains immediate project closure for revision7 final approval", async () => {
   render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={{ ...batch, flow_revision: 7, is_final: true, can_edit: false, can_submit: false, can_review: true, can_approve: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
-  expect(await screen.findByText("通过后项目立即结束，财务事项继续处理。")).toBeInTheDocument();
+  expect(await screen.findByText("通过后将结束项目「验收项目」，财务事项继续处理。")).toBeInTheDocument();
 });
 
 it.each([true, false])("V2 review exposes only the individual allowed decision (approve=%s)", async (approve) => {
@@ -356,19 +358,118 @@ it("review modal contains current evidence context and submits adjusted dates", 
   render(<AppProviders><AcceptanceReview submitReview={body => settlementApi.review(5, body)} batch={{ ...batch, revisions: [], can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true }} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
   expect(screen.getByText("一期数据")).toBeInTheDocument();
-  const { fillDateInput } = await import("../../test/dateInput");
   fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-10-09");
   fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: { version: 3, approve: true, reason: "", tax_basis: "EXCLUSIVE", tax_amount: null, period_start: "2026-10-01", period_end: "2026-10-09" } })));
 });
 
-it("routes V2 review to the assigned todo without rendering acceptance decisions", () => {
+const pending: Acceptance = {
+  ...batch, status: "SUBMITTED", flow_revision: 7, project_status: "OPERATING", amount: "100.00",
+  can_edit: false, can_submit: false, can_review: true, can_approve: true, can_return: true, review_todo_id: 73,
+};
+
+function renderApproval(row: Acceptance) {
+  const changed = vi.fn();
+  const select = vi.fn();
   const navigate = vi.fn();
-  render(<AppProviders><AcceptanceV2Actions batch={{ ...batch, can_review: true, review_todo_id: 73 }} navigate={navigate} onChanged={vi.fn()} onDenied={vi.fn()} /></AppProviders>);
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <AcceptanceTable items={[row]} navigate={navigate} onSelect={select} onChanged={changed} onDenied={vi.fn()} />
+  </ConfigProvider></AppProviders>);
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "通过" }));
+  return { changed, select, navigate, open };
+}
+
+it("keeps the original review link for returns alongside inline approval", () => {
+  const { navigate } = renderApproval(pending);
+  expect(screen.getByRole("button", { name: "通过" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "审核验收" }));
   expect(navigate).toHaveBeenCalledWith("/todos/73");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
+});
+
+it("discards cancelled edits and approves the displayed task with adjusted values, refreshing both list and todos", async () => {
+  const todoChanged = vi.fn();
+  const { changed, select, open } = renderApproval({ ...pending, quantity_description: "1200.5", amount: "3600.00" });
+  open();
+  const modal = within(screen.getByRole("dialog"));
+  await waitFor(() => expect(modal.getByText("第 1 批")).toBeVisible());
+  expect(modal.getByText("阶段验收")).toBeVisible();
+  expect(modal.getByText("1200.5")).toBeVisible();
+  expect(modal.getByText("3600.00")).toBeVisible();
+  expect(modal.getByRole("button", { name: "查看截图" })).toBeVisible();
+  expect(modal.queryByRole("button", { name: "退回验收" })).not.toBeInTheDocument();
+  fillDateInput(modal.getByLabelText("审核调整开始日期"), "2026-10-02");
+  fireEvent.change(modal.getByLabelText("本批实际税额"), { target: { value: "90" } });
+  fireEvent.click(modal.getByRole("button", { name: /取\s*消/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
+  expect(changed).not.toHaveBeenCalled();
+  open();
+  expect(screen.getByLabelText("审核调整开始日期")).toHaveValue("2026-10-01");
+  expect(screen.getByLabelText("本批实际税额")).toHaveValue("");
+  fillDateInput(screen.getByLabelText("审核调整开始日期"), "2026-10-03");
+  fireEvent.change(screen.getByLabelText("本批实际税额"), { target: { value: "55.00" } });
+  fireEvent.change(screen.getByLabelText("审核意见"), { target: { value: " 已核对 " } });
+  window.addEventListener(TODO_CHANGED, todoChanged, { once: true });
+  fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+  expect(todoChanged).toHaveBeenCalledOnce();
+  expect(select).not.toHaveBeenCalled();
+  expect(post).toHaveBeenCalledExactlyOnceWith("/api/v1/annotation-projects/acceptances/{acceptance_id}/review", {
+    params: { path: { acceptance_id: 5 } },
+    body: { task_id: 73, version: 3, approve: true, reason: "已核对", tax_basis: "EXCLUSIVE", tax_amount: "55.00", period_start: "2026-10-03", period_end: "2026-10-07" },
+  });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it.each(["OPERATING", "CLOSED"])("only warns about closing an open project during final approval (%s)", async status => {
+  renderApproval({ ...pending, is_final: true, project_status: status }).open();
+  const modal = within(screen.getByRole("dialog"));
+  await waitFor(() => expect(modal.getByText("最终验收")).toBeVisible());
+  if (status === "CLOSED") expect(modal.queryByText(/结束项目/)).not.toBeInTheDocument();
+  else expect(modal.getByText(/将结束项目「验收项目」/)).toBeVisible();
+});
+
+it.each([
+  { tax_basis: "INCLUSIVE", amount: "100.00", invalid: "100", error: "本批实际税额须大于等于零且小于原单金额", valid: "0" },
+  { tax_basis: "INCLUSIVE", amount: "0.00", invalid: "1", error: "零元含税验收的实际税额须为 0", valid: "0" },
+  { tax_basis: "EXCLUSIVE", amount: "100.00", invalid: "101", error: "本批实际税额不能超过原单验收金额", valid: "100" },
+] as const)("keeps invalid $tax_basis tax on $amount editable without sending it", async ({ tax_basis, amount, invalid, error, valid }) => {
+  renderApproval({ ...pending, tax_basis, amount, tax_amount: "0.00" }).open();
+  const submit = screen.getByRole("button", { name: "通过验收" });
+  const tax = screen.getByLabelText("本批实际税额");
+  if (tax_basis === "INCLUSIVE") {
+    fireEvent.change(tax, { target: { value: "" } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.getByText("请填写实际税额")).toBeVisible());
+  }
+  fireEvent.change(tax, { target: { value: invalid } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.getByText(error)).toBeVisible());
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.change(tax, { target: { value: valid } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining("/review"), expect.objectContaining({ body: expect.objectContaining({ tax_basis, tax_amount: valid }) })));
+});
+
+it("blocks reversed dates and reloads after a stale task without retrying the approval", async () => {
+  post.mockResolvedValueOnce({ error: { detail: "该验收已处理，请刷新查看最新结果" }, response: new Response(null, { status: 409 }) });
+  const { changed, open } = renderApproval(pending);
+  open();
+  const submit = screen.getByRole("button", { name: "通过验收" });
+  fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-09-30");
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.getByText("结束日期不能早于开始日期")).toBeVisible());
+  expect(post).not.toHaveBeenCalled();
+  fillDateInput(screen.getByLabelText("审核调整结束日期"), "2026-10-02");
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.getByText("该验收已处理，请刷新查看最新结果")).toBeVisible());
+  expect(changed).not.toHaveBeenCalled();
+  expect(submit).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "刷新数据" }));
+  expect(changed).toHaveBeenCalledOnce();
+  expect(post).toHaveBeenCalledOnce();
 });
 
 it("keeps V2 review unavailable when no assigned review todo is returned", () => {

@@ -59,6 +59,14 @@ def sync_operating_work_item(report):
             "title": "核对项目周经营数据",
         },
     )
+    if item.status == "RETIRED":
+        return item
+    if report.project.status == "CLOSED" and hasattr(report.project, "manual_closure"):
+        item.status = "RETIRED"
+        item.completed_at = report.project.manual_closure.history.changed_at
+        item.evidence = {"status_history_id": report.project.manual_closure.history_id}
+        item.save(update_fields=["status", "completed_at", "evidence"])
+        return item
     item.assignee_id = report.project.pm_id
     item.status = "DONE" if complete else "OPEN"
     item.completed_at = (item.completed_at or timezone.now()) if complete else None
@@ -104,7 +112,7 @@ def _ensure_unsubmitted_week(project_id, week):
             .filter(pk=project_id, is_legacy=False, pm__isnull=False)
             .first()
         )
-        if project is None:
+        if project is None or (project.status == "CLOSED" and hasattr(project, "manual_closure")):
             return 0
         report = OperatingWeeklyReport.objects.filter(project=project, week_start=week).first()
         if report is not None:
@@ -161,6 +169,7 @@ def ensure_operating_source_work_items(project_id=None, *, limit=50):
     rows = ProjectOutputFact.objects.filter(
         current_source_detail_filter(),
         project__is_legacy=False,
+        project__manual_closure__isnull=True,
         project__pm__isnull=False,
         work_date__lte=timezone.localdate(timezone.now(), timezone=ZoneInfo("Asia/Shanghai")),
     )
@@ -212,7 +221,9 @@ def recover_operating_weekly_reminders(*, now=None, limit=50, project_id=None):
     week = now.date() - timedelta(days=(now.weekday() - 4) % 7)
     if now < datetime.combine(week, time(10), tzinfo=ZoneInfo("Asia/Shanghai")):
         return 0
-    projects = Project.objects.filter(is_legacy=False, pm__isnull=False)
+    projects = Project.objects.filter(
+        is_legacy=False, pm__isnull=False, manual_closure__isnull=True
+    )
     if project_id is not None:
         projects = projects.filter(pk=project_id)
     projects = (
@@ -248,7 +259,11 @@ def recover_operating_weekly_reminders(*, now=None, limit=50, project_id=None):
                 .filter(pk=pk, is_legacy=False, pm__isnull=False)
                 .first()
             )
-            if project is None or not project_week_scope(project, week, now=now).required:
+            if (
+                project is None
+                or (project.status == "CLOSED" and hasattr(project, "manual_closure"))
+                or not project_week_scope(project, week, now=now).required
+            ):
                 continue
             report = OperatingWeeklyReport.objects.filter(project=project, week_start=week).first()
             for prefix, kind, title in (
@@ -308,6 +323,7 @@ def reconcile_operating_source_state(project_id=None, *, limit=50):
         is_legacy=False,
         pm__isnull=False,
         projectoutputconfiguration__source_status="CONFIGURED",
+        manual_closure__isnull=True,
     ).exclude(projectoutputconfiguration__logical_source_id="")
     if project_id is not None:
         projects = projects.filter(pk=project_id)
@@ -359,6 +375,8 @@ def reconcile_operating_source_state(project_id=None, *, limit=50):
             continue
         with transaction.atomic():
             project = Project.objects.select_for_update().get(pk=pk)
+            if project.status == "CLOSED" and hasattr(project, "manual_closure"):
+                continue
             scope = project_week_scope(project, week)
             if scope.required:
                 continue

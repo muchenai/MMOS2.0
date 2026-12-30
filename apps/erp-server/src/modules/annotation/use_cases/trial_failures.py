@@ -97,6 +97,26 @@ def _snapshot(trial):
     }
 
 
+def prepare_legacy_review(trial, payload):
+    """旧复盘只能补填未登记的事实，保留补填前快照供审计。"""
+    before = _snapshot(trial)
+    filled = []
+    for field, label in (("failure_reason", "失败原因"), ("responsibility", "责任方")):
+        value = payload.get(field)
+        if value is None:
+            continue
+        value = value.strip()
+        current = before[field].strip()
+        if current and value != current:
+            raise HttpError(422, "补交复盘不能修改已登记的失败原因或责任方")
+        if not current and value:
+            setattr(trial, field, value)
+            filled.append(label)
+    if not trial.failure_reason.strip():
+        raise HttpError(422, "请填写试标失败原因")
+    return before, "补填" + "、".join(filled) if filled else ""
+
+
 def _apply(actor, project, trial, *, before, target, action, reason, at, output):
     from .trials import _audit_trial, _transition_project, _trial_result
 

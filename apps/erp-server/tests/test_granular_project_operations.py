@@ -82,6 +82,7 @@ LATER_ANNOTATION_CODES = frozenset(
         "return_personnel_schedule",
         # project personnel cost details
         "view_project_cost_details",
+        "close_project_manually",
     )
 )
 
@@ -1112,7 +1113,7 @@ def test_granular_business_catalog_is_integrated_after_hr_organization_callers(c
         for code in EXPECTED_BUSINESS_CODES | REFINEMENT_CODES | LATER_ANNOTATION_CODES
         if code.startswith("annotation.")
     }
-    assert len(annotation_codes) == 157
+    assert len(annotation_codes) == 158
     assert annotation_codes.intersection(QUOTATION_AMENDMENT_SCOPES) == set(
         QUOTATION_AMENDMENT_SCOPES
     )

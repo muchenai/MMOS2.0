@@ -32,6 +32,7 @@ export type PilotFilters = {
     dates?: [string, string];
   };
   acceptances: {
+    pageSize?: number;
     search: string;
     status?: Schema["AcceptanceStatus"];
     stage: "ALL" | "REVIEW" | "CHANGES" | "ACCEPTED";

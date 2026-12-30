@@ -96,6 +96,7 @@ V1_ADDITIONS = {
         "manager_name_snapshot",
     },
     "ProjectQuote": {
+        "manual_closure",
         "quoted_efficiency",
         "is_deferred_completion",
         "source",
@@ -518,6 +519,12 @@ def test_renewal_discovery_key_matches_additive_migration_contract():
         ),
         ("annotation", "Project", "0178_retire_trial_failure_confirmation", {"status"}),
         ("annotation", "Project", "0177_quoted_efficiency", {"quoted_efficiency"}),
+        (
+            "annotation",
+            "ProjectQuote",
+            "0181_manual_closure_and_supplementary_quotation",
+            {"manual_closure"},
+        ),
         ("annotation", "ProjectQuote", "0177_quoted_efficiency", {"quoted_efficiency"}),
         (
             "annotation",

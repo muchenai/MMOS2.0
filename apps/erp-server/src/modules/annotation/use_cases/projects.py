@@ -223,8 +223,11 @@ def projects(
         "customer", "requirement", "pm", "parent", "deputy_pm", "mentor_pm"
     ).prefetch_related("role_assignments__person")
     count = rows.count()
+    from .acceptance_eligibility import supplementary_projects
+
     billing = AcceptanceBillingRequest.objects.filter(project_id=OuterRef("pk"))
     rows = rows.annotate(
+        _can_supplement_acceptance=Exists(supplementary_projects().filter(pk=OuterRef("pk"))),
         _billing_pending=Exists(billing.filter(status="PENDING")),
         _billing_any=Exists(billing),
         _approved_execution_plan=Subquery(
@@ -312,7 +315,9 @@ def project_filter_options(actor, kind, *, search="", offset=0, limit=50):
 
 @authorization_read_scope
 def project_detail(actor, project_id):
-    authorization = ProjectReadAuthorization(actor)
+    from .project_manual_close import can_close_manually, closure_result
+
+    authorization = ProjectReadAuthorization(actor, check_trial_role=True)
     project = project_for_actor(
         actor,
         project_id,
@@ -320,7 +325,17 @@ def project_detail(actor, project_id):
         include_members=True,
         with_relations=True,
     )
-    return project_result(actor, project, authorization=authorization)
+    result = project_result(actor, project, authorization=authorization)
+    result["can_manual_close"] = can_close_manually(actor, project, authorization)
+    closure = getattr(project, "manual_closure", None)
+    if closure:
+        if result["can_view_history"] or closure.history.changed_by_id == actor.pk:
+            result["manual_closure"] = closure_result(closure)
+        if result["quotation_summary"] is not None:
+            from .quotation_queries import can_supplement_quote
+
+            result["can_supplement_quote"] = can_supplement_quote(actor, project, authorization)
+    return result
 
 
 def _protected_history(actor, project, operations, statuses, *, authorization=None):

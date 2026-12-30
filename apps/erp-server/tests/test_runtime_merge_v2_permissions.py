@@ -56,7 +56,8 @@ def test_v2_return_does_not_require_approve_or_legacy_project_edit(settings):
     ctx = context(settings)
     ctx.batch.status = "SUBMITTED"
     ctx.batch.submitted_by = ctx.other
-    ctx.batch.save(update_fields=["status", "submitted_by"])
+    ctx.batch.submission_number = 1
+    ctx.batch.save(update_fields=["status", "submitted_by", "submission_number"])
     grant_operation(ctx.person, "annotation.view_acceptance")
     grant_operation(ctx.person, "annotation.return_acceptance")
     from modules.approval.services import open_business_task

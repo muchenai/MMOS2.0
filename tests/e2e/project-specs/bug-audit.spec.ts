@@ -30,7 +30,7 @@ test("UPD-001 denied recruitment leaves trial confirmation usable",async({page})
  if(path.endsWith("/options")){denials++;await new Promise(r=>setTimeout(r,600));return route.fulfill({status:403,json:{detail:"没有招聘权限"}});}
  reads++;return route.fulfill({json:{trial_id:8,project_id:12,status:"IN_PROGRESS",project_status:"TRIAL",version:1,can_record_result:true,can_record_failure:true,can_complete_retrospective:false,revisions:[],result:"",flow_revision:7,output_binding_required:false}});
  });
- await page.goto("/test/browser/bug-audit.html?mode=trial");await page.getByRole("button",{name:"试标通过",exact:true}).click();await expect(page.getByText("确认试标通过？",{exact:true})).toBeVisible();
- await page.waitForTimeout(2500);expect(reads).toBe(1);expect(denials).toBe(1);await expect(page.getByText("确认试标通过？",{exact:true})).toBeVisible();
+ await page.goto("/test/browser/bug-audit.html?mode=trial");await page.getByRole("button",{name:"试标成功",exact:true}).click();await expect(page.getByText("确认试标成功？",{exact:true})).toBeVisible();
+ await page.waitForTimeout(2500);expect(reads).toBe(1);expect(denials).toBe(1);await expect(page.getByText("确认试标成功？",{exact:true})).toBeVisible();
  console.log(`UPD-001: trial reads=${reads}, denied recruitment reads=${denials}`);
 });

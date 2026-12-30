@@ -36,7 +36,7 @@ test("only PMO registers the pre-revision-7 failure with its required review", a
     await pmPage.goto("/trials");
     const pmRow = pmPage.getByRole("row", { name: new RegExp(title) });
     await expect(pmRow).toBeVisible();
-    await expect(pmRow.getByRole("button", { name: /试标失败|试标通过/ })).toHaveCount(0);
+    await expect(pmRow.getByRole("button", { name: /试标失败|试标成功/ })).toHaveCount(0);
     const page = await pmo.newPage();
     const posts: string[] = [];
     page.on("request", request => { if (request.method() === "POST" && /\/trials\/\d+\//.test(request.url())) posts.push(new URL(request.url()).pathname); });

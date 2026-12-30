@@ -28,6 +28,8 @@ def establish_quoted_project(actor, project, quote, reason):
     from .quoted_efficiency import adopt_quoted_efficiency
 
     adopt_quoted_efficiency(project, quote)
+    if quote.manual_closure_id:
+        return
     if project.flow_revision >= 7:
         from .project_startup import mark_project_waiting_start
 

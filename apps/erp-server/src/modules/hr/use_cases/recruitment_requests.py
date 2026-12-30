@@ -517,7 +517,6 @@ def _project_established(project, *, approved_ids=None):
             "FINAL_DELIVERED",
             "ACCEPTING",
             "SETTLING",
-            "CLOSED",
         }
     )
 
@@ -654,10 +653,14 @@ def _event(row, action, actor=None, key=None, **details):
 
 @transaction.atomic
 def end_recruitment_request(row, now=None):
+    return _end_request(row, now=now)
+
+
+def _end_request(row, *, now=None, manual_close_actor=None):
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", [78291, row.pk])
     row = RecruitmentRequest.objects.select_for_update().get(pk=row.pk)
-    reason = recruitment_end_reason(row, now)
+    reason = "PROJECT_CLOSED" if manual_close_actor else recruitment_end_reason(row, now)
     if row.status == "ENDED" or not reason:
         return row
     row.previous_status = row.status
@@ -668,7 +671,7 @@ def end_recruitment_request(row, now=None):
     approval.finish_business_task(
         approval_type="RECRUITMENT_REQUEST",
         object_id=row.pk,
-        actor_id=None,
+        actor_id=manual_close_actor.pk if manual_close_actor else None,
         status="CANCELLED",
         at=row.ended_at,
     )
@@ -684,11 +687,28 @@ def end_recruitment_request(row, now=None):
         row.deliveries.filter(record_id="").filter(
             Q(status="PENDING", started_at__isnull=True) | Q(status="FAILED")
         ).update(status="STOPPED", error_code=reason, responded_at=row.ended_at)
-    _event(row, "ENDED", reason=reason, previous_status=row.previous_status)
+    _event(
+        row, "ENDED", actor=manual_close_actor, reason=reason, previous_status=row.previous_status
+    )
     return row
 
 
-def terminate_project_recruitment_requests(project_id=None, *, trial_id=None):
+@transaction.atomic
+def terminate_project_recruitment_requests(
+    project_id=None, *, trial_id=None, manual_close_actor=None
+):
+    if manual_close_actor:
+        from modules.annotation.models import ProjectManualClosure
+
+        if (
+            trial_id is not None
+            or not ProjectManualClosure.objects.filter(
+                project_id=project_id,
+                project__status="CLOSED",
+                history__changed_by_id=manual_close_actor.pk,
+            ).exists()
+        ):
+            raise PermissionDenied
     filters = Q()
     if project_id is not None:
         filters |= Q(project_id=project_id)
@@ -698,7 +718,7 @@ def terminate_project_recruitment_requests(project_id=None, *, trial_id=None):
         return 0
     count = 0
     for row in RecruitmentRequest.objects.filter(filters).exclude(status="ENDED").iterator():
-        ended = end_recruitment_request(row)
+        ended = _end_request(row, manual_close_actor=manual_close_actor)
         count += int(ended.status == "ENDED")
     return count
 
@@ -912,7 +932,8 @@ def recruitment_request_options(actor, *, project_id=None, trial_id=None):
     ownerships = [
         {"type": "PROJECT", "id": p.pk, "name": p.project_name}
         for p in projects
-        if _project_established(p, approved_ids=approved_ids)
+        if p.status != "CLOSED"
+        and _project_established(p, approved_ids=approved_ids)
         and p.pk not in failed_trial_ids
         and p.pk not in completed_ids
     ]

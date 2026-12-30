@@ -53,7 +53,15 @@ def configure(settings):
 def test_external_failure_ends_trial_and_project_without_approval_or_review(code):
     pmo, pm, project, trial = trial_setup()
     payload = {**EXTERNAL, "failure_reason_code": code}
+    if code == "CLIENT_CANCELLED":
+        payload.update(
+            responsibility_code="CLIENT",
+            evidence_text="客户通知取消",
+            evidence_url="https://example.com/cancellation",
+        )
     if code == "OTHER_EXTERNAL":
+        assert _record_result(pmo, trial, **payload).status_code == 422
+        assert not trial.result_revisions.exists()
         payload["failure_description"] = "客户侧试标环境关闭"
     response = _record_result(pmo, trial, **payload)
     assert response.status_code == 200, response.content
@@ -74,6 +82,10 @@ def test_external_failure_ends_trial_and_project_without_approval_or_review(code
     assert (project.status, trial.status, trial.result) == ("ENDED", "FAILED", "FAILURE")
     assert project.ended_on == timezone.localdate(trial.first_result_at)
     assert trial.result_revisions.get().failure_reason_code == code
+    detail = pm.get(f"/api/v1/annotation-projects/projects/{project.pk}/trial").json()
+    for field, value in payload.items():
+        assert detail[field] == value
+        assert detail["revisions"][0][field] == value
     assert list(
         ProjectStatusHistory.objects.filter(project=project, from_status="TRIAL").values_list(
             "to_status", flat=True
@@ -244,20 +256,93 @@ def test_both_failure_groups_and_success_require_output():
         assert _record_result(pmo, trial, **payload).status_code == 409
     assert not trial.result_revisions.exists()
     assert project.pk not in _windows([project.pk])
+    ProjectOutputConfiguration.objects.filter(project=project).update(source_status="CONFIGURED")
+    project.quotation_timing = "BEFORE_START"
+    project.save(update_fields=["quotation_timing"])
+    result = _record_result(pmo, trial)
+    assert result.status_code == 200, result.content
+    assert result.json()["project_status"] == "WAITING_QUOTE"
+    assert result.json()["quotation_timing"] == "BEFORE_START"
+    assert _record_result(pmo, trial, **EXTERNAL).status_code == 409
+    revision = trial.result_revisions.get()
+    assert revision.result == "SUCCESS"
+    assert revision.output_binding["source_version"] == 1
 
 
 def test_deferred_trial_success_keeps_output_and_only_missing_work():
+    from modules.annotation import services
+    from modules.iam.models import User
+
     pmo, pm, project, trial = trial_setup()
     project.quotation_timing = "DEFERRED_BEFORE_ACCEPTANCE"
     project.requires_trial = True
     project.save(update_fields=["requires_trial", "quotation_timing"])
+    params = {"trial_id": trial.pk, "version": trial.version, "result": "SUCCESS"}
+    actor = User.objects.get(pk=pmo.session["_auth_user_id"])
+    preview = services.cli_sensitive_preview(actor, "trial.result", params)
+    assert preview.impact["to_status"] == "OPERATING"
+    assert not trial.result_revisions.exists()
     response = _record_result(pmo, trial)
     assert response.status_code == 200, response.content
     assert response.json()["project_status"] == "OPERATING"
+    for item in (
+        pm.get("/api/v1/annotation-projects/trials").json()["items"][0],
+        pm.get(f"/api/v1/annotation-projects/projects/{project.pk}/trial").json(),
+    ):
+        assert item["quotation_timing"] == "DEFERRED_BEFORE_ACCEPTANCE"
+        assert (item["project_status"], item["result"]) == ("OPERATING", "SUCCESS")
+    blocked = pm.post(
+        "/api/v1/annotation-projects/acceptances",
+        {"project_id": project.pk, "idempotency_key": "before-price", "amount": "100.00"},
+        content_type="application/json",
+    )
+    assert blocked.status_code == 409, blocked.content
+    assert "QUOTATION_REQUIRED_BEFORE_ACCEPTANCE" in blocked.json()["detail"]
     tasks = ProjectWorkItem.objects.filter(project=project, status="OPEN")
     assert tasks.get(kind="PROJECT_QUOTATION").is_deferred
     assert tasks.filter(kind="STARTUP_MANAGEMENT").count() == 1
     assert not tasks.filter(kind__in=("OUTPUT_REPAIR", "TRIAL_OUTPUT")).exists()
+
+
+def test_internal_review_rejects_bad_link_then_finishes_once_without_reassigning_cost():
+    pmo, pm, project, trial = trial_setup()
+    result = _record_result(
+        pmo,
+        trial,
+        result="FAILURE",
+        failure_reason_code="SELF_QUALITY_FAIL",
+        responsibility_code="DELIVERY",
+    )
+    assert result.status_code == 200, result.content
+    item = ProjectWorkItem.objects.get(project=project, kind="TRIAL_REVIEW")
+    cost = _windows([project.pk])[project.pk]
+    link = "https://example.com/review"
+    assert complete(pmo, trial, material_url=link).status_code == 403
+    for invalid in (" ", "ftp://example.com"):
+        assert complete(pm, trial, material_url=invalid).status_code == 422
+    assert complete(pm, trial, material_url=link, failure_reason="改写").status_code == 422
+    project.refresh_from_db()
+    item.refresh_from_db()
+    assert project.status == "RETROSPECTIVE" and item.status == "OPEN"
+    assert trial.result_revisions.count() == 1
+    completed = complete(pm, trial, material_url=link)
+    assert completed.status_code == 200, completed.content
+    assert completed.json()["project_status"] == "ENDED"
+    item.refresh_from_db()
+    assert item.status == "DONE"
+    registered, reviewed = trial.result_revisions.order_by("revision")
+    assert (registered.action, reviewed.action) == ("REGISTERED", "REVIEWED")
+    assert (registered.material_url, reviewed.material_url) == ("", link)
+    assert registered.failure_reason == reviewed.failure_reason == "质量未达标"
+    assert registered.responsibility_code == reviewed.responsibility_code == "DELIVERY"
+    assert registered.output_binding == reviewed.output_binding
+    assert _windows([project.pk])[project.pk] == cost
+    assert (
+        BusinessOperation.objects.filter(
+            action="trial.cost_transferred", object_type="project_trial", object_id=trial.pk
+        ).count()
+        == 1
+    )
 
 
 def test_cli_preview_and_execution_use_same_failure_rules():

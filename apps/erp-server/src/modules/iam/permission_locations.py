@@ -572,6 +572,7 @@ CODE_PLACEMENTS = {
     "annotation.manage_operating_sources": Placement(
         "projects", f"{PROJECT_DETAIL} · 规则与经营", ("company_calendar",)
     ),
+    "annotation.close_project_manually": Placement("projects", f"{PROJECT_DETAIL} · 项目结束"),
     "annotation.view_project_cost_details": Placement("projects", f"{PROJECT_DETAIL} · 成本与利润"),
     "annotation.view_project_notifications": Placement("todos", "项目通知"),
     "annotation.link_project_incentive_plans": Placement(

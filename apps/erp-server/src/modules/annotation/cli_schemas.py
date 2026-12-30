@@ -758,6 +758,7 @@ class CliQuotationCapabilities(Schema):
 
 
 class CliQuotationSource(CliSparseProjection):
+    manual_closure_id: int | None = None
     project_type: str | None = None
     project_id: int | None = None
     project_code: str | None = None

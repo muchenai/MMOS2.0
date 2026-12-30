@@ -10,6 +10,7 @@ from .subproject_queries import (
     subproject_inheritance,
     subproject_parent_options,
 )
+from .use_cases.acceptance_batch import acceptance_batch_approve, acceptance_batch_preview
 from .use_cases.acceptance_billing import billing_requests, complete_zero_request
 from .use_cases.acceptance_eligibility import acceptance_project_options
 from .use_cases.acceptance_tax import correct_acceptance_tax
@@ -372,6 +373,8 @@ __all__ = [
     "save_subproject_application",
     "application_summary",
     "trial_summary",
+    "acceptance_batch_approve",
+    "acceptance_batch_preview",
     "acceptance_review_v2",
     "correct_acceptance_tax",
     "acceptance_withdraw_v2",
@@ -931,6 +934,12 @@ def create_group_invoice(actor, data):
 __all__ += ["create_group_invoice", "create_billing_application_invoice"]
 
 
+def close_project_manually(actor, project_id, data):
+    from .use_cases.project_manual_close import close_project_manually as execute
+
+    return execute(actor, project_id, data)
+
+
 def record_project_maintenance(actor, project_id, data):
     from .use_cases.project_maintenance import record_project_maintenance as execute
 
@@ -974,6 +983,7 @@ def schedule_project_inactivity_reminders(*, now=None):
 
 
 __all__ += [
+    "close_project_manually",
     "record_project_maintenance",
     "process_project_maintenance_event",
     "recover_project_maintenance_events",

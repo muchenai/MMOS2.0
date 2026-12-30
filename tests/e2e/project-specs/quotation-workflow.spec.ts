@@ -63,10 +63,10 @@ async function candidate(admin: BrowserContext, pmo: BrowserContext, pm: Browser
   try {
     await trialPage.goto("/trials");
     const row = trialPage.getByRole("row", { name: new RegExp(title) });
-    await row.getByRole("button", { name: "试标通过", exact: true }).click();
+    await row.getByRole("button", { name: "试标成功", exact: true }).click();
     await expect(trialPage).toHaveURL(/\/trials$/);
     const passed = trialPage.waitForResponse(response => /\/trials\/\d+\/result$/.test(new URL(response.url()).pathname) && response.request().method() === "POST");
-    await trialPage.getByRole("button", { name: "确认通过", exact: true }).click();
+    await trialPage.getByRole("button", { name: "确认成功", exact: true }).click();
     expect((await passed).status()).toBe(200);
     await expect(trialPage).toHaveURL(new RegExp(`/quotations/${approved.project_id}$`));
     const context = await (await pm.request.get(`${base}projects/${approved.project_id}/quotation-context`)).json();

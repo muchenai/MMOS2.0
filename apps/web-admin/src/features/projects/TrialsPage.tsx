@@ -121,7 +121,7 @@ function useTrialQuotationResult(canViewQuotation: boolean, navigate: (path: str
       if (!controller.signal.aborted) navigate(`/quotations/${result.project_id}`);
     }, () => {
       if (!controller.signal.aborted)
-        setQuotationNotice("试标已通过，报价页面暂时无法访问，可稍后从报价管理进入。");
+        setQuotationNotice("已登记试标成功，报价页面暂时无法访问，可稍后从报价管理进入。");
     });
   };
   return { quotationNotice, afterResult };

@@ -76,7 +76,9 @@ class QuotationAmendment(models.Model):
                 fields=["actor", "idempotency_key"], name="quote_amend_actor_key_uq"
             ),
             models.CheckConstraint(
-                condition=models.Q(status__in=["SUBMITTED", "APPLIED", "RETURNED", "WITHDRAWN"]),
+                condition=models.Q(
+                    status__in=["SUBMITTED", "APPLIED", "RETURNED", "WITHDRAWN", "TERMINATED"]
+                ),
                 name="quote_amend_status_valid",
             ),
         ]

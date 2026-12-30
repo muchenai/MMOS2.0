@@ -13,7 +13,9 @@ from .pricing import PricingMethod
 Price = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=6)]
 # 报价人效（件/人/小时）精度与单价一致，但只接受正数；空值表示未填写。
 QuotedEfficiency = Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=6)]
-QuotationStage = Literal["WAITING_QUOTE", "DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED", "LEGACY"]
+QuotationStage = Literal[
+    "WAITING_QUOTE", "DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED", "TERMINATED", "LEGACY"
+]
 QuotationStageFilter = QuotationStage | Literal["ACTIONABLE"]
 
 
@@ -37,6 +39,7 @@ class QuotationInput(StrictSchema):
 
 class QuotationCreate(QuotationInput, QuotationSigningInput):
     project_id: PositiveId
+    manual_closure_id: PositiveId | None = None
     submit: bool = False
     idempotency_key: NonEmpty = Field(max_length=128)
 
@@ -88,6 +91,7 @@ class QuotationCapabilities(Schema):
 
 
 class QuotationSource(Schema):
+    manual_closure_id: int | None = None
     project_type: Literal["ORDINARY", "SUBPROJECT"] = "ORDINARY"
     project_id: int
     project_code: str
@@ -160,7 +164,9 @@ class QuotationEventOut(Schema):
 class QuotationOut(QuotationListItem):
     quotation_policy: QuotationDecisionOut | None = None
     is_deferred_completion: bool = Field(default_factory=bool)
-    source_type: Literal["INITIATION", "ORDINARY", "SUBPROJECT", "HISTORICAL_IMPORT"]
+    source_type: Literal[
+        "INITIATION", "ORDINARY", "SUBPROJECT", "HISTORICAL_IMPORT", "SUPPLEMENTARY"
+    ]
     source_application_id: int | None
     requires_signing_confirmation: bool = False
     signing_required_at_review: bool | None = None

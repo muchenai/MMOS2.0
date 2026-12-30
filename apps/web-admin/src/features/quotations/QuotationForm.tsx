@@ -15,6 +15,7 @@ type Values = Pick<Schema["QuotationCreate"], "pricing_method" | "unit_price" | 
 const priceError = "单价须为正数，最多六位小数、十二位整数";
 
 export function QuotationForm({ context, onChanged, onDenied, onCancel }: { context: Schema["QuotationContext"]; onChanged: (quote: Quote) => void; onDenied: (error: Error) => void; onCancel?: () => void }) {
+  const closureId = context.source.manual_closure_id;
   const previous = context.latest_quote;
   const initialPricing = previous ? previous.pricing_method || undefined : pricingMethods.find(method => method === context.source.requirement_pricing_method);
   const [form] = Form.useForm<Values>();
@@ -56,7 +57,10 @@ export function QuotationForm({ context, onChanged, onDenied, onCancel }: { cont
         const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
         request.current = { content, key };
       }
-      if (!saved.current) return quotationApi.create({ ...fields, project_id: context.project_id, submit, idempotency_key: request.current.key });
+      if (!saved.current) return quotationApi.create({
+        ...fields, project_id: context.project_id, submit, idempotency_key: request.current.key,
+        ...(closureId ? { manual_closure_id: closureId } : {}),
+      });
       if (submitting.current) {
         if (submitting.current.content !== content) throw new ApiError(409, "上次提交结果尚未确认，请重新打开报价页面核实");
         return submitSaved();
@@ -87,7 +91,7 @@ export function QuotationForm({ context, onChanged, onDenied, onCancel }: { cont
       <Form.Item name="profit_url" label="理论利润测算表" rules={[{ validator: (_, value: string | undefined) => !value?.trim() || safeLink(value.trim()) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 HTTP(S) 链接")) }]}><Input maxLength={2000} placeholder="选填，粘贴资料链接" onChange={(event) => { if (event.target.value.trim()) setProfitFileId(null); }} /></Form.Item>
       <Form.Item label="理论利润测算表附件" extra="附件与链接二选一，支持选择文件或粘贴截图"><ControlledFileUpload projectId={context.project_id} purpose="PROFIT" value={profitFileId} disabled={mutation.pending} defaultPasteTarget onPendingChange={setUploading} onChange={(fileId) => { setProfitFileId(fileId); if (fileId != null) form.setFieldValue("profit_url", ""); }} /></Form.Item>
     </div>
-    {direct && <Alert type="info" showIcon title={revision7 ? "确认报价后进入待启动" : "提交后报价自动通过"} style={{ marginBottom: 16 }} />}
-    <Space wrap><Button type="primary" disabled={mutation.pending || uploading} loading={mutation.pending} onClick={() => void save(true)}>提交项目报价</Button><Button disabled={mutation.pending || uploading} onClick={() => void save(false)}>保存草稿</Button>{onCancel && <Button disabled={mutation.pending || uploading} onClick={onCancel}>取消编辑</Button>}</Space>
+    {direct && !closureId && <Alert type="info" showIcon title={revision7 ? "确认报价后进入待启动" : "提交后报价自动通过"} style={{ marginBottom: 16 }} />}
+    <Space wrap><Button type="primary" disabled={mutation.pending || uploading} loading={mutation.pending} onClick={() => void save(true)}>{closureId ? "提交补充报价" : "提交项目报价"}</Button><Button disabled={mutation.pending || uploading} onClick={() => void save(false)}>保存草稿</Button>{onCancel && <Button disabled={mutation.pending || uploading} onClick={onCancel}>取消编辑</Button>}</Space>
   </Form>;
 }

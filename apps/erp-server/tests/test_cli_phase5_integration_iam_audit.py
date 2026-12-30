@@ -64,7 +64,7 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
     # Exact full-system domain counts across all 8 MMOS runtime business domains
     by_domain = {d["domain"]: d["command_count"] for d in manifest["domains"]}
     assert by_domain == {
-        "annotation": 370,
+        "annotation": 373,
         "approval": 37,
         "organization": 32,
         "payroll": 206,
@@ -73,7 +73,7 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "iam": 17,
         "audit": 3,
     }
-    assert len(cmds) == 971
+    assert len(cmds) == 974
     assert by_id["attendance.project.member"]["scope"] == "attendance:read"
     assert by_id["attendance.project.member"]["risk"] == "read"
     assert by_id["requirement.attachment.ocr-extract"]["scope"] == "requirement:ocr"

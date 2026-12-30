@@ -44,6 +44,10 @@ def test_catalogue_explains_company_boundary_and_business_dependencies():
     assert "annotation.view_customers" in items["annotation.edit_customer"]["dependencies"]
     assert "annotation.allocate_cash_entry" in items["annotation.create_cash_entry"]["dependencies"]
     assert any("数学" in text for text in items["annotation.view_operating_cost"]["conditions"])
+    close = items["annotation.close_project_manually"]
+    assert close["dependencies"] == ["annotation.view_project"]
+    assert close["supported_scopes"] == ["all"]
+    assert any("PMO" in text for text in close["conditions"])
     detail = items["annotation.view_project_cost_details"]
     assert detail["dependencies"] == ["annotation.view_operating_cost"]
     assert detail["supported_scopes"] == ["self", "all"]

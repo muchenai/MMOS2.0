@@ -735,7 +735,7 @@ def main(mode, arguments, *, partition=None):
         assert (fresh.mode, fresh.mapping) == ("GRANULAR", {"origin": "fresh_install"})
         coverage = converter_coverage()
         assert not coverage["missing_operations"], coverage["missing_operations"]
-        assert coverage["version"] == "team-history-explicit-grants.v32"
+        assert coverage["version"] == "manual-project-close.v33"
         assert {
             "annotation.request_quotation_amendment",
             "annotation.review_quotation_amendment",
@@ -747,7 +747,7 @@ def main(mode, arguments, *, partition=None):
         assert "integration.view_approval_events" in coverage["manual_only_operations"]
         # 逐码比对已审核的转换分组，避免历史权限自动获得员工敏感资料权。
         expected = json.loads(
-            (Path(__file__).parent / "project-settings" / "permission-v32.json").read_text(
+            (Path(__file__).parent / "project-settings" / "permission-v33.json").read_text(
                 encoding="utf-8"
             )
         )

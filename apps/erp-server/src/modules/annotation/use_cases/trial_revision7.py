@@ -10,7 +10,7 @@ from ninja.errors import HttpError
 from ..models import Project, ProjectTrial, ProjectTrialResultRevision
 from ..models.project_flow import ProjectFlowCommand, ProjectFlowEvent, ProjectWorkItem
 from .access import check_url
-from .trial_failures import apply_failure, success_target
+from .trial_failures import apply_failure, prepare_legacy_review, success_target
 
 
 def _review_work_title(trial):
@@ -62,6 +62,12 @@ def sync_trial_review_work(trial_id):
     project = Project.objects.select_for_update().get(pk=pointer.project_id)
     trial = ProjectTrial.objects.select_for_update().get(pk=trial_id)
     if project.flow_revision != 7 or trial.result != "FAILURE" or trial.failure_flow:
+        return
+    if project.status == "CLOSED":
+        # A late retry must not recreate a retired trial todo after a manual close.
+        ProjectFlowEvent.objects.filter(source_key=f"trial-review:{trial.pk}").update(
+            status="COMPLETE", error_code="", processed_at=timezone.now()
+        )
         return
     complete = trial.status == "FAILED" and bool(trial.responsibility and trial.material_url)
     item, _ = ProjectWorkItem.objects.get_or_create(
@@ -152,32 +158,25 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
             project=project, actor=actor, operation=operation, key=key, payload_hash=digest
         )
         return result
+    fill_note = ""
     if completing:
         _check_trial_version(trial, payload["version"])
-    else:
-        from .trials import validate_trial_result
-
-        validate_trial_result(project, trial, payload)
-    from .output_binding import effective_output
-    from .trial_output import binding_snapshot
-
-    config = effective_output(project)
-    if completing:
-        if trial.status != "RETROSPECTIVE" or project.status != "RETROSPECTIVE":
+        if (
+            trial.status != "RETROSPECTIVE"
+            or trial.result != "FAILURE"
+            or project.status != "RETROSPECTIVE"
+        ):
             raise HttpError(409, "当前试标没有待补全的失败复盘")
-        result = "FAILURE"
-    else:
-        result = payload["result"]
-    before = {"status": trial.status, "result": trial.result, "version": trial.version}
-    if result == "FAILURE":
-        for field in ("failure_reason", "responsibility", "material_url"):
-            if payload.get(field) is not None:
-                setattr(trial, field, payload[field].strip())
-        if not trial.failure_reason:
-            raise HttpError(422, "请填写试标失败原因")
+        result = trial.result
+        before, fill_note = prepare_legacy_review(trial, payload)
+        reason = f"补全失败复盘（{fill_note}）" if fill_note else "补全失败复盘"
+        previous = trial.result_revisions.order_by("-revision").first()
+        output = previous.output_binding if previous else {}
+        if payload.get("material_url") is not None:
+            trial.material_url = payload["material_url"].strip()
         check_url(trial.material_url)
         # 仅历史登记使用无分组的复盘规则。
-        if completing and trial.responsibility and trial.material_url:
+        if trial.responsibility.strip() and trial.material_url:
             trial.status = "FAILED"
             trial.retrospective_completed_at = timezone.now()
             target = "ENDED"
@@ -186,6 +185,15 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
             trial.retrospective_completed_at = None
             target = "RETROSPECTIVE"
     else:
+        from .output_binding import effective_output
+        from .trial_output import binding_snapshot
+        from .trials import validate_trial_result
+
+        validate_trial_result(project, trial, payload)
+        result = payload["result"]
+        before = {"status": trial.status, "result": trial.result, "version": trial.version}
+        reason = "登记试标结果"
+        output = binding_snapshot(effective_output(project))
         trial.status = "SUCCEEDED"
         target = success_target(project)
     trial.result = result
@@ -201,14 +209,9 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         material_url=trial.material_url,
         recorded_by=actor,
         recorded_at=timezone.now(),
-        reason="补全失败复盘" if completing else "登记试标结果",
-        output_binding=(
-            trial.result_revisions.order_by("-revision").first().output_binding
-            if completing and trial.result_revisions.exists()
-            else binding_snapshot(config)
-            if config
-            else {}
-        ),
+        action="REVIEWED" if completing else "",
+        reason=reason,
+        output_binding=output,
     )
     if project.status != target:
         _transition_project(
@@ -225,11 +228,17 @@ def save_trial_result(actor, project, trial, payload, *, completing=False):
         evaluate_project_startup(project.pk)
         project.refresh_from_db()
     trial.project = project
-    _audit_trial(actor, trial, action="trial.result_recorded", before=before)
+    _audit_trial(
+        actor,
+        trial,
+        action="trial.failure_reviewed" if completing else "trial.result_recorded",
+        before=before,
+        reason=fill_note,
+    )
     ProjectFlowCommand.objects.create(
         project=project, actor=actor, operation=operation, key=key, payload_hash=digest
     )
-    if result == "FAILURE":
+    if completing:
         from modules.hr import services as hr_services
 
         hr_services.terminate_project_recruitment_requests(project_id=project.pk, trial_id=trial.pk)

@@ -32,6 +32,10 @@ from modules.organization.services import lock_structure_mutation
 
 from .acceptance_schemas import (
     AcceptanceAction,
+    AcceptanceBatchApprove,
+    AcceptanceBatchApproveOut,
+    AcceptanceBatchPreview,
+    AcceptanceBatchPreviewOut,
     AcceptanceGroupApprove,
     AcceptanceGroupOut,
     AcceptanceGroupPage,
@@ -82,6 +86,8 @@ from .schemas import (
     PmoRequirementPage,
     ProjectCreate,
     ProjectFilterOptions,
+    ProjectManualClose,
+    ProjectManualCloseResult,
     ProjectOut,
     ProjectOverviewPage,
     RequirementOut,
@@ -766,6 +772,52 @@ SENSITIVE_SPECS: tuple[OperationSpec, ...] = (
 )
 
 DISABLED_SPECS: tuple[OperationSpec, ...] = (
+    # REQ-0053: expose the HTTP contracts for discovery only. No command dispatch or grant.
+    OperationSpec(
+        command_id="project.manual-close",
+        cli_path=("project", "manual-close"),
+        scope="project:manual-close",
+        input_schema=strict_input_from(
+            "CliManualClose", ProjectManualClose, extra_fields={"project_id": (PositiveId, ...)}
+        ),
+        output_schema=ProjectManualCloseResult,
+        http_reference=f"POST {_PREFIX}projects/{{project_id}}/manual-close",
+        group="project",
+        title_zh="手动结束项目",
+        risk="write",
+        availability="not_enabled",
+        reason_code="WEB_ONLY",
+        reason="请在项目详情的更多操作中选择项目结束，核对项目并填写结束原因。",
+        confirmation_mode="session",
+    ),
+    OperationSpec(
+        command_id="acceptance.batch-approve.preview",
+        cli_path=("acceptance", "batch-approve", "preview"),
+        scope="acceptance:read",
+        input_schema=AcceptanceBatchPreview,
+        output_schema=AcceptanceBatchPreviewOut,
+        http_reference=f"POST {_PREFIX}acceptances/batch-approve/preview",
+        group="project",
+        title_zh="预览批量通过验收",
+        availability="not_enabled",
+        reason_code="WEB_ONLY",
+        reason="请在验收管理中勾选待审核批次，核对将结束的项目。",
+    ),
+    OperationSpec(
+        command_id="acceptance.batch-approve",
+        cli_path=("acceptance", "batch-approve"),
+        scope="acceptance:batch-approve",
+        input_schema=AcceptanceBatchApprove,
+        output_schema=AcceptanceBatchApproveOut,
+        http_reference=f"POST {_PREFIX}acceptances/batch-approve",
+        group="project",
+        title_zh="批量通过验收",
+        risk="write",
+        availability="not_enabled",
+        reason_code="WEB_ONLY",
+        reason="请在验收管理中逐行核对周期和税额后批量通过。",
+        confirmation_mode="session",
+    ),
     OperationSpec(
         command_id="project.create",
         cli_path=("project", "create"),
