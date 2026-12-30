@@ -219,7 +219,7 @@ it('keeps search synced across tab switches, resets page on 全部账户, persis
     );
     const batchDialog = await screen.findByRole('dialog');
     expect(within(batchDialog).getByText('导入批次 #71')).toBeInTheDocument();
-    fireEvent.click(within(batchDialog).getByRole('button', { name: /close|关闭/i }));
+    fireEvent.click(within(batchDialog).getByLabelText(/^(close|关闭)$/i, { selector: 'button' }));
     await waitFor(() => expect(window.location.search).toBe(''));
 
     // Drill into 测试银行 -> sets bankId=1, tab='accounts'
