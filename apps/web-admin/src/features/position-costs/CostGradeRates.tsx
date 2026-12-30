@@ -132,6 +132,7 @@ export function CostGradeRates({
   const [reevalState, setReevalState] = useState<{
     open: boolean;
     mode: 'RULE_CHANGE' | 'CUTOVER_CALIBRATION';
+    targetMonth?: string;
     draftStandards?: CostGradeStandardDraftItemIn[];
   }>({ open: false, mode: 'CUTOVER_CALIBRATION' });
 
@@ -176,15 +177,15 @@ export function CostGradeRates({
     {
       title: '成本级别',
       dataIndex: 'label',
-      width: 122,
+      width: 116,
       fixed: 'left',
       render: (value: string) => <Typography.Text strong>{value}</Typography.Text>,
     },
-    { title: '名称', dataIndex: 'display_name', width: 96, ellipsis: true },
+    { title: '名称', dataIndex: 'display_name', width: 82, ellipsis: true },
     {
       title: '薪资下限',
       dataIndex: 'salary_lower',
-      width: 88,
+      width: 72,
       align: 'right',
       render: (val: number | null | undefined, row) =>
         row.is_grade_band ? <span className="cost-number">{formatIntegerMoney(val)}</span> : '—',
@@ -192,7 +193,7 @@ export function CostGradeRates({
     {
       title: '薪资上限',
       dataIndex: 'salary_upper',
-      width: 88,
+      width: 72,
       align: 'right',
       render: (val: number | null | undefined, row) =>
         row.is_grade_band ? <span className="cost-number">{formatIntegerMoney(val)}</span> : '—',
@@ -200,7 +201,7 @@ export function CostGradeRates({
     {
       title: '中位值',
       key: 'median',
-      width: 122,
+      width: 98,
       align: 'right',
       render: (_, row) =>
         row.median_value != null && row.median_value !== '' ? (
@@ -214,7 +215,7 @@ export function CostGradeRates({
     {
       title: '日成本（元/人天）',
       dataIndex: 'daily_rate',
-      width: 138,
+      width: 126,
       align: 'right',
       onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: showDailyRate,
@@ -222,7 +223,7 @@ export function CostGradeRates({
     {
       title: '小时成本（元/小时）',
       dataIndex: 'hourly_rate',
-      width: 148,
+      width: 136,
       align: 'right',
       onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
@@ -231,14 +232,14 @@ export function CostGradeRates({
     {
       title: '级档定位',
       dataIndex: 'positioning',
-      width: 200,
+      width: 168,
       ellipsis: { showTitle: true },
       render: (val: string) => val || '—',
     },
     {
       title: '版本来源',
       key: 'version_source',
-      width: 148,
+      width: 126,
       render: (_, row) => (
         <Space orientation="vertical" size={2}>
           <Tag color={row.standard_effective_month === selectedMonth ? 'blue' : 'default'}>
@@ -257,15 +258,15 @@ export function CostGradeRates({
     {
       title: '操作',
       key: 'actions',
-      width: 192,
+      width: 166,
       fixed: 'right',
       render: (_, row) => (
-        <Space size={2} wrap={false}>
-          <Button type="link" size="small" style={{ paddingInline: 3 }} onClick={() => setPersonaItem(row)}>
+        <Space size={0} wrap={false}>
+          <Button type="link" size="small" style={{ paddingInline: 2 }} onClick={() => setPersonaItem(row)}>
             查看画像
           </Button>
           {page?.can_edit_rates && (
-            <Button type="link" size="small" style={{ paddingInline: 3 }} onClick={() => setEditingRate(row)}>
+            <Button type="link" size="small" style={{ paddingInline: 2 }} onClick={() => setEditingRate(row)}>
               改价
             </Button>
           )}
@@ -273,7 +274,7 @@ export function CostGradeRates({
             <Button
               type="link"
               size="small"
-              style={{ paddingInline: 3 }}
+              style={{ paddingInline: 2 }}
               onClick={() => setStandardEditor({ open: true, label: row.label, mode: 'metadata' })}
             >
               编辑标准
@@ -319,6 +320,7 @@ export function CostGradeRates({
                 setReevalState({
                   open: true,
                   mode: 'CUTOVER_CALIBRATION',
+                  targetMonth: selectedMonth <= '2026-12' ? '2027-01' : selectedMonth,
                   draftStandards: undefined,
                 })
               }
@@ -339,9 +341,10 @@ export function CostGradeRates({
           dataSource={page.items}
           columns={columns}
           pagination={false}
-          scroll={{ x: 1404 }}
+          scroll={{ x: 1198 }}
           locale={{ emptyText: '暂无标准' }}
           expandable={{
+            columnWidth: 36,
             rowExpandable: row => Boolean(row.persona || row.positioning),
             expandedRowRender: row => (
               <div className="cost-grade-persona-expand">
@@ -438,6 +441,7 @@ export function CostGradeRates({
             setReevalState({
               open: true,
               mode: 'RULE_CHANGE',
+              targetMonth: page.month,
               draftStandards,
             });
           }}
@@ -447,7 +451,7 @@ export function CostGradeRates({
       {page && (
         <CostGradeReevaluationModal
           open={reevalState.open}
-          targetMonth={page.month}
+          targetMonth={reevalState.targetMonth ?? page.month}
           mode={reevalState.mode}
           draftStandards={reevalState.draftStandards}
           canViewSalary={canViewSalary}

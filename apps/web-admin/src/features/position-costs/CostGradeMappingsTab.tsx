@@ -147,11 +147,17 @@ export function CostGradeMappingsTab({
     return () => controller.abort();
   }, [editing, data?.can_edit]);
 
+  const defaultDeliveryDepts = useMemo(
+    () => data?.default_delivery_departments ?? [],
+    [data?.default_delivery_departments],
+  );
+
   const orgTreeData = useMemo(() => {
     const knownIds = new Set(departments.map(d => d.organization_id));
     const merged: OrganizationOut[] = [...departments];
-    for (const d of deptDrafts) {
+    for (const d of [...deptDrafts, ...defaultDeliveryDepts]) {
       if (!knownIds.has(d.organization_id)) {
+        knownIds.add(d.organization_id);
         merged.push({
           organization_id: d.organization_id,
           organization_name: d.organization_name,
@@ -167,16 +173,16 @@ export function CostGradeMappingsTab({
       }
     }
     return buildOrgTree(merged);
-  }, [departments, deptDrafts]);
+  }, [departments, deptDrafts, defaultDeliveryDepts]);
 
   const deptNameById = useMemo(() => {
     const map = new Map<number, string>();
     for (const d of departments) map.set(d.organization_id, d.organization_name);
-    for (const d of deptDrafts) {
+    for (const d of [...deptDrafts, ...defaultDeliveryDepts]) {
       if (!map.has(d.organization_id)) map.set(d.organization_id, d.organization_name);
     }
     return map;
-  }, [departments, deptDrafts]);
+  }, [departments, deptDrafts, defaultDeliveryDepts]);
 
   const positionOptions = useMemo(
     () =>
@@ -427,22 +433,22 @@ export function CostGradeMappingsTab({
 
   const canEdit = data.can_edit;
   const isUsingDefaultScope = !data.scope_effective_month;
-  const isDeptDraftCustomized =
-    editing &&
-    (deptDrafts.length !== data.delivery_departments.length ||
-      deptDrafts.some((d, idx) => {
-        const orig = data.delivery_departments[idx];
-        return (
-          !orig ||
-          orig.organization_id !== d.organization_id ||
-          orig.include_descendants !== d.include_descendants
-        );
-      }));
+  const isDeptDraftDifferentFromDefault = (() => {
+    if (!editing || defaultDeliveryDepts.length === 0) return false;
+    if (deptDrafts.length !== defaultDeliveryDepts.length) return true;
+    const sortedDraft = [...deptDrafts].sort((a, b) => a.organization_id - b.organization_id);
+    const sortedDefault = [...defaultDeliveryDepts].sort((a, b) => a.organization_id - b.organization_id);
+    return sortedDraft.some(
+      (d, idx) =>
+        d.organization_id !== sortedDefault[idx].organization_id ||
+        d.include_descendants !== sortedDefault[idx].include_descendants,
+    );
+  })();
 
   function restoreDefaultScopeDraft() {
-    if (!data) return;
+    if (defaultDeliveryDepts.length === 0) return;
     setDeptDrafts(
-      data.delivery_departments.map(d => ({
+      defaultDeliveryDepts.map(d => ({
         organization_id: d.organization_id,
         organization_name: d.organization_name,
         include_descendants: d.include_descendants,
@@ -473,7 +479,7 @@ export function CostGradeMappingsTab({
               : `沿用自 ${data.scope_effective_month}`}
           </Tag>
         )}
-        {editing && isUsingDefaultScope && isDeptDraftCustomized && (
+        {editing && isDeptDraftDifferentFromDefault && (
           <Button size="small" onClick={restoreDefaultScopeDraft}>
             恢复默认范围
           </Button>

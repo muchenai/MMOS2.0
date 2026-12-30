@@ -11,17 +11,17 @@ import {
 } from '../position-costs/costGradeCenterApi';
 
 const TIMELINE_COLUMNS: TableColumnsType<CostGradeTimelineItemOut> = [
-  { title: '生效月份', dataIndex: 'effective_month', width: 98 },
+  { title: '生效月份', dataIndex: 'effective_month', width: 84 },
   {
     title: '变更前',
     key: 'before',
-    width: 145,
+    width: 120,
     render: (_, row) => formatLabelWithStatus(row.before_label, row.before_status),
   },
   {
     title: '变更后',
     key: 'after',
-    width: 155,
+    width: 124,
     render: (_, row) => {
       const text = formatLabelWithStatus(row.after_label, row.after_status);
       return row.after_label ? <Tag color="cyan">{text}</Tag> : <Tag>{text}</Tag>;
@@ -30,13 +30,13 @@ const TIMELINE_COLUMNS: TableColumnsType<CostGradeTimelineItemOut> = [
   {
     title: '变更来源',
     key: 'source',
-    width: 165,
+    width: 124,
     render: (_, row) => row.source_mode_label || COST_SOURCE_LABELS[row.source_mode] || '自动更新',
   },
   {
     title: '触发依据 / 说明',
     key: 'reason',
-    width: 240,
+    width: 196,
     render: (_, row) => (
       <Space orientation="vertical" size={2}>
         {row.trigger_ref && <Typography.Text strong>{row.trigger_ref}</Typography.Text>}
@@ -53,13 +53,13 @@ const TIMELINE_COLUMNS: TableColumnsType<CostGradeTimelineItemOut> = [
   {
     title: '操作人 / 触发源',
     key: 'actor',
-    width: 115,
+    width: 98,
     render: (_, row) => (row.is_system ? '系统自动执行' : row.actor_name || '系统'),
   },
   {
     title: '记录时间',
     dataIndex: 'created_at',
-    width: 150,
+    width: 136,
     render: (val: string) => formatDateTime(val),
   },
 ];
@@ -80,7 +80,7 @@ export function CostGradeTimelineTable({
       size="small"
       loading={loading}
       dataSource={items}
-      scroll={{ x: 1080 }}
+      scroll={{ x: 882 }}
       locale={{ emptyText: '暂无成本等级变更记录' }}
       columns={TIMELINE_COLUMNS}
       pagination={pagination}

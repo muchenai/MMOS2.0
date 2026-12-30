@@ -2687,3 +2687,93 @@ def test_p1_6_and_p2_guards_conflict_sanitized_reason_manual_and_mapping_order(s
         content_type="application/json",
     )
     assert long_name.status_code == 422
+
+
+def test_r51_fn01_cutover_calibration_rejects_2026_12_in_preview_and_publish(settings):
+    """R51-FN-01: 上线存量校准仅允许 2027-01 及以后月份，2026-12 在试算与发布端均返回 422。"""
+    from modules.payroll.models import CostGradeReevaluationBatch
+
+    fin_user, _, fin_client = _make_finance_actor(settings, "r51fn01")
+    _setup_org_and_mappings("r51fn01")
+
+    expected_msg = "上线存量校准仅支持从 2027-01 及以后月份生效，禁止回改 2026-12 历史账"
+
+    prev_dec = fin_client.post(
+        "/api/v1/payroll/cost-grade-center/reevaluations/preview",
+        {"target_month": "2026-12", "mode": "CUTOVER_CALIBRATION"},
+        content_type="application/json",
+    )
+    assert prev_dec.status_code == 422
+    assert expected_msg in prev_dec.json().get("detail", "")
+
+    # 兜底校验：即便库内存在历史 PREVIEW 批次，publish 同样返回 422
+    legacy_batch = CostGradeReevaluationBatch.objects.create(
+        target_month=date(2026, 12, 1),
+        mode=CostGradeReevaluationBatch.Mode.CUTOVER_CALIBRATION,
+        status=CostGradeReevaluationBatch.Status.PREVIEW,
+        preview_digest="a" * 64,
+        draft_payload={},
+        previewed_by=fin_user,
+    )
+    pub_dec = fin_client.post(
+        f"/api/v1/payroll/cost-grade-center/reevaluations/{legacy_batch.pk}/publish",
+        {
+            "preview_digest": legacy_batch.preview_digest,
+            "reason": "尝试回改2026-12历史账",
+            "confirm_high_risk": True,
+        },
+        content_type="application/json",
+    )
+    assert pub_dec.status_code == 422
+    assert expected_msg in pub_dec.json().get("detail", "")
+
+
+def test_r51_fn02_mappings_returns_default_delivery_departments_for_custom_scope(settings):
+    """R51-FN-02: 自定义范围发布后 get_cost_grade_mappings 仍返回 default_delivery_departments。"""
+    _, _, fin_client = _make_finance_actor(settings, "r51fn02")
+    org = _setup_org_and_mappings("r51fn02")
+
+    # 在 2027-01 发布自定义交付部门范围（改为仅含 func_root）
+    prev = fin_client.post(
+        "/api/v1/payroll/cost-grade-center/reevaluations/preview",
+        {
+            "target_month": "2027-01",
+            "mode": "RULE_CHANGE",
+            "draft_delivery_departments": [
+                {"organization_id": org["func_root"].pk, "include_descendants": False}
+            ],
+        },
+        content_type="application/json",
+    )
+    assert prev.status_code == 200
+    p_data = prev.json()
+    pub = fin_client.post(
+        f"/api/v1/payroll/cost-grade-center/reevaluations/{p_data['id']}/publish",
+        {
+            "preview_digest": p_data["preview_digest"],
+            "reason": "测试发布自定义交付部门范围",
+            "confirm_high_risk": True,
+        },
+        content_type="application/json",
+    )
+    assert pub.status_code == 200
+
+    res = fin_client.get("/api/v1/payroll/cost-grade-center/mappings", {"month": "2027-01"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["scope_effective_month"] == "2027-01"
+    assert [d["organization_id"] for d in body["delivery_departments"]] == [org["func_root"].pk]
+    assert body["default_delivery_departments"] == [
+        {
+            "organization_id": org["delivery_root"].pk,
+            "organization_name": org["delivery_root"].organization_name,
+            "include_descendants": True,
+        }
+    ]
+
+    # 当组织树中无默认交付部门时返回空列表 []
+    org["delivery_root"].deleted_at = timezone.now()
+    org["delivery_root"].save(update_fields=["deleted_at"])
+    res_empty = fin_client.get("/api/v1/payroll/cost-grade-center/mappings", {"month": "2027-01"})
+    assert res_empty.status_code == 200
+    assert res_empty.json()["default_delivery_departments"] == []

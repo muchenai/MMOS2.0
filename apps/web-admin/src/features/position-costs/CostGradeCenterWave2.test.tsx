@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigProvider } from 'antd';
@@ -21,6 +21,7 @@ import { CostGradeReevaluationModal } from './CostGradeReevaluationModal';
 import { CostGradeRecalculationsTab } from './CostGradeRecalculationsTab';
 import { SpecialistMNonzeroTab } from './SpecialistMNonzeroTab';
 import { CostGradeMappingsTab } from './CostGradeMappingsTab';
+import { CostGradeTimelineTable } from '../hr/CostGradeTimelineDrawer';
 import {
   formatLabelWithStatus,
   MONTHLY_LABEL_STATUS_LABELS,
@@ -170,6 +171,7 @@ const sampleMappings = {
   scope_effective_month: '2026-12',
   scope_version: 1,
   delivery_departments: [{ organization_id: 10, organization_name: 'AI数据交付中心', include_descendants: true }],
+  default_delivery_departments: [{ organization_id: 10, organization_name: 'AI数据交付中心', include_descendants: true }],
   expanded_department_ids: [10, 11],
   mappings: [
     {
@@ -775,5 +777,210 @@ describe('Cost Grade Center Wave 2 — IAM High-Risk Badges, Decoupling, F01/F02
     expect(restoreBtn).toBeInTheDocument();
     fireEvent.click(restoreBtn);
     await waitFor(() => expect(screen.queryByRole('button', { name: '恢复默认范围' })).not.toBeInTheDocument());
+  });
+
+  it('R51-FN-01 & R51-UI-02: locks cutover calibration targetMonth to 2027-01 from 2026-12 and renders compact hourly column', async () => {
+    get.mockResolvedValue({
+      data: { ...sampleStandards, month: '2026-12' },
+      response: new Response(),
+    });
+    post.mockResolvedValue({ data: samplePreviewBatch, response: new Response() });
+
+    render(
+      <AppProviders>
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <PositionCostsPage
+            capabilities={{
+              ...baseCaps,
+              finance_access: true,
+              operations: {
+                'payroll.view_cost_grade_standards': true,
+                'payroll.manage_cost_grade_standards': true,
+                'payroll.publish_cost_grade_reevaluation': true,
+              },
+              position_costs: { view_position_costs: true },
+            }}
+          />
+        </ConfigProvider>
+      </AppProviders>,
+    );
+
+    expect(await screen.findByRole('columnheader', { name: '小时成本（元/小时）' })).toBeInTheDocument();
+    const calBtn = await screen.findByRole('button', { name: '上线存量校准试算' });
+    fireEvent.click(calBtn);
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/payroll/cost-grade-center/reevaluations/preview',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            target_month: '2027-01',
+            mode: 'CUTOVER_CALIBRATION',
+          }),
+        }),
+      ),
+    );
+    expect(await screen.findByText('存量校准默认自 2027-01 起生效，不回改 2026-12 历史账')).toBeInTheDocument();
+  });
+
+  it('R51-FN-02: shows restore default scope button when editing a published custom delivery scope month', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/payroll/cost-grade-center/mappings') {
+        return {
+          data: {
+            ...sampleMappings,
+            month: '2027-01',
+            scope_effective_month: '2027-01',
+            can_edit: true,
+            delivery_departments: [{ organization_id: 20, organization_name: '研发中心', include_descendants: false }],
+            default_delivery_departments: [
+              { organization_id: 10, organization_name: 'AI数据交付中心', include_descendants: true },
+            ],
+          },
+          response: new Response(),
+        };
+      }
+      if (url === '/api/v1/organization/departments') {
+        return {
+          data: [
+            { organization_id: 10, organization_name: 'AI数据交付中心', organization_code: 'D10', organization_type: 'DEPARTMENT', company_id: 1, parent_id: null, remarks: '', sort_order: 1, status: 'ACTIVE', version: 1 },
+            { organization_id: 20, organization_name: '研发中心', organization_code: 'D20', organization_type: 'DEPARTMENT', company_id: 1, parent_id: null, remarks: '', sort_order: 2, status: 'ACTIVE', version: 1 },
+          ],
+          response: new Response(),
+        };
+      }
+      return { data: [], response: new Response() };
+    });
+    post.mockResolvedValue({
+      data: { valid: true, month: '2027-01', expanded_department_ids: [10] },
+      response: new Response(),
+    });
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <CostGradeMappingsTab month="2027-01" onMonthChange={vi.fn()} canViewSalary canPublishReevaluation />
+      </ConfigProvider>,
+    );
+
+    expect(await screen.findByText('本月生效')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '编辑映射配置' }));
+
+    const restoreBtn = await screen.findByRole('button', { name: '恢复默认范围' });
+    expect(restoreBtn).toBeInTheDocument();
+    fireEvent.click(restoreBtn);
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: '恢复默认范围' })).not.toBeInTheDocument());
+    expect(screen.getAllByText('AI数据交付中心').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: '试算影响并发布' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/payroll/cost-grade-center/mappings/validate',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            delivery_departments: [{ organization_id: 10, include_descendants: true }],
+          }),
+        }),
+      ),
+    );
+  });
+
+  it('R51-FN-03: calls previewReevaluation strictly once even after publish triggers parent re-render with fresh draft references', async () => {
+    post.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/payroll/cost-grade-center/reevaluations/preview') {
+        return { data: samplePreviewBatch, response: new Response() };
+      }
+      if (url === '/api/v1/payroll/cost-grade-center/reevaluations/{batch_id}/publish') {
+        return {
+          data: {
+            ...samplePreviewBatch,
+            status: 'COMPLETED',
+            reason: '2027年1月规则改版发布',
+            published_at: '2027-01-02T00:00:00Z',
+          },
+          response: new Response(),
+        };
+      }
+      return { data: {}, response: new Response() };
+    });
+
+    function ParentWrapper() {
+      const [refreshTick, setRefreshTick] = useState(0);
+      // 每次父组件刷新都构造新的数组引用，复现原幽灵试算触发条件
+      const freshDraftDepts = [{ organization_id: 10, include_descendants: true }];
+      return (
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <div data-refresh-tick={refreshTick} />
+          <CostGradeReevaluationModal
+            open
+            targetMonth="2027-01"
+            mode="RULE_CHANGE"
+            draftDeliveryDepartments={freshDraftDepts}
+            canViewSalary
+            canPublish
+            onClose={vi.fn()}
+            onPublished={() => setRefreshTick(t => t + 1)}
+          />
+        </ConfigProvider>
+      );
+    }
+
+    render(<ParentWrapper />);
+    await screen.findByText('王专员');
+
+    const previewCalls = () =>
+      post.mock.calls.filter(([url]) => url === '/api/v1/payroll/cost-grade-center/reevaluations/preview');
+    expect(previewCalls()).toHaveLength(1);
+
+    fireEvent.change(screen.getByLabelText('本次改版原因'), {
+      target: { value: '2027年1月规则改版发布' },
+    });
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /我已核对以上受影响人数与逐人变动明细/ }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '确认发布并批量重评' }));
+
+    await screen.findByText('新规则与批量重评已正式发布生效');
+    await waitFor(() => {
+      expect(document.querySelector('[data-refresh-tick="1"]')).not.toBeNull();
+    });
+    // 给微任务/effect 留出调度窗口，确认绝对不会产生第 2 次 previewReevaluation 调用
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(previewCalls()).toHaveLength(1);
+  });
+
+  it('R51-UI-03: CostGradeTimelineTable uses compact 882px column widths fitting inside 911px drawer', () => {
+    const { container } = render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <CostGradeTimelineTable
+          items={[
+            {
+              id: 1,
+              effective_month: '2027-01',
+              before_label: 'L2',
+              before_status: 'AUTO_STANDARD',
+              after_label: 'L3',
+              after_status: 'AUTO_STANDARD',
+              source_mode: 'AUTO_STANDARD',
+              source_mode_label: '常规自动生效',
+              trigger_ref: '规则改版批次 #1',
+              actor_name: '财务管理员',
+              is_system: false,
+              reason: '薪资区间调整',
+              specialist_m_nonzero: false,
+              location_conflict: false,
+              metadata: {},
+              created_at: '2027-01-01T08:30:00Z',
+            },
+          ]}
+        />
+      </ConfigProvider>,
+    );
+    const cols = Array.from(container.querySelectorAll('colgroup col')).map(col =>
+      Number.parseInt((col as HTMLElement).style.width || '0', 10),
+    );
+    expect(cols).toEqual([84, 120, 124, 124, 196, 98, 136]);
+    expect(cols.reduce((sum, w) => sum + w, 0)).toBe(882);
+    expect(screen.getByRole('columnheader', { name: '记录时间' })).toBeInTheDocument();
   });
 });
