@@ -13,6 +13,7 @@ import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { useClampPage } from "../../shared/navigation/usePersistedState";
 import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
+import { customerVisitTabs } from "./customerVisitTabs";
 
 type Company = Schema["CustomerCompanyOut"];
 type Basic = Schema["CustomerCompanyBasic"];
@@ -92,7 +93,9 @@ export function CustomerCompanies({ customerId, capabilities }: { customerId: nu
           ...fields.map(field => ({ key: field.key, label: field.label, children: canReadField(selected.field_access, field.key) ? selected[field.key] || "待补充" : "无权限" })),
           { key: "terms", label: "账期", children: !canReadField(selected.field_access, "payment_terms_days") ? "无权限" : selected.payment_terms_days == null ? "待补充" : `${selected.payment_terms_days} 天` },
           { key: "created", label: "入库时间", children: formatDateTime(selected.created_at) },
-        ]} /> }, { key: "contacts", label: "联系人", children: <CustomerContacts customerId={selected.customer_id} customerName={selected.customer_name ?? ""} companyId={selected.company_id} /> }, { key: "projects", label: "关联项目", children: <CustomerProjects customerId={selected.customer_id} companyId={selected.company_id} /> }]} />
+        ]} /> }, { key: "contacts", label: "联系人", children: <CustomerContacts customerId={selected.customer_id} customerName={selected.customer_name ?? ""} companyId={selected.company_id} /> },
+          ...customerVisitTabs(capabilities, selected.customer_id, selected.company_id),
+          { key: "projects", label: "关联项目", children: <CustomerProjects customerId={selected.customer_id} companyId={selected.company_id} /> }]} />
       </>}
     </Modal>
   </>;

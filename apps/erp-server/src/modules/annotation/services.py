@@ -87,7 +87,10 @@ from .use_cases.catalog import (
 )
 from .use_cases.creation import create_project
 from .use_cases.delivery import project_delivery_action, project_settlement_summary
-from .use_cases.execution_recruitment import execution_recruitment_demands
+from .use_cases.execution_recruitment import (
+    can_submit_project_recruitment,
+    execution_recruitment_demands,
+)
 from .use_cases.external_people import (
     external_people,
     external_people_reconcile_capabilities,
@@ -258,6 +261,7 @@ from .use_cases.trial_recommendations import (
     apply_recommendation_result,
     create_recommendation_request,
 )
+from .use_cases.trial_resources import trial_resources
 from .use_cases.trial_revision7 import retry_trial_review_work, sync_trial_review_work
 from .use_cases.trial_secondments import apply_secondment_result, create_secondment_request
 from .use_cases.trials import (
@@ -472,6 +476,7 @@ __all__ = [
     "complete_trial_retrospective",
     "correct_trial_result",
     "create_recommendation_request",
+    "trial_resources",
     "apply_recommendation_result",
     "prepare_trial_resource_dispatch",
     "complete_trial_resource_dispatch",
@@ -481,6 +486,7 @@ __all__ = [
     "apply_external_secondment_result",
     "create_secondment_request",
     "apply_secondment_result",
+    "can_submit_project_recruitment",
     "execution_recruitment_demands",
     "project_v1_preflight",
     "project_flow_rev7_preflight",
@@ -1407,6 +1413,18 @@ def customer_projects(*args, **kwargs):
     return execute(*args, **kwargs)
 
 
+def customer_visit_ledger(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_visit_ledger as execute
+
+    return execute(*args, **kwargs)
+
+
+def customer_visit_contact_options(*args, **kwargs):
+    from .use_cases.customer_contacts import customer_visit_contact_options as execute
+
+    return execute(*args, **kwargs)
+
+
 def customer_visits(*args, **kwargs):
     from .use_cases.customer_contacts import customer_visits as execute
 
@@ -1449,6 +1467,8 @@ __all__ += [
     "update_project_customer_information",
     "project_customer_history",
     "customer_projects",
+    "customer_visit_ledger",
+    "customer_visit_contact_options",
     "customer_visits",
     "customer_visit_summary",
     "create_customer_visit",

@@ -134,7 +134,7 @@ function BusinessRoute({
   if (path === "/organization" && (can("organization.view_companies") || can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations"))) return <OrganizationPage capabilities={capabilities} />;
   if (path === "/finance/customers" || path === "/customers") {
     if (canOpenCustomerManagement(capabilities)) return <MasterDataPage key="customers" kind="customers" capabilities={capabilities} navigate={navigate} />;
-    if (canViewCustomerSummary(capabilities)) return <CustomerSummaryPage />;
+    if (canViewCustomerSummary(capabilities)) return <CustomerSummaryPage capabilities={capabilities} />;
   }
   const projectFinanceRecord = /^\/projects\/([1-9]\d*)\/finance\/(invoices|receipts|requests|groups|applications)\/([1-9]\d*)$/.exec(path);
   if (projectFinanceRecord && can("annotation.view_project")) {

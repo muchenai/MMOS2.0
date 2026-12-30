@@ -1285,6 +1285,7 @@ for _retired in (
     "annotation.manage_operating_sources",
     "annotation.manage_cash_journal",
     "annotation.manage_external_people",
+    "payroll.export_salary_settlement",
 ):
     PERMISSION_CATALOG[_retired] = replace(PERMISSION_CATALOG[_retired], deprecated=True)
 

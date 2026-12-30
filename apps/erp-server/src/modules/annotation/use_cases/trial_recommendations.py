@@ -64,6 +64,17 @@ def _result(row):
     }
 
 
+def can_query_other_project(trial):
+    latest_idle = trial.recommendation_requests.filter(pool=RecommendationPool.IDLE).last()
+    return bool(
+        latest_idle
+        and latest_idle.status == RecommendationStatus.SUCCEEDED
+        and latest_idle.candidate_count == 0
+        and latest_idle.expires_at is not None
+        and latest_idle.expires_at > timezone.now()
+    )
+
+
 @transaction.atomic
 def create_recommendation_request(actor, trial_id, data):
     require_trial_resource_editor(actor, "request_trial_recommendation")
@@ -83,21 +94,8 @@ def create_recommendation_request(actor, trial_id, data):
         return _result(previous)
 
     _project, trial = lock_active_trial(actor, trial_id, "request_trial_recommendation")
-    if payload["pool"] == RecommendationPool.OTHER_PROJECT:
-        latest_idle = (
-            TrialRecommendationRequest.objects.filter(
-                trial=trial,
-                pool=RecommendationPool.IDLE,
-            )
-            .order_by("-id")
-            .first()
-        )
-        if (
-            not latest_idle
-            or latest_idle.status != RecommendationStatus.SUCCEEDED
-            or latest_idle.candidate_count != 0
-        ):
-            raise HttpError(409, "只有空闲人员推荐明确无结果后才能查询其他项目")
+    if payload["pool"] == RecommendationPool.OTHER_PROJECT and not can_query_other_project(trial):
+        raise HttpError(409, "空闲人员推荐结果须在有效期内且无人选，才能查询其他项目")
 
     capability = trial_resource_capabilities()["recommendation"]
     status = (

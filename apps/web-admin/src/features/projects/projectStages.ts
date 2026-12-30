@@ -24,7 +24,7 @@ export function hasTrialDetail(status: Project["status"]) {
   return ["TRIAL", "TRIAL_SUCCEEDED", "TRIAL_FAILED", "RETROSPECTIVE", "QUOTING", "WAITING_QUOTE", "ENDED"].includes(status);
 }
 
-type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "pending_deferred_price" | "requires_trial" | "quotation_timing" | "quotation_summary" | "can_view_trial" | "project_type" | "non_applicable_stages" | "project_origin">>;
+type StageProject = Pick<Project, "project_id" | "status"> & Partial<Pick<Project, "pending_deferred_price" | "requires_trial" | "quotation_timing" | "quotation_summary" | "can_view_trial" | "trial_status" | "project_type" | "non_applicable_stages" | "project_origin">>;
 function stageItemsForStatus(project: StageProject): StageProgressItem[] {
   const { project_id: id, status } = project;
   return projectStages.map(({ key, label }): StageProgressItem => {
@@ -87,6 +87,25 @@ export function projectStageItems(project: StageProject, history: readonly Stage
     }
   }
   return stageItemsForStatus(project).map(item => {
+    if (item.key === "trial" && item.tone !== "inapplicable") {
+      const overview = `/projects/${project.project_id}/stages/trial`;
+      if (project.can_view_trial === false)
+        return { ...item, tone: "pending", stateLabel: "无查看权限", href: overview };
+      // A real trial takes precedence over milestones inferred from project history.
+      const href = `/trials/${project.project_id}`;
+      switch (project.trial_status) {
+        case "SUCCEEDED":
+          return { ...item, tone: "complete", stateLabel: "试标成功", href };
+        case "FAILED":
+          return { ...item, tone: "error", stateLabel: project.status === "ENDED" ? "试标失败已结束" : "试标失败", href };
+        case "RETROSPECTIVE":
+          return { ...item, tone: "error", stateLabel: "试标失败，复盘中", href };
+        case "IN_PROGRESS":
+          return { ...item, tone: "active", stateLabel: "进行中", href };
+        case null:
+          return { ...item, tone: "pending", stateLabel: project.status === "WAITING_TRIAL" ? "待试标" : "暂无试标记录", href: overview };
+      }
+    }
     const previous = evidence.get(item.key);
     return item.tone === "pending" && previous && ["complete", "error"].includes(previous.tone) ? previous : item;
   });

@@ -1,6 +1,6 @@
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -705,6 +705,17 @@ def visible_projects(actor, *, authorization=None, include_members=False):
     return rows.filter(Q(pm_id=person_id) | member_filter) if person_id else rows.none()
 
 
+def with_project_relations(rows):
+    return (
+        rows.select_related("customer", "requirement", "pm", "parent", "deputy_pm", "mentor_pm")
+        .annotate(
+            _trial_status=F("trial__status"),
+            _trial_failure_category=F("trial__failure_category"),
+        )
+        .prefetch_related("role_assignments__person")
+    )
+
+
 def project_for_actor(
     actor,
     project_id,
@@ -762,9 +773,7 @@ def project_for_actor(
     if lock:
         rows = rows.select_for_update(no_key=no_key)
     elif with_relations:
-        rows = rows.select_related(
-            "customer", "requirement", "pm", "parent", "deputy_pm", "mentor_pm"
-        ).prefetch_related("role_assignments__person")
+        rows = with_project_relations(rows)
     return get_object_or_404(rows, pk=project_id)
 
 
@@ -1011,14 +1020,37 @@ def project_result(
             can_reassign=mutable and operation(actor, project, "reassign_project"),
             can_void=False,
         )
+    result["trial_status"] = None
     if project.requires_trial is False or (
         project.project_type == "SUBPROJECT" and project.requires_trial is None
     ):
         result["can_view_trial"] = False
-    elif "trial_read" in member_actions or (
-        "trial_review" in member_actions and project.status in {"TRIAL_FAILED", "RETROSPECTIVE"}
+    elif (
+        result["can_view_trial"]
+        or "trial_read" in member_actions
+        or "trial_review" in member_actions
     ):
-        result["can_view_trial"] = True
+        from .trial_failures import EXTERNAL
+
+        if hasattr(project, "_trial_status"):
+            status, category = project._trial_status, project._trial_failure_category
+        else:
+            trial = getattr(project, "trial", None)
+            status, category = (trial.status, trial.failure_category) if trial else (None, None)
+        # Review-only access ends with the pending review, as in trials._pending_reviews.
+        pending_review = (
+            status == "RETROSPECTIVE"
+            and category != EXTERNAL
+            and (
+                project.status == "RETROSPECTIVE"
+                or (project.status == "TRIAL_FAILED" and project.flow_revision != 7)
+            )
+        )
+        result["can_view_trial"] = (
+            result["can_view_trial"] or "trial_read" in member_actions or pending_review
+        )
+        if result["can_view_trial"]:
+            result["trial_status"] = status
     if member_actions and not permitted(
         actor, "annotation.view_project", owner_person_id=project.pm_id
     ):

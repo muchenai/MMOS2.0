@@ -26,6 +26,19 @@ it("queries the project and opens its scoped detail without leaving the list", a
   expect(detail).toHaveBeenCalledWith(4, expect.any(AbortSignal), 12);
   expect(screen.queryByRole("button", { name: "发起提报" })).not.toBeInTheDocument();
 });
+it("lets a delegated applicant reopen their own scoped request without HR access", async () => {
+  options.mockResolvedValue({ capabilities: { can_submit: true } });
+  render(<AppProviders><ProjectRecruitmentPanel projectId={12} memberActions={["project_read", "recruitment"]} /></AppProviders>);
+  expect(await screen.findByRole("button", { name: "发起提报" })).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "查看" }));
+  await waitFor(() => expect(detail).toHaveBeenCalledWith(4, expect.any(AbortSignal), 12));
+  expect(screen.queryByText("历史记录")).not.toBeInTheDocument();
+});
+it("does not request the full list or submit options for a member without delegated write access", () => {
+  render(<AppProviders><ProjectRecruitmentPanel projectId={12} memberActions={["project_read"]} /></AppProviders>);
+  expect(list).not.toHaveBeenCalled();
+  expect(options).not.toHaveBeenCalled();
+});
 it("discards the previous project's late list response when switching projects", async () => {
   let complete!: (value: unknown) => void;
   list.mockImplementation(({ project_id }: { project_id: number }) => project_id === 12 ? new Promise(resolve => { complete = resolve; }) : Promise.resolve({ items: [{ ...record, position_name: "项目乙岗位" }], total: 1 }));

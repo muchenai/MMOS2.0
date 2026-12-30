@@ -54121,6 +54121,169 @@
       "audit_action": "cli_command",
       "availability": "available",
       "cli_path": [
+        "trial",
+        "resources"
+      ],
+      "command_id": "trial.resources",
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "project",
+      "http_reference": "GET /api/v1/annotation-projects/trials/{trial_id}/resources",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "recommendation",
+              "secondment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "trial_id": {
+            "exclusiveMinimum": 0,
+            "title": "Trial Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "trial_id",
+          "kind"
+        ],
+        "title": "TrialResourcesInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "TrialResourceOption": {
+            "additionalProperties": false,
+            "properties": {
+              "candidate_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Candidate Id"
+              },
+              "display_name": {
+                "title": "Display Name",
+                "type": "string"
+              },
+              "recruitment_person_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Recruitment Person Id"
+              },
+              "source": {
+                "title": "Source",
+                "type": "string"
+              }
+            },
+            "required": [
+              "candidate_id",
+              "recruitment_person_id",
+              "display_name",
+              "source"
+            ],
+            "title": "TrialResourceOption",
+            "type": "object"
+          },
+          "TrialResourceRecord": {
+            "additionalProperties": false,
+            "properties": {
+              "created_at": {
+                "format": "date-time",
+                "title": "Created At",
+                "type": "string"
+              },
+              "request_id": {
+                "title": "Request Id",
+                "type": "integer"
+              },
+              "status_label": {
+                "title": "Status Label",
+                "type": "string"
+              },
+              "subject": {
+                "title": "Subject",
+                "type": "string"
+              }
+            },
+            "required": [
+              "request_id",
+              "subject",
+              "status_label",
+              "created_at"
+            ],
+            "title": "TrialResourceRecord",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "can_query_other": {
+            "title": "Can Query Other",
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/$defs/TrialResourceOption"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "recommendation_pending": {
+            "title": "Recommendation Pending",
+            "type": "boolean"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/$defs/TrialResourceRecord"
+            },
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "configured",
+          "can_query_other",
+          "recommendation_pending",
+          "records",
+          "candidates"
+        ],
+        "title": "TrialResourcesOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "trial:read",
+      "title_zh": "试标人员推荐与借调记录"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
         "project",
         "capabilities"
       ],
@@ -73105,6 +73268,18 @@
             "default": "",
             "title": "Terminal",
             "type": "string"
+          },
+          "trial_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Trial Status"
           },
           "updated_at": {
             "format": "date-time",
@@ -173260,6 +173435,329 @@
       "availability": "available",
       "cli_path": [
         "customer-visit",
+        "list"
+      ],
+      "command_id": "customer-visit.list",
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "customer",
+      "http_reference": "GET /api/v1/annotation-projects/customer-visits",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
+          "customer_id": {
+            "exclusiveMinimum": 0,
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 100000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "customer_id"
+        ],
+        "title": "VisitLedgerInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CustomerVisitEntry": {
+            "additionalProperties": false,
+            "properties": {
+              "actor_name": {
+                "title": "Actor Name",
+                "type": "string"
+              },
+              "company_snapshot": {
+                "additionalProperties": true,
+                "title": "Company Snapshot",
+                "type": "object"
+              },
+              "contact_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Contact Name"
+              },
+              "content": {
+                "title": "Content",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "next_visit_ddl": {
+                "default": "",
+                "title": "Next Visit Ddl",
+                "type": "string"
+              },
+              "open_issues": {
+                "default": "",
+                "title": "Open Issues",
+                "type": "string"
+              },
+              "remarks": {
+                "default": "",
+                "title": "Remarks",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "title": "Updated At",
+                "type": "string"
+              },
+              "version": {
+                "title": "Version",
+                "type": "integer"
+              },
+              "visit_date": {
+                "format": "date",
+                "title": "Visit Date",
+                "type": "string"
+              }
+            },
+            "required": [
+              "visit_date",
+              "content",
+              "id",
+              "version",
+              "company_snapshot",
+              "contact_name",
+              "actor_name",
+              "updated_at"
+            ],
+            "title": "CustomerVisitEntry",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CustomerVisitEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Offset"
+          },
+          "pages_read": {
+            "default": 1,
+            "title": "Pages Read",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "has_more",
+          "count",
+          "items"
+        ],
+        "title": "CliPagedCustomerVisitLedger",
+        "type": "object"
+      },
+      "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "customer-visit:read",
+      "title_zh": "客户拜访记录列表"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "customer-visit",
+        "contact-options"
+      ],
+      "command_id": "customer-visit.contact-options",
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "customer",
+      "http_reference": "GET /api/v1/annotation-projects/customer-visit-contact-options",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "exclusiveMinimum": 0,
+            "title": "Company Id",
+            "type": "integer"
+          },
+          "customer_id": {
+            "exclusiveMinimum": 0,
+            "title": "Customer Id",
+            "type": "integer"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 100000,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "company_id"
+        ],
+        "title": "VisitContactOptionsInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "CustomerContactOption": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "integer"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "title": "CustomerContactOption",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CustomerContactOption"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Next Offset"
+          },
+          "pages_read": {
+            "default": 1,
+            "title": "Pages Read",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "has_more",
+          "count",
+          "items"
+        ],
+        "title": "CliPagedCustomerContactOptions",
+        "type": "object"
+      },
+      "pagination_mode": "offset",
+      "reason": null,
+      "reason_code": null,
+      "risk": "read",
+      "scope": "customer-visit:read",
+      "title_zh": "拜访联系人选项"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "customer-visit",
         "history"
       ],
       "command_id": "customer-visit.history",
@@ -175173,6 +175671,19 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "company_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Company Id"
+          },
           "contact_id": {
             "exclusiveMinimum": 0,
             "title": "Contact Id",
@@ -175181,6 +175692,19 @@
           "content": {
             "title": "Content",
             "type": "string"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customer Id"
           },
           "idempotency_key": {
             "maxLength": 128,
@@ -335585,8 +336109,8 @@
   "contract_version": "1",
   "domains": [
     {
-      "available_count": 354,
-      "command_count": 370,
+      "available_count": 357,
+      "command_count": 373,
       "domain": "annotation",
       "label": "项目经营与财务",
       "not_enabled_count": 16,
@@ -336038,6 +336562,7 @@
       "commands": [
         "trial.get",
         "trial.list",
+        "trial.resources",
         "trial.summary"
       ],
       "confirmation_mode": "none",
@@ -337730,7 +338255,9 @@
       "commands": [
         "customer-contact.visit-summary",
         "customer-contact.visits.list",
-        "customer-visit.history"
+        "customer-visit.contact-options",
+        "customer-visit.history",
+        "customer-visit.list"
       ],
       "confirmation_mode": "none",
       "domain": "annotation",

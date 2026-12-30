@@ -6,7 +6,48 @@ from django.http import Http404
 
 from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
 from modules.annotation import services
-from modules.annotation.models import Customer, Project
+from modules.annotation.models import Customer, Project, ProjectTrial
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["PA", "QA"])
+def test_operating_project_trial_status_requires_its_own_read_scope(settings, role):
+    activate_granular_permissions()
+    actor, person = create_ready_actor(settings, suffix="member-trial")
+    _, owner = create_ready_actor(settings, suffix="member-trial-pm")
+    project = Project.objects.create(
+        project_code="TRIAL-299",
+        project_name="试标后运行",
+        customer=Customer.objects.create(customer_name="试标客户"),
+        pm=owner,
+        status="OPERATING",
+        is_legacy=False,
+        requires_trial=True,
+        member_permission_defaults={role: ["project_read", "trial_read"]},
+    )
+    assignment = project.role_assignments.create(role=role, person=person)
+    assert services.project_detail(actor, project.pk)["trial_status"] is None
+    ProjectTrial.objects.create(project=project, status="SUCCEEDED", result="SUCCESS")
+    detail = services.project_detail(actor, project.pk)
+    assert not detail["can_view_history"] and detail["can_view_trial"]
+    assert detail["trial_status"] == "SUCCEEDED"
+    assert services.projects(actor)["items"][0]["trial_status"] == "SUCCEEDED"
+    trial = services.trial_detail(actor, project.pk)
+    assert not any(
+        trial[key]
+        for key in (
+            "can_record_result",
+            "can_record_failure",
+            "can_correct_result",
+            "can_complete_retrospective",
+        )
+    )
+    assignment.permission_overrides = {"trial_read": False}
+    assignment.save(update_fields=["permission_overrides"])
+    assert services.project_detail(actor, project.pk)["trial_status"] is None
+    assert services.projects(actor)["items"][0]["trial_status"] is None
+    with pytest.raises(PermissionDenied):
+        services.trial_detail(actor, project.pk)
 
 
 @pytest.mark.django_db

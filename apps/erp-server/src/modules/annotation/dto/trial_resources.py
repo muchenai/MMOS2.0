@@ -6,6 +6,28 @@ from pydantic import Field, model_validator
 from erp_server.business import NonEmpty, PositiveId, StrictSchema
 
 
+class TrialResourceRecord(StrictSchema):
+    request_id: int
+    subject: str
+    status_label: str
+    created_at: datetime
+
+
+class TrialResourceOption(StrictSchema):
+    candidate_id: int | None
+    recruitment_person_id: int | None
+    display_name: str
+    source: str
+
+
+class TrialResourcesOut(StrictSchema):
+    configured: bool
+    can_query_other: bool
+    recommendation_pending: bool
+    records: list[TrialResourceRecord]
+    candidates: list[TrialResourceOption]
+
+
 class RecommendationRequestInput(StrictSchema):
     pool: Literal["IDLE", "OTHER_PROJECT"]
     idempotency_key: NonEmpty = Field(max_length=128)

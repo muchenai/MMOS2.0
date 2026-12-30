@@ -775,6 +775,7 @@ class ProjectOut(Schema):
     overdue_amount: str | None = None
     can_view_history: bool = False
     can_view_trial: bool = False
+    trial_status: str | None = None
     can_edit_basics: bool = False
     can_update_progress: bool = False
     project_id: int

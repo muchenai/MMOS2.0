@@ -14,6 +14,7 @@ import { usePersistedEntityState } from "../../shared/navigation/usePersistedSta
 
 import { CustomerCompanies } from "./CustomerCompanies";
 import { CustomerContacts, CustomerProjects } from "./CustomerContacts";
+import { customerVisitTabs } from "./customerVisitTabs";
 
 type Customer = Schema["CustomerOut"];
 
@@ -25,7 +26,7 @@ export function CustomerDetail({ id, capabilities, navigate }: { id: number; cap
   return <LoadedCustomer key={id} customer={state.data} capabilities={capabilities} backLabel={backLabel} onBack={onBack} reload={state.reload} deny={state.deny} />;
 }
 
-const CUSTOMER_DETAIL_TABS = new Set(["details", "companies", "contacts", "projects"]);
+const CUSTOMER_DETAIL_TABS = new Set(["details", "companies", "contacts", "visits", "projects"]);
 
 function LoadedCustomer({ customer, capabilities, backLabel, onBack, reload, deny }: { customer: Customer; capabilities: Capabilities; backLabel: string; onBack: () => void; reload: () => void; deny: (error: Error) => void }) {
   const [editing, setEditing] = useState(false);
@@ -38,6 +39,8 @@ function LoadedCustomer({ customer, capabilities, backLabel, onBack, reload, den
     },
   );
   const canEdit = canEditCustomerProfile(capabilities, customer.field_access);
+  const visitTabs = customerVisitTabs(capabilities, customer.customer_id);
+  if (activeTab === "visits" && !visitTabs.length) setActiveTab("details");
   if (editing && !canEdit) setEditing(false);
   return <ObjectDetailPage title={customer.customer_name ?? "客户详情"} back={{ label: backLabel, onClick: onBack }} actions={<Space wrap>
     {!editing && canEdit && <Button type="primary" onClick={() => { setActiveTab("details"); setEditing(true); }}>编辑客户信息</Button>}
@@ -53,7 +56,10 @@ function LoadedCustomer({ customer, capabilities, backLabel, onBack, reload, den
         { key: "name", label: "客户名称", children: customer.customer_name },
         { key: "signing", label: "是否需要签单", children: customer.requires_quotation_signing ? "需要签单" : "无需签单" },
       ])} />}
-    </> }, { key: "companies", label: "公司主体", children: <CustomerCompanies customerId={customer.customer_id} capabilities={capabilities} /> }, { key: "contacts", label: "客户联系人", children: <CustomerContacts customerId={customer.customer_id} customerName={customer.customer_name ?? ""} /> }, { key: "projects", label: "关联项目", children: <CustomerProjects customerId={customer.customer_id} /> }]} />
+    </> }, { key: "companies", label: "公司主体", children: <CustomerCompanies customerId={customer.customer_id} capabilities={capabilities} /> },
+      { key: "contacts", label: "客户联系人", children: <CustomerContacts customerId={customer.customer_id} customerName={customer.customer_name ?? ""} /> },
+      ...visitTabs,
+      { key: "projects", label: "关联项目", children: <CustomerProjects customerId={customer.customer_id} /> }]} />
   </ObjectDetailPage>;
 }
 

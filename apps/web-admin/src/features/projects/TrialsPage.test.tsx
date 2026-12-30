@@ -310,6 +310,143 @@ it("shows a scoped trial row and opens its project trial detail", async () => {
   expect(navigate).toHaveBeenCalledWith("/trials/12");
 });
 
+const resourceTrial = {
+  ...trialItem, can_record_result: false, can_record_failure: false, revisions: [],
+};
+const resourceState = {
+  configured: true, can_query_other: false, recommendation_pending: false,
+  records: [], candidates: [],
+};
+const resourcePath = "/api/v1/annotation-projects/trials/{trial_id}/resources";
+
+function renderResourceTrial() {
+  render(<ConfigProvider theme={{ token: { motion: false } }}>
+    <TrialDetail id={12} navigate={vi.fn()} />
+  </ConfigProvider>);
+}
+
+it.each([[false, false], [true, false], [false, true], [true, true]])(
+  "separates recommendation %s and secondment %s from trial result permissions",
+  async (recommend, borrow) => {
+    get.mockResolvedValue(ok({
+      ...resourceTrial, can_request_recommendation: recommend, can_request_secondment: borrow,
+    }));
+    renderResourceTrial();
+    await screen.findByText("试标详情");
+    expect(Boolean(screen.queryByRole("button", { name: "人员推荐" }))).toBe(recommend);
+    expect(Boolean(screen.queryByRole("button", { name: "申请借调" }))).toBe(borrow);
+    for (const name of ["试标通过", "试标失败", "更正结果"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(get.mock.calls.some(([path]) => path === resourcePath)).toBe(false);
+  },
+);
+
+it("queries idle people before other projects and refreshes asynchronous results", async () => {
+  get.mockResolvedValueOnce(ok({ ...resourceTrial, can_request_recommendation: true }))
+    .mockResolvedValueOnce(ok(resourceState))
+    .mockResolvedValueOnce(ok({
+      ...resourceState, recommendation_pending: true, records: [
+        { request_id: 15, subject: "空闲人员池", status_label: "执行中", created_at: trial.started_at },
+      ],
+    }))
+    .mockResolvedValue(ok({
+      ...resourceState, can_query_other: true, records: [
+        { request_id: 15, subject: "空闲人员池", status_label: "暂无推荐人选", created_at: trial.started_at },
+      ],
+    }));
+  post.mockResolvedValue(ok({ request_id: 15 }));
+  renderResourceTrial();
+  fireEvent.click(await screen.findByRole("button", { name: "人员推荐" }));
+  const idle = await screen.findByRole("button", { name: "查询空闲人员" });
+  expect(get).toHaveBeenCalledWith(resourcePath, expect.objectContaining({
+    params: { path: { trial_id: 8 }, query: { kind: "recommendation" } },
+  }));
+  expect(screen.queryByRole("button", { name: "查询其他项目" })).not.toBeInTheDocument();
+  fireEvent.click(idle);
+  fireEvent.click(idle);
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    "/api/v1/annotation-projects/trials/{trial_id}/resource-recommendations", {
+      params: { path: { trial_id: 8 } }, body: { pool: "IDLE", idempotency_key: expect.any(String) },
+    },
+  );
+  await waitFor(() => expect(screen.getByText("执行中")).toBeVisible());
+  expect(screen.getByRole("button", { name: "查询空闲人员" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: /^刷\s*新$/ }));
+  expect(await screen.findByText("暂无推荐人选")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查询其他项目" }));
+  expect(post).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
+    body: { pool: "OTHER_PROJECT", idempotency_key: expect.any(String) },
+  }));
+});
+
+it.each([
+  { open: "人员推荐", alert: "人员推荐服务未配置", action: /查询空闲人员/ },
+  { open: "申请借调", alert: "借调服务未配置", action: /^借\s*调$/ },
+])("prevents writes when $open service is unavailable", async ({ open, alert, action }) => {
+  get.mockResolvedValueOnce(ok({ ...resourceTrial, can_request_recommendation: true, can_request_secondment: true }))
+    .mockResolvedValue(ok({
+      ...resourceState, configured: false,
+      candidates: [{ candidate_id: 12, recruitment_person_id: null, display_name: "人员乙", source: "空闲人员池" }],
+    }));
+  renderResourceTrial();
+  fireEvent.click(await screen.findByRole("button", { name: open }));
+  await waitFor(() => expect(screen.getByText(alert)).toBeVisible());
+  expect(screen.getByRole("button", { name: action })).toBeDisabled();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it("clears the open resource panel and its people when permissions change", async () => {
+  get.mockResolvedValueOnce(ok({ ...resourceTrial, can_request_recommendation: true }))
+    .mockResolvedValueOnce(ok({
+      ...resourceState,
+      candidates: [{ candidate_id: 12, recruitment_person_id: null, display_name: "人员乙", source: "空闲人员池" }],
+    }))
+    .mockResolvedValue(ok({ ...resourceTrial, can_request_secondment: true }));
+  renderResourceTrial();
+  fireEvent.click(await screen.findByRole("button", { name: "人员推荐" }));
+  await waitFor(() => expect(screen.getByText("人员乙")).toBeVisible());
+  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  expect(await screen.findByRole("button", { name: "申请借调" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "人员推荐" })).not.toBeInTheDocument();
+  expect(screen.queryByText("人员乙")).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it.each([
+  { candidate_id: 21, recruitment_person_id: null, source: "空闲人员池" },
+  { candidate_id: null, recruitment_person_id: 22, source: "招聘到位" },
+])("requests secondment from $source without a recommendation grant", async candidate => {
+  get.mockResolvedValueOnce(ok({ ...resourceTrial, can_request_secondment: true }))
+    .mockResolvedValueOnce(ok({
+      ...resourceState, candidates: [{ ...candidate, display_name: "人员甲" }],
+    }))
+    .mockResolvedValue(ok({
+      ...resourceState, records: [
+        { request_id: 16, subject: "人员甲", status_label: "待处理", created_at: trial.started_at },
+      ],
+    }));
+  post.mockResolvedValue(ok({ request_id: 16 }));
+  renderResourceTrial();
+  fireEvent.click(await screen.findByRole("button", { name: "申请借调" }));
+  await waitFor(() => expect(screen.getByText(candidate.source)).toBeVisible());
+  expect(get).toHaveBeenCalledWith(resourcePath, expect.objectContaining({
+    params: { path: { trial_id: 8 }, query: { kind: "secondment" } },
+  }));
+  fireEvent.click(screen.getByRole("button", { name: /^借\s*调$/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "确认借调" }));
+  await screen.findByText("暂无可借调人员");
+  expect(screen.getByText("待处理")).toBeVisible();
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    "/api/v1/annotation-projects/trials/{trial_id}/secondment-requests", {
+      params: { path: { trial_id: 8 } },
+      body: { candidate_id: candidate.candidate_id, recruitment_person_id: candidate.recruitment_person_id,
+        idempotency_key: expect.any(String) },
+    },
+  );
+  expect(screen.queryByRole("button", { name: /^借\s*调$/ })).not.toBeInTheDocument();
+});
+
 it.each([
   ["/trials", false], ["/trials/12", false],
   ["/trials", true], ["/trials/12", true],

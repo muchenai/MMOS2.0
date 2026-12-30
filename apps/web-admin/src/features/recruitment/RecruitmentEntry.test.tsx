@@ -21,5 +21,5 @@ it("hides the entry when the server denies submit capability", async () => {
 it("passes trialId when gating a TRIAL entry", async () => {
   options.mockResolvedValue({ capabilities: { can_submit: false } });
   render(<AppProviders><RecruitmentEntry source="TRIAL" projectId={12} trialId={88} /></AppProviders>);
-  await vi.waitFor(() => expect(options).toHaveBeenCalledWith(expect.any(AbortSignal), undefined, false, 88));
+  await vi.waitFor(() => expect(options).toHaveBeenCalledWith(expect.any(AbortSignal), 12, false, 88));
 });

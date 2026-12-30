@@ -254,6 +254,18 @@ export const api = {
         signal,
       }),
     ),
+  trialResources: (trial_id: number, kind: "recommendation" | "secondment", signal: AbortSignal) =>
+    result(erpApi.GET("/api/v1/annotation-projects/trials/{trial_id}/resources", {
+      params: { path: { trial_id }, query: { kind } }, signal,
+    })),
+  recommendTrialPeople: (trial_id: number, body: Schema["RecommendationRequestInput"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/resource-recommendations", {
+      params: { path: { trial_id } }, body,
+    })),
+  requestTrialSecondment: (trial_id: number, body: Schema["SecondmentRequestInput"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/trials/{trial_id}/secondment-requests", {
+      params: { path: { trial_id } }, body,
+    })),
   projectFilterOptions: (kind: ProjectFilterKind, search: string, signal: AbortSignal) =>
     result(erpApi.GET("/api/v1/annotation-projects/projects/filter-options/{kind}", {
       params: { path: { kind }, query: { search, offset: 0, limit: 100 } }, signal,

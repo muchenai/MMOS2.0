@@ -51,6 +51,7 @@ from .dto import (
     RecommendationRequestOut,
     SecondmentRequestInput,
     SecondmentRequestOut,
+    TrialResourcesOut,
 )
 from .maintenance_api import ProjectMaintenanceHistory
 from .personnel_schemas import ProjectMemberPermissionsInput, ProjectMemberPermissionsOut
@@ -165,6 +166,10 @@ class ProjectMaintenanceRetryInput(StrictSchema):
 
 class TrialIdInput(StrictSchema):
     trial_id: PositiveId
+
+
+class TrialResourcesInput(TrialIdInput):
+    kind: Literal["recommendation", "secondment"]
 
 
 # Ordinary write input schemas
@@ -301,10 +306,19 @@ AcceptanceGroupApproveCliInput = strict_input_from(
 )
 
 # ---------------------------------------------------------------------------
-# Operation Specifications (51 commands)
+# Operation Specifications (52 commands)
 # ---------------------------------------------------------------------------
 
 READ_SPECS: tuple[OperationSpec, ...] = (
+    read_spec(
+        "trial.resources",
+        "trial:read",
+        TrialResourcesInput,
+        TrialResourcesOut,
+        f"GET {_PREFIX}trials/{{trial_id}}/resources",
+        group="project",
+        title_zh="试标人员推荐与借调记录",
+    ),
     read_spec(
         "project.capabilities",
         "project:read",
@@ -866,6 +880,8 @@ def operations() -> tuple[OperationSpec, ...]:
 def cli_read(actor, command_id: str, params: dict):
     from . import services
 
+    if command_id == "trial.resources":
+        return services.trial_resources(actor, **params)
     if command_id == "project.capabilities":
         return services.capabilities(actor)
     if command_id == "project.overview":

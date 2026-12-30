@@ -43,9 +43,11 @@ def test_phase2_registry_coverage_and_security_invariants():
     cmds = manifest["commands"]
     by_id = {cmd["command_id"]: cmd for cmd in cmds}
 
-    # Exact Phase 2 adapter counts: 86 finance + 27 customer = 113 new commands (>= 375 total)
+    # Exact Phase 2 adapter counts: 86 finance + 29 customer.
     assert len(cli_finance_extra.operations()) == 86
-    assert len(cli_customers.operations()) == 27
+    assert len(cli_customers.operations()) == 29
+    assert by_id["customer-visit.list"]["scope"] == "customer-visit:read"
+    assert by_id["customer-visit.contact-options"]["scope"] == "customer-visit:read"
     assert len(cmds) >= 375
 
     # Every registered scope has an explicit Chinese label
@@ -133,6 +135,7 @@ def test_phase2_registry_coverage_and_security_invariants():
                 "customer-contact-options",
                 "customer-projects",
                 "customer-visits",
+                "customer-visit-contact-options",
             )
         )
         is_fin = any(

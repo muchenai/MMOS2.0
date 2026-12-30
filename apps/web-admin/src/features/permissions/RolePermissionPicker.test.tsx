@@ -66,6 +66,26 @@ it('hides deprecated permissions and cancel cannot grant permissions', () => {
   expect(change).not.toHaveBeenCalled();
 });
 
+it('excludes the retired payroll export from code search and select all in a new role', () => {
+  const change = vi.fn();
+  const retired = catalogPermission({
+    code: 'payroll.export_salary_settlement', name: '旧版发薪与报税文件（历史权限）',
+    object: 'payslip_desk', action: 'settlement_export', deprecated: true,
+  });
+  const bank = catalogPermission({
+    code: 'payroll.export_salary_bank', name: '按发薪主体导出四列发薪表',
+    object: 'payslip_desk', action: 'bank_export',
+  });
+  render(<AppProviders><RolePermissionPicker permissions={[retired, bank]} selectedCodes={[]} onChange={change} /></AppProviders>);
+  fireEvent.click(screen.getByRole('button', { name: '添加权限' }));
+  const dialog = within(screen.getByRole('dialog', { name: '添加角色权限' }));
+  fireEvent.change(dialog.getByRole('searchbox'), { target: { value: retired.code } });
+  expect(dialog.queryByRole('checkbox', { name: retired.name })).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole('button', { name: '一键全选全部权限' }));
+  fireEvent.click(dialog.getByRole('button', { name: '加入待保存配置' }));
+  expect(change).toHaveBeenCalledWith([bank.code]);
+});
+
 it('prevents selecting pending permissions while preserving an existing pending selection', () => {
   const change=vi.fn();
   const pending={...permissions[1],integration_status:'pending'};
