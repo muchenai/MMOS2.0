@@ -225,7 +225,9 @@ test("quotation drafts, immutable returns, independent review and planned start 
     await writerPage.goto("/projects");
     expect((await projectsLoaded).status()).toBe(200);
     const stages = writerPage.getByRole("navigation", { name: `${title}的项目阶段`, exact: true });
-    await expect(stages.getByRole("link", { name: "试标：已完成", exact: true })).toHaveClass(/erp-stage-tone--complete/);
+    const trial = stages.getByRole("link", { name: "试标：试标成功", exact: true });
+    await expect(trial).toHaveClass(/erp-stage-tone--complete/);
+    await expect(trial).toHaveAttribute("href", `/trials/${id}`);
     await expect(stages.getByRole("link", { name: "报价：已完成", exact: true })).toHaveClass(/erp-stage-tone--complete/);
     await expect(stages.getByRole("link", { name: "执行：进行中", exact: true })).toHaveClass(/erp-stage-tone--active/);
     expect(renderingErrors).toEqual([]);
