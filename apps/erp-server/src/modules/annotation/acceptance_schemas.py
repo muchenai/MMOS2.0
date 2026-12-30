@@ -104,6 +104,54 @@ class AcceptanceReview(AcceptanceAction, AcceptanceTaxInput):
     reason: str = Field(default="", max_length=1000)
     period_start: date | None = None
     period_end: date | None = None
+    # 列表行内通过时带上当时看到的审核待办，须与该批次当前开放的待办一致。
+    task_id: PositiveId | None = None
+
+
+class AcceptanceBatchCandidate(AcceptanceAction):
+    acceptance_id: PositiveId
+    task_id: PositiveId
+
+
+class AcceptanceBatchPreview(StrictSchema):
+    items: list[AcceptanceBatchCandidate] = Field(min_length=1, max_length=100)
+
+
+class AcceptanceBatchApprovalItem(AcceptanceBatchCandidate, AcceptanceTaxInput):
+    tax_basis: Literal["INCLUSIVE", "EXCLUSIVE"]
+    period_start: date | None = None
+    period_end: date | None = None
+    reason: str = Field(default="", max_length=1000)
+
+
+class AcceptanceBatchApprove(StrictSchema):
+    items: list[AcceptanceBatchApprovalItem] = Field(min_length=1, max_length=100)
+    idempotency_key: NonEmpty = Field(max_length=64)
+
+
+class AcceptanceBatchResult(Schema):
+    acceptance_id: int
+    status: Literal[
+        "READY", "APPROVED", "ALREADY_HANDLED", "STALE", "FORBIDDEN", "SELF_SUBMITTED", "CONFLICT"
+    ]
+    message: str
+
+
+class AcceptanceBatchProject(Schema):
+    project_id: int
+    project_name: str
+
+
+class AcceptanceBatchPreviewOut(Schema):
+    items: list[AcceptanceBatchResult]
+    projects_to_close: list[AcceptanceBatchProject]
+
+
+class AcceptanceBatchApproveOut(Schema):
+    items: list[AcceptanceBatchResult]
+    success_count: int
+    failure_count: int
+    closed_projects: list[AcceptanceBatchProject]
 
 
 class AcceptanceZeroComplete(StrictSchema):
@@ -121,7 +169,23 @@ class AcceptanceEventOut(Schema):
     recorded_at: datetime
 
 
+class AcceptanceSubmittedValues(Schema):
+    """最近一次提交时的申请值，取自 SUBMIT 事件；审核调整不会改写它。"""
+
+    submission_number: int | None = None
+    submitted_at: datetime | None = None
+    submitted_by_id: int | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    quantity_description: str = ""
+    amount: Decimal | None = None
+    # 历史事件按原样读取，不在这里收窄取值。
+    tax_basis: str | None = None
+    tax_amount: Decimal | None = None
+
+
 class AcceptanceOut(Schema):
+    submitted_values: AcceptanceSubmittedValues | None = None
     tax_basis: Literal["INCLUSIVE", "EXCLUSIVE"] | None = None
     tax_amount: Decimal | None = None
     tax_confirmed_at: datetime | None = None

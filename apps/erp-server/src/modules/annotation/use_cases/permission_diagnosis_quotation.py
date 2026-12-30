@@ -34,7 +34,13 @@ def quotation_facts(evaluator, subject, project, result):
         .order_by("-round")
         .first()
     )
-    entry = "create" if quote is None else "requote" if quote.status == "RETURNED" else "submit"
+    entry = (
+        "create"
+        if quote is None
+        else "requote"
+        if quote.status in {"RETURNED", "TERMINATED"}
+        else "submit"
+    )
     result["entry"] = entry
     if quote:
         result["versions"].append({"kind": "quotation", "id": quote.pk, "version": quote.version})

@@ -1,6 +1,6 @@
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
 import { useCallback, useState } from "react";
-import { Alert, Button, Descriptions, Modal, Pagination, Select, Space, Table, Tag } from "antd";
+import { Alert, App, Button, Descriptions, Modal, Pagination, Select, Space, Table, Tag } from "antd";
 import { CommercialListPage, ProjectNameCell, clickableRow } from "@mmos/ui";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { usePilotFilters } from "../../shared/navigation/pilotNavigation";
@@ -11,9 +11,12 @@ import { useProjectTableDrag } from "../projects/useProjectTableDrag";
 import { ResourceState } from "../projects/ResourceState";
 import { settlementApi, type Acceptance } from "./api";
 import { AcceptanceV2Actions, AcceptanceV2Editor } from "./AcceptanceV2";
-import { api } from "../projects/api";
+import { api, ApiError } from "../projects/api";
 import { safeLink } from "../projects/fieldDefinitions";
-import { AcceptanceHistory } from "./AcceptanceHistory";
+import { AcceptanceHistory, AcceptanceSubmittedValues } from "./AcceptanceHistory";
+import { AcceptanceBatchReview, type Reviewable } from "./AcceptanceBatchReview";
+import type { TableProps } from "antd";
+import { AcceptanceReview } from "./AcceptanceReview";
 import { ProjectSelect } from "./ProjectSelect";
 import type { Capabilities } from "../projects/api";
 import { canUseObjectAction } from "../projects/permissions";
@@ -29,20 +32,39 @@ const statusOptions = enumOptions("acceptance");
 const invoiceLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "未产生开票申请", PENDING: "待开票", COMPLETED: "已处理", UNINVOICED: "待开票", PARTIAL: "部分开票", INVOICED: "已开票", NO_INVOICE_REQUIRED: "无需开票", HIDDEN: "无权查看" };
 const receiptLabels: Record<string, string> = { ADJUSTMENT_PENDING: "差额待处理", NOT_APPLICABLE: "暂无", UNPAID: "未回款", PARTIAL: "部分回款", PAID: "已回款", HIDDEN: "无权查看" };
 const billingLabels: Record<string, string> = { PENDING: "待财务处理", COMPLETED: "已处理" };
-export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDenied, projectScoped = false, onSelect }: { items: Acceptance[]; capabilities?: Capabilities; navigate: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void; projectScoped?: boolean; onSelect?: (id: number) => void }) {
+export function AcceptanceTable({ rowSelection, items, capabilities, navigate, onChanged, onDenied, projectScoped = false, onSelect }: { rowSelection?: TableProps<Acceptance>["rowSelection"]; items: Acceptance[]; capabilities?: Capabilities; navigate: (path: string) => void; onChanged: () => void; onDenied: (error: Error) => void; projectScoped?: boolean; onSelect?: (id: number) => void }) {
   const [selectedId, setSelectedId] = useState<number>();
+  const { message } = App.useApp();
+  const approvalDenied = (error: Error) => {
+    if (error instanceof ApiError && error.status === 403) void message.warning("审核权限已变更，请刷新后重新核对");
+    onDenied(error);
+  };
   const selected = items.find((row) => row.acceptance_id === selectedId);
   if (selectedId !== undefined && !selected) setSelectedId(undefined);
-  return <><Table<Acceptance> sticky={!projectScoped} tableLayout="fixed" onRow={(row) => clickableRow(() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id))} rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 1357 : 1597 }} columns={[
+  return <><Table<Acceptance> rowSelection={rowSelection} sticky={!projectScoped} tableLayout="fixed" onRow={(row) => clickableRow(() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id))} rowKey="acceptance_id" dataSource={items} pagination={false} scroll={{ x: projectScoped ? 1507 : 1747 }} columns={[
     ...(!projectScoped ? [{ title: "项目", fixed: "left" as const, width: 240, render: (_: unknown, row: Acceptance) => <ProjectNameCell name={row.project_name} subtitle={row.project_code} icon={<FileTextOutlined />} onClick={() => onSelect ? onSelect(row.acceptance_id) : navigate(`/projects/${row.project_id}`)} /> }] : []),
     { title: "验收编号 / 批次", width: 180, ellipsis: true, render: (_, row) => row.workflow_version === 2 ? `${row.acceptance_no || "提交后生成"} · 第 ${row.sequence} 批` : `第 ${row.sequence} 批 · 第 ${row.submission_number} 次提交` },
     { title: "名称", width: 150, ellipsis: true, dataIndex: "title" },
     { title: "类型", width: 88, render: (_, row) => row.is_final ? "最终验收" : "阶段验收" },
     { title: "周期", width: 190, render: (_, row) => row.workflow_version === 2 ? acceptancePeriod(row.period_start, row.period_end) : "历史流程" },
+    { title: "验收数据量", width: 130, ellipsis: true, render: (_, row) => row.quantity_description || "—" },
     { title: "申报金额（元）", width: 140, dataIndex: "amount", align: "right", render: (value: string | null | undefined) => <span style={{ whiteSpace: "nowrap" }}>{formatAmount(value)}</span> }, { title: "验收状态", width: 115, render: (_, row) => <EnumTag domain="acceptance" value={row.status} label={row.workflow_version === 1 && row.status === "SUBMITTED" ? "待内部审核" : row.workflow_version === 1 && row.status === "ACCEPTED" ? "客户已确认" : undefined} /> },
     { title: "项目状态", width: 110, dataIndex: "project_status", render: (value: string) => <EnumTag domain="project" value={value} /> },
     { title: "开票结果", width: 144, render: (_, row) => <span style={{ whiteSpace: "nowrap" }}>{row.workflow_version === 2 ? invoiceLabels[row.invoice_status] ?? row.invoice_status ?? "—" : "历史流程"}</span> },
-    { title: "操作", fixed: "right", width: 240, render: (_, row) => <Space wrap size={[12, 4]} className="acceptance-row-actions"><Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>{row.workflow_version === 2 ? <AcceptanceV2Actions variant="link" navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <Tag>历史V1验收（只读）</Tag>}</Space> },
+    { title: "操作", fixed: "right", width: 260, render: (_, row) => {
+      const taskId = row.review_todo_id;
+      return <Space wrap size={[12, 4]} className="acceptance-row-actions">
+        <Space>
+          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => onSelect ? onSelect(row.acceptance_id) : setSelectedId(row.acceptance_id)}>查看详情</Button>
+          {row.workflow_version === 2 && row.status === "SUBMITTED" && taskId != null &&
+            canUseObjectAction(capabilities, "annotation.approve_acceptance", row.can_approve) &&
+            <AcceptanceReview key={`${row.version}:${taskId}`} batch={row} approveOnly
+              submitReview={body => settlementApi.review(row.acceptance_id, { ...body, task_id: taskId })}
+              onChanged={onChanged} onDenied={approvalDenied} />}
+        </Space>
+        {row.workflow_version === 2 ? <AcceptanceV2Actions variant="link" navigate={navigate} batch={row} onChanged={onChanged} onDenied={onDenied} /> : <Tag>历史V1验收（只读）</Tag>}
+      </Space>;
+    } },
   ]} />
     <Modal
       title={selected ? `第 ${selected.sequence} 批 · ${selected.title}` : "验收详情"}
@@ -79,6 +101,7 @@ export function AcceptanceTable({ items, capabilities, navigate, onChanged, onDe
       ]} />
         {selected.can_correct_tax && <div style={{ marginTop: 12 }}><AcceptanceTaxCorrection batch={selected} onChanged={onChanged} onDenied={onDenied} /></div>}
         {canUseObjectAction(capabilities, "annotation.view_acceptance_history", selected.can_view_history) && <section>
+          <AcceptanceSubmittedValues values={selected.submitted_values} />
           <h3>操作记录</h3>
           <AcceptanceHistory revisions={selected.revisions} />
         </section>}
@@ -109,13 +132,22 @@ function CreateForSelectedProject({ projectId, capabilities, onCancel, onReselec
 function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = true }: { capabilities?: Capabilities; canView?: boolean; navigate: (path: string) => void; canCreate: boolean }) {
   const [filters, setFilters] = usePilotFilters("acceptances");
   const dragHandlers = useProjectTableDrag();
-  const { page, search, status, stage } = filters;
+  const { page, search, status, stage, pageSize = 20 } = filters;
   const [selected, setSelected] = useState<number>();
+  const [checked, setChecked] = useState<Acceptance[]>([]);
+  const [reviewing, setReviewing] = useState<Reviewable[]>();
   const [creating, setCreating] = useState(false);
   const [createProject, setCreateProject] = useState<number>();
-  const state = useResource(useCallback((signal: AbortSignal) => canView ? settlementApi.acceptances({ search, status, stage, offset: (page - 1) * 20, limit: 20 }, signal) : Promise.resolve(null), [search, status, stage, page, canView]), { refreshOnPermissionsChanged: true });
+  const state = useResource(useCallback((signal: AbortSignal) => canView ? settlementApi.acceptances({ search, status, stage, offset: (page - 1) * pageSize, limit: pageSize }, signal) : Promise.resolve(null), [search, status, stage, page, pageSize, canView]), { refreshOnPermissionsChanged: true });
+  const eligible = (row: Acceptance): row is Reviewable =>
+    row.workflow_version === 2 && row.flow_revision >= 7 && row.status === "SUBMITTED" &&
+    row.review_todo_id != null && canUseObjectAction(capabilities, "annotation.approve_acceptance", row.can_approve);
+  const rows = state.data?.items ?? [];
+  const chosen = rows.filter(eligible).filter(row => checked.includes(row));
+  const showBatch = rows.some(eligible);
+  if (reviewing && !reviewing.every(row => rows.includes(row) && eligible(row))) setReviewing(undefined);
   const clampPage = useCallback((nextPage: number) => setFilters(previous => ({ ...previous, page: nextPage })), [setFilters]);
-  useClampPage(state.data?.count, page, 20, clampPage, canView);
+  useClampPage(state.data?.count, page, pageSize, clampPage, canView);
   const hasFilters = Boolean(search) || Boolean(status) || stage !== "ALL";
   const [authority, setAuthority] = useState(capabilities);
   if (authority !== capabilities && !state.error) { setAuthority(capabilities); setSelected(undefined); setCreating(false); state.reload(); }
@@ -130,15 +162,30 @@ function AcceptanceReviewList({ capabilities, navigate, canCreate, canView = tru
         onChange={value => setFilters(previous => ({ ...previous, status: value, stage: "ALL", page: 1 }))}
         options={statusOptions} />
       {hasFilters && <Button onClick={() => setFilters({ search: "", status: undefined, stage: "ALL", page: 1 })}>清除条件</Button>}
+      {showBatch && <Button disabled={!chosen.length} onClick={() => setReviewing(chosen)}>批量通过</Button>}
       {canCreate && !state.error && (!canView || state.data) && <Button className="commercial-toolbar-action" type="primary" icon={<PlusOutlined aria-hidden />}
         onClick={() => { setCreateProject(undefined); setCreating(true); }}>发起验收</Button>}
     </>}>
     {state.error ? <ResourceState error={state.error} reload={state.reload} /> : !canView ? <Alert type="info" title="可发起验收，但无权查看验收列表。" /> : !state.data ? <ResourceState error={state.error} reload={state.reload} /> : <>
       <div className="acceptance-list-table" {...dragHandlers}>
-        <AcceptanceTable capabilities={capabilities} items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} onSelect={capabilities?.permissions_mode === "GRANULAR" ? undefined : setSelected} />
+        <AcceptanceTable rowSelection={showBatch ? {
+          fixed: true,
+          selectedRowKeys: chosen.map(row => row.acceptance_id),
+          onChange: (_, selectedRows) => setChecked(selectedRows),
+          getCheckboxProps: row => ({ disabled: !eligible(row), "aria-label": `选择${row.project_name}第${row.sequence}批` }),
+        } : undefined} capabilities={capabilities} items={state.data.items} navigate={navigate} onChanged={state.reload} onDenied={state.deny} onSelect={capabilities?.permissions_mode === "GRANULAR" ? undefined : setSelected} />
       </div>
-      <Pagination current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={value => setFilters(previous => ({ ...previous, page: value }))} />
+      <Pagination current={page} pageSize={pageSize} total={state.data.count} pageSizeOptions={[20, 50, 100]}
+        showSizeChanger={state.data.count > 20 || pageSize !== 20} onChange={(value, size) => {
+          setFilters(previous => ({ ...previous, pageSize: size, page: size === pageSize ? value : 1 }));
+        }} />
     </>}
+    {reviewing && <AcceptanceBatchReview rows={reviewing} onDenied={state.deny}
+      onCancel={() => setReviewing(undefined)} onChanged={() => {
+        setReviewing(undefined);
+        setChecked([]);
+        state.reload();
+      }} />}
     {!state.error && creating && createProject === undefined && <Modal width={720} title="选择验收项目" open={!canView || !!state.data} onCancel={() => setCreating(false)} footer={null} destroyOnHidden><ProjectSelect purpose="acceptance" value={createProject} onChange={setCreateProject} /></Modal>}
     {!state.error && creating && createProject !== undefined && <CreateForSelectedProject capabilities={capabilities} key={createProject} projectId={createProject} onReselect={() => setCreateProject(undefined)} onCancel={() => { setCreating(false); setCreateProject(undefined); }} onChanged={() => { setCreating(false); setCreateProject(undefined); state.reload(); }} onDenied={state.deny} />}
 

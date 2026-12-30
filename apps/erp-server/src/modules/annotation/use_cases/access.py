@@ -763,7 +763,13 @@ def project_for_actor(
         rows = rows.select_for_update(no_key=no_key)
     elif with_relations:
         rows = rows.select_related(
-            "customer", "requirement", "pm", "parent", "deputy_pm", "mentor_pm"
+            "customer",
+            "requirement",
+            "pm",
+            "parent",
+            "deputy_pm",
+            "mentor_pm",
+            "manual_closure__history",
         ).prefetch_related("role_assignments__person")
     return get_object_or_404(rows, pk=project_id)
 
@@ -994,6 +1000,7 @@ def project_result(
         can_edit=mutable
         and permitted(actor, "annotation.change_project", owner_person_id=project.pm_id),
         can_reassign=can_edit and pmo,
+        can_manual_close=False,
         can_void=False,
     )
     result.update(

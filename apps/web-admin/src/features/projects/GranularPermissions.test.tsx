@@ -30,6 +30,7 @@ const caps: Capabilities = {
   view_permission_management: false, manage_permission_management: false,
 };
 const project: Project = {
+  can_manual_close: false, can_supplement_quote: false,
   can_manage_member_permissions: false,
   flow_revision: 1,
   project_origin: "NATIVE",
@@ -229,7 +230,7 @@ it("keeps trial start separate from result and completion while result correctio
   mount(<TrialDetail id={1} navigate={vi.fn()} />);
   await waitFor(() => expect(screen.getByRole("button", { name: "启动试标复盘" })).toBeInTheDocument());
   expect(screen.queryByRole("button", { name: "更正试标结果" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "试标通过" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "试标成功" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "提交失败复盘" })).not.toBeInTheDocument();
 });
 it("does not infer operations from coarse flags or a linked owner", () => {

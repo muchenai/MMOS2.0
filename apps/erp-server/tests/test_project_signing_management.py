@@ -576,6 +576,8 @@ def test_quote_view_remains_available_with_signing_read_denied(signing):
     result = services.project_detail(ctx.actor, ctx.project.pk)
     assert result["signing_summary"] is None
     assert result.get("quotation_summary") == {
+        "is_supplementary": False,
+        "submitted_by_name": None,
         "quote_id": None,
         "quote_round": None,
         "latest_quote_status": None,

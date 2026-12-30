@@ -21,7 +21,7 @@ from ..company_snapshots import basic_company_display, public_company_snapshots
 from ..models.acceptance import AcceptanceBatch, AcceptanceEvent
 from ..models.acceptance import AcceptanceStatus as S
 from .acceptance_read import AcceptanceReadProjection, acceptance_read_rows
-from .acceptance_tax import can_correct_tax, tax_snapshot
+from .acceptance_tax import can_correct_tax, submitter_ids, tax_snapshot
 from .access import visible_projects
 from .company_history import historical_company_display
 from .project_read_authorization import ProjectReadAuthorization
@@ -65,6 +65,25 @@ def _snapshot(batch, *, company_facts=None):
             remarks=batch.remarks,
         )
     return snapshot
+
+
+def _submitted_values(events):
+    """取最近一次提交的申请值，供有历史查看权的用户对照审核结果。"""
+    submit = next((event for event in reversed(events) if event.action == "SUBMIT"), None)
+    if submit is None:
+        return None
+    after = submit.after
+    return {
+        "submission_number": after.get("submission_number"),
+        "submitted_at": submit.recorded_at,
+        "submitted_by_id": submit.recorded_by_id,
+        "period_start": after.get("period_start"),
+        "period_end": after.get("period_end"),
+        "quantity_description": after.get("quantity_description") or "",
+        "amount": after.get("amount"),
+        "tax_basis": after.get("tax_basis"),
+        "tax_amount": after.get("tax_amount"),
+    }
 
 
 def _invoiced(batch):
@@ -153,11 +172,15 @@ def _batch_result(actor, batch, authorization, *, names=None, created=False, pro
         if batch.project.flow_revision >= 7:
             from .acceptance_eligibility import REV7_CREATION_STATES
 
-            editable = batch.project.status in REV7_CREATION_STATES or (
-                batch.project.status == "CLOSED" and batch.submission_number > 0
-            )
+            editable = batch.project.status in REV7_CREATION_STATES
         if batch.project.status == "CLOSED":
-            editable = batch.submission_number > 0
+            from .acceptance_eligibility import creation_status_allowed
+
+            editable = batch.submission_number > 0 or (
+                batch._can_supplement_acceptance
+                if hasattr(batch, "_can_supplement_acceptance")
+                else creation_status_allowed(batch.project)
+            )
         if batch.project.is_legacy:
             editable = False
         approve = editable and allowed("annotation.approve_acceptance")
@@ -168,7 +191,7 @@ def _batch_result(actor, batch, authorization, *, names=None, created=False, pro
         if (
             (approve or returnable)
             and batch.status == S.SUBMITTED
-            and batch.submitted_by_id != actor.pk
+            and actor.pk not in submitter_ids(batch, revisions)
         ):
             if projection:
                 review_todo_id = projection.review_tasks.get(batch.pk)
@@ -226,15 +249,9 @@ def _batch_result(actor, batch, authorization, *, names=None, created=False, pro
             "can_submit": editable
             and batch.status in {S.DRAFT, S.NEEDS_CHANGES, S.WITHDRAWN}
             and allowed("annotation.submit_acceptance"),
-            "can_approve": approve
-            and batch.status == S.SUBMITTED
-            and batch.submitted_by_id != actor.pk,
-            "can_return": returnable
-            and batch.status == S.SUBMITTED
-            and batch.submitted_by_id != actor.pk,
-            "can_review": (approve or returnable)
-            and batch.status == S.SUBMITTED
-            and batch.submitted_by_id != actor.pk,
+            "can_approve": approve and review_todo_id is not None,
+            "can_return": returnable and review_todo_id is not None,
+            "can_review": review_todo_id is not None,
             "can_customer_return": False,
             "can_view_history": history,
             "can_confirm": False,
@@ -261,6 +278,7 @@ def _batch_result(actor, batch, authorization, *, names=None, created=False, pro
             "remarks": batch.remarks,
             "submitted_by_id": batch.submitted_by_id,
             "submitted_at": batch.submitted_at,
+            "submitted_values": _submitted_values(revisions) if history else None,
             "approved_by_id": batch.approved_by_id,
             "approved_at": batch.approved_at,
             "effective_at": batch.effective_at,
@@ -394,6 +412,18 @@ def _reject_legacy_v1_batch(actor, acceptance_id):
 
 def _event(actor, batch, action, before, reason="", after_extra=None):
     after = _snapshot(batch)
+    if batch.project.status == "CLOSED" and action in {"CREATE", "SUBMIT", "APPROVE"}:
+        closure = getattr(batch.project, "manual_closure", None)
+        if closure:
+            from .quotation_timing import effective_quotes
+
+            quote = (
+                effective_quotes()
+                .filter(project=batch.project, is_legacy=False)
+                .order_by("-round")
+                .first()
+            )
+            after.update(manual_closure_id=closure.pk, quote_id=quote.pk if quote else None)
     AcceptanceEvent.objects.create(
         batch=batch,
         action=action,

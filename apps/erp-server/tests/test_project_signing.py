@@ -93,6 +93,8 @@ def test_project_list_and_detail_expose_pricing_from_latest_successful_quote():
     newer_draft.save()
 
     expected = {
+        "is_supplementary": False,
+        "submitted_by_name": None,
         "quote_id": latest_approved.pk,
         "quote_round": 2,
         "latest_quote_status": "DRAFT",
@@ -180,6 +182,8 @@ def test_project_without_approved_quote_only_exposes_pending_not_draft_fields():
     assert result["latest_quote_status"] == "SUBMITTED"
     assert result["aidp_project_id"] == ""
     assert response["quotation_summary"] == {
+        "is_supplementary": False,
+        "submitted_by_name": None,
         "quote_id": None,
         "quote_round": None,
         "latest_quote_status": "SUBMITTED",

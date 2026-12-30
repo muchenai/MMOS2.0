@@ -59,8 +59,14 @@ def authorize_personnel_handoff(actor, project_id, trigger, *, previous_pm_id=No
     if trigger == "RESPONSIBLE_CHANGED":
         require_project_operation(actor, project, "reassign_project")
     elif trigger == "PROJECT_ENDED":
+        from .project_manual_close import manual_close_authorized
+        from .project_read_authorization import ProjectReadAuthorization
         from .settlement_access import operation_allowed
 
+        if project.status == "CLOSED" and manual_close_authorized(
+            actor, project, ProjectReadAuthorization(actor, check_trial_role=True)
+        ):
+            return
         if not any(
             operation_allowed(actor, project, code)
             for code in (

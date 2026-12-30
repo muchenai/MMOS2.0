@@ -152,6 +152,8 @@ def schedule_output_sync(*, slot, at=None):
     for project_id in ids:
         with transaction.atomic():
             project = Project.objects.select_for_update().get(pk=project_id)
+            if project.status == "CLOSED" and hasattr(project, "manual_closure"):
+                continue
             config = ProjectOutputConfiguration.objects.filter(
                 project=project, source_status="CONFIGURED", validated_at__isnull=False
             ).first()

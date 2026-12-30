@@ -84,6 +84,8 @@ SCOPE_LABELS: dict[str, str] = {
     "file:read": "查看和下载项目签单、利润、验收及发票文件",
     # Phase 1: Project core extra
     "trial:write": "维护试标复盘与资源借调",
+    "project:manual-close": "手动结束项目",
+    "acceptance:batch-approve": "批量通过验收",
     "project:create": "PMO直接创建项目",
     "project:member-permissions:write": "保存项目成员权限配置",
     "project:company:change": "变更项目开票客户主体",

@@ -1,6 +1,6 @@
 import { ApprovalHistory } from "../todos/ApprovalProgress";
 import { FilePreviewLink } from "../../shared/files/FilePreviewLink";
-import { AcceptanceHistory } from "./AcceptanceHistory";
+import { AcceptanceHistory, AcceptanceSubmittedValues } from "./AcceptanceHistory";
 import { useCallback, useEffect } from "react";
 import { Descriptions, Space, Tag } from "antd";
 import { EnumTag } from "../../shared/presentation/EnumTag";
@@ -48,6 +48,10 @@ export function AcceptanceDetailPage({ id, capabilities, navigate, onBack, onDen
     ]} />
     <AcceptanceTaxCorrection batch={row} onChanged={state.reload} onDenied={state.deny} />
     {row.workflow_version === 2 ? <AcceptanceV2Actions navigate={navigate} batch={row} onChanged={state.reload} onDenied={state.deny} /> : <Tag>历史V1验收（只读）</Tag>}
-    {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <section><h2>操作记录</h2><AcceptanceHistory revisions={row.revisions} /></section>}
+    {canUseObjectAction(capabilities, "annotation.view_acceptance_history", row.can_view_history) && <section>
+      <AcceptanceSubmittedValues values={row.submitted_values} />
+      <h2>操作记录</h2>
+      <AcceptanceHistory revisions={row.revisions} />
+    </section>}
   </Space>}</CommercialDetail>;
 }

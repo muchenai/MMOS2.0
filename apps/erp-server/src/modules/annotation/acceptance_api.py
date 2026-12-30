@@ -11,6 +11,10 @@ from modules.iam.types import FinanceFieldAccessMap
 from . import services
 from .acceptance_schemas import (
     AcceptanceAction,
+    AcceptanceBatchApprove,
+    AcceptanceBatchApproveOut,
+    AcceptanceBatchPreview,
+    AcceptanceBatchPreviewOut,
     AcceptanceCreate,
     AcceptanceGroupApprove,
     AcceptanceGroupOut,
@@ -56,6 +60,18 @@ def acceptance_project_options(request, search: str = "", offset: Offset = 0, li
     return services.acceptance_project_options(
         request.auth, search=search, offset=offset, limit=limit
     )
+
+
+@router.post(
+    "acceptances/batch-approve/preview", response={200: AcceptanceBatchPreviewOut, **ERRORS}
+)
+def acceptance_batch_preview(request, payload: AcceptanceBatchPreview):
+    return services.acceptance_batch_preview(request.auth, payload.model_dump())
+
+
+@router.post("acceptances/batch-approve", response={200: AcceptanceBatchApproveOut, **ERRORS})
+def acceptance_batch_approve(request, payload: AcceptanceBatchApprove):
+    return services.acceptance_batch_approve(request.auth, payload.model_dump())
 
 
 @router.get("acceptances/{acceptance_id}", response={200: AcceptanceOut, **ERRORS})

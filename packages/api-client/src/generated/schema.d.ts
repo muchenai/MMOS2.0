@@ -124,6 +124,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/annotation-projects/acceptances/batch-approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acceptance Batch Approve */
+        post: operations["modules_annotation_acceptance_api_acceptance_batch_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/acceptances/batch-approve/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acceptance Batch Preview */
+        post: operations["modules_annotation_acceptance_api_acceptance_batch_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/annotation-projects/acceptances/project-options": {
         parameters: {
             query?: never;
@@ -3993,6 +4027,23 @@ export interface paths {
         put?: never;
         /** Retry */
         post: operations["modules_annotation_maintenance_api_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/annotation-projects/projects/{project_id}/manual-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Project Manually */
+        post: operations["modules_annotation_api_close_project_manually"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15778,6 +15829,89 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** AcceptanceBatchApprovalItem */
+        AcceptanceBatchApprovalItem: {
+            /** Acceptance Id */
+            acceptance_id: number;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Task Id */
+            task_id: number;
+            /** Tax Amount */
+            tax_amount?: (number | string) | null;
+            /**
+             * Tax Basis
+             * @enum {string}
+             */
+            tax_basis: "INCLUSIVE" | "EXCLUSIVE";
+            /** Version */
+            version: number;
+        };
+        /** AcceptanceBatchApprove */
+        AcceptanceBatchApprove: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items: components["schemas"]["AcceptanceBatchApprovalItem"][];
+        };
+        /** AcceptanceBatchApproveOut */
+        AcceptanceBatchApproveOut: {
+            /** Closed Projects */
+            closed_projects: components["schemas"]["AcceptanceBatchProject"][];
+            /** Failure Count */
+            failure_count: number;
+            /** Items */
+            items: components["schemas"]["AcceptanceBatchResult"][];
+            /** Success Count */
+            success_count: number;
+        };
+        /** AcceptanceBatchCandidate */
+        AcceptanceBatchCandidate: {
+            /** Acceptance Id */
+            acceptance_id: number;
+            /** Task Id */
+            task_id: number;
+            /** Version */
+            version: number;
+        };
+        /** AcceptanceBatchPreview */
+        AcceptanceBatchPreview: {
+            /** Items */
+            items: components["schemas"]["AcceptanceBatchCandidate"][];
+        };
+        /** AcceptanceBatchPreviewOut */
+        AcceptanceBatchPreviewOut: {
+            /** Items */
+            items: components["schemas"]["AcceptanceBatchResult"][];
+            /** Projects To Close */
+            projects_to_close: components["schemas"]["AcceptanceBatchProject"][];
+        };
+        /** AcceptanceBatchProject */
+        AcceptanceBatchProject: {
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+        };
+        /** AcceptanceBatchResult */
+        AcceptanceBatchResult: {
+            /** Acceptance Id */
+            acceptance_id: number;
+            /** Message */
+            message: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "READY" | "APPROVED" | "ALREADY_HANDLED" | "STALE" | "FORBIDDEN" | "SELF_SUBMITTED" | "CONFLICT";
+        };
         /** AcceptanceCreate */
         AcceptanceCreate: {
             /** Acceptance File Id */
@@ -16175,6 +16309,7 @@ export interface components {
             submitted_at?: string | null;
             /** Submitted By Id */
             submitted_by_id?: number | null;
+            submitted_values?: components["schemas"]["AcceptanceSubmittedValues"] | null;
             /** Tax Amount */
             tax_amount?: string | null;
             /** Tax Basis */
@@ -16222,6 +16357,8 @@ export interface components {
              * @default
              */
             reason: string;
+            /** Task Id */
+            task_id?: number | null;
             /** Tax Amount */
             tax_amount?: (number | string) | null;
             /** Tax Basis */
@@ -16234,6 +16371,33 @@ export interface components {
          * @enum {string}
          */
         AcceptanceStatus: "DRAFT" | "SUBMITTED" | "INTERNAL_APPROVED" | "NEEDS_CHANGES" | "ACCEPTED" | "VOIDED" | "WITHDRAWN" | "PROCESSING";
+        /**
+         * AcceptanceSubmittedValues
+         * @description 最近一次提交时的申请值，取自 SUBMIT 事件；审核调整不会改写它。
+         */
+        AcceptanceSubmittedValues: {
+            /** Amount */
+            amount?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /**
+             * Quantity Description
+             * @default
+             */
+            quantity_description: string;
+            /** Submission Number */
+            submission_number?: number | null;
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Submitted By Id */
+            submitted_by_id?: number | null;
+            /** Tax Amount */
+            tax_amount?: string | null;
+            /** Tax Basis */
+            tax_basis?: string | null;
+        };
         /** AcceptanceTaxCorrection */
         AcceptanceTaxCorrection: {
             /** Idempotency Key */
@@ -20441,6 +20605,7 @@ export interface components {
             submitted_at?: string | null;
             /** Submitted By Id */
             submitted_by_id?: number | null;
+            submitted_values?: components["schemas"]["AcceptanceSubmittedValues"] | null;
             /** Tax Amount */
             tax_amount?: string | null;
             /** Tax Basis */
@@ -20640,6 +20805,7 @@ export interface components {
             submitted_at?: string | null;
             /** Submitted By Id */
             submitted_by_id?: number | null;
+            submitted_values?: components["schemas"]["AcceptanceSubmittedValues"] | null;
             /** Target Amount */
             target_amount: string;
             /** Tax Amount */
@@ -43029,6 +43195,41 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProjectManagerTodoOut"][];
         };
+        /** ProjectManualClose */
+        ProjectManualClose: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
+        };
+        /** ProjectManualCloseResult */
+        ProjectManualCloseResult: {
+            closure: components["schemas"]["ProjectManualClosureOut"];
+            /** Project Status */
+            project_status: string;
+            /** Project Version */
+            project_version: number;
+            /** Terminated */
+            terminated: {
+                [key: string]: number;
+            };
+        };
+        /** ProjectManualClosureOut */
+        ProjectManualClosureOut: {
+            /**
+             * Closed At
+             * Format: date-time
+             */
+            closed_at: string;
+            /** Closed By Id */
+            closed_by_id: number;
+            /** From Status */
+            from_status: string;
+            /** Reason */
+            reason: string;
+        };
         /** ProjectMemberAccess */
         ProjectMemberAccess: {
             /** Blocked */
@@ -43224,6 +43425,11 @@ export interface components {
              * @default false
              */
             can_manage_member_permissions: boolean;
+            /**
+             * Can Manual Close
+             * @default false
+             */
+            can_manual_close: boolean;
             /** Can Reassign */
             can_reassign: boolean;
             /**
@@ -43236,6 +43442,11 @@ export interface components {
              * @default false
              */
             can_retry_execution_recruitment: boolean;
+            /**
+             * Can Supplement Quote
+             * @default false
+             */
+            can_supplement_quote: boolean;
             /**
              * Can Update Progress
              * @default false
@@ -43337,6 +43548,7 @@ export interface components {
             lifecycle_actions: string[];
             /** Management Document Url */
             management_document_url: string;
+            manual_closure?: components["schemas"]["ProjectManualClosureOut"] | null;
             /** Member Actions */
             member_actions?: string[];
             /** Member Only Read */
@@ -43949,6 +44161,8 @@ export interface components {
         ProjectQuotationSummary: {
             /** Has Newer Quote */
             has_newer_quote: boolean;
+            /** Is Supplementary */
+            is_supplementary?: boolean;
             /** Latest Quote Status */
             latest_quote_status: string | null;
             /** Pricing Method */
@@ -43957,6 +44171,8 @@ export interface components {
             quote_id: number | null;
             /** Quote Round */
             quote_round: number | null;
+            /** Submitted By Name */
+            submitted_by_name?: string | null;
             /** Unit Price */
             unit_price: string | null;
         };
@@ -45129,6 +45345,8 @@ export interface components {
             aidp_subproject_id?: string | null;
             /** Idempotency Key */
             idempotency_key: string;
+            /** Manual Closure Id */
+            manual_closure_id?: number | null;
             pricing_method?: components["schemas"]["PricingMethod"] | null;
             /** Profit File Id */
             profit_file_id?: number | null;
@@ -45328,7 +45546,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "WAITING_QUOTE" | "DRAFT" | "SUBMITTED" | "RETURNED" | "SUCCEEDED" | "LEGACY";
+            stage: "WAITING_QUOTE" | "DRAFT" | "SUBMITTED" | "RETURNED" | "SUCCEEDED" | "TERMINATED" | "LEGACY";
             /** Submitted Round Count */
             submitted_round_count: number;
             /** Unit Price */
@@ -45446,12 +45664,12 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "INITIATION" | "ORDINARY" | "SUBPROJECT" | "HISTORICAL_IMPORT";
+            source_type: "INITIATION" | "ORDINARY" | "SUBPROJECT" | "HISTORICAL_IMPORT" | "SUPPLEMENTARY";
             /**
              * Stage
              * @enum {string}
              */
-            stage: "WAITING_QUOTE" | "DRAFT" | "SUBMITTED" | "RETURNED" | "SUCCEEDED" | "LEGACY";
+            stage: "WAITING_QUOTE" | "DRAFT" | "SUBMITTED" | "RETURNED" | "SUCCEEDED" | "TERMINATED" | "LEGACY";
             /** Status */
             status: string;
             /** Submitted At */
@@ -45625,6 +45843,8 @@ export interface components {
             initiation_id: number | null;
             /** Initiation Status */
             initiation_status: string | null;
+            /** Manual Closure Id */
+            manual_closure_id?: number | null;
             /** Pm Id */
             pm_id: number;
             /** Pm Name */
@@ -53083,6 +53303,11 @@ export interface components {
             /** Project Status */
             project_status: string;
             /**
+             * Quotation Timing
+             * @default
+             */
+            quotation_timing: string;
+            /**
              * Responsibility
              * @default
              */
@@ -53239,6 +53464,11 @@ export interface components {
             project_name: string;
             /** Project Status */
             project_status: string;
+            /**
+             * Quotation Timing
+             * @default
+             */
+            quotation_timing: string;
             /**
              * Responsibility
              * @default
@@ -54273,6 +54503,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcceptanceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_acceptance_batch_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceBatchApprove"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceBatchApproveOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    modules_annotation_acceptance_api_acceptance_batch_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptanceBatchPreview"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceBatchPreviewOut"];
                 };
             };
             /** @description Unauthorized */
@@ -72194,6 +72562,77 @@ export interface operations {
             };
         };
     };
+    modules_annotation_api_close_project_manually: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectManualClose"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectManualCloseResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     modules_annotation_attendance_api_project_member_attendance: {
         parameters: {
             query: {
@@ -75706,7 +76145,7 @@ export interface operations {
         parameters: {
             query?: {
                 search?: string;
-                stage?: ("WAITING_QUOTE" | "DRAFT" | "SUBMITTED" | "RETURNED" | "SUCCEEDED" | "LEGACY") | "ACTIONABLE" | null;
+                stage?: ("WAITING_QUOTE" | "DRAFT" | "SUBMITTED" | "RETURNED" | "SUCCEEDED" | "TERMINATED" | "LEGACY") | "ACTIONABLE" | null;
                 offset?: number;
                 limit?: number;
             };

@@ -53,6 +53,59 @@ it("pins the project header and its data cells on the acceptance list", async ()
   expect(screen.getByRole("columnheader", { name: "操作" })).toHaveClass("ant-table-cell-fix-end");
 });
 
+it.each([false, true])("shows each batch's original quantity between period and amount (projectScoped=%s)", projectScoped => {
+  const rows: Acceptance[] = [
+    { ...batch, workflow_version: 2, quantity_description: "1200.5" },
+    { ...batch, acceptance_id: 6, workflow_version: 2, quantity_description: "800" },
+    { ...batch, acceptance_id: 7 },
+    { ...batch, acceptance_id: 8, workflow_version: 2, quantity_description: "100 条" },
+  ];
+  render(<AcceptanceTable items={rows} projectScoped={projectScoped} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  const columns = screen.getAllByRole("columnheader").map(header => header.textContent);
+  const index = columns.indexOf("验收数据量");
+  expect(columns.slice(index - 1, index + 2)).toEqual(["周期", "验收数据量", "申报金额（元）"]);
+  expect(screen.getAllByRole("row").slice(1).map(row => within(row).getAllByRole("cell")[index].textContent))
+    .toEqual(["1200.5", "800", "—", "100 条"]);
+});
+
+it("keeps inline approval off read-only, submitted-by-self, already approved and unassigned rows", () => {
+  const pending = { ...batch, workflow_version: 2, can_edit: false, can_review: true, review_todo_id: 73 };
+  const rows: Acceptance[] = [
+    { ...batch, acceptance_id: 1 },
+    { ...pending, acceptance_id: 2, can_review: false, can_return: false, review_todo_id: null },
+    { ...pending, acceptance_id: 3, status: "ACCEPTED", can_review: false, review_todo_id: null },
+    { ...pending, acceptance_id: 4, can_approve: true, review_todo_id: null },
+    pending,
+  ];
+  render(<AcceptanceTable items={rows} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  expect(screen.getAllByRole("button", { name: "查看详情" })).toHaveLength(rows.length);
+  expect(screen.queryByRole("button", { name: "通过" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "审核验收" })).toBeVisible();
+});
+
+it("clears the approval and prompts a refresh when review permission is revoked at submit", async () => {
+  const row = { ...batch, workflow_version: 2, can_edit: false, can_review: true, can_approve: true, review_todo_id: 73 };
+  get.mockResolvedValue(ok({ count: 1, items: [row] }));
+  post.mockResolvedValueOnce({ error: { detail: "无权限" }, response: new Response(null, { status: 403 }) });
+  const capabilities = { ...EMPTY_CAPABILITIES, operations: { "annotation.approve_acceptance": true } };
+  render(<AppProviders><AcceptancePage canCreate={false} capabilities={capabilities} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "通过" }));
+  fireEvent.click(screen.getByRole("button", { name: "通过验收" }));
+  await screen.findByText("审核权限已变更，请刷新后重新核对");
+  expect(post).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByText("待验收批次")).not.toBeInTheDocument();
+});
+
+it("does not expose submitted snapshots or inline approval from stale row flags after permission loss", () => {
+  const row = { ...batch, workflow_version: 2, can_edit: false, can_approve: true, review_todo_id: 73, submitted_values: { quantity_description: "1200.5" } };
+  render(<AcceptanceTable items={[row]} capabilities={EMPTY_CAPABILITIES} navigate={vi.fn()} onChanged={vi.fn()} onDenied={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "通过" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "查看详情" }));
+  expect(screen.queryByRole("region", { name: "提交时" })).not.toBeInTheDocument();
+  expect(screen.queryByText("1200.5")).not.toBeInTheDocument();
+});
+
 it("uses the shared acceptance status wording in the list and status filter", async () => {
   const rows = [
     { ...batch, acceptance_id: 6, workflow_version: 2, status: "NEEDS_CHANGES" },
@@ -201,6 +254,12 @@ it("exposes tax details and tax correction inside the detail modal in GRANULAR m
     status: "ACCEPTED",
     tax_basis: "INCLUSIVE",
     tax_amount: "6.79",
+    period_start: "2026-11-02",
+    period_end: "2026-11-05",
+    submitted_values: {
+      quantity_description: "1200.5", amount: "120.00",
+      period_start: "2026-11-01", period_end: "2026-11-05", tax_basis: "INCLUSIVE", tax_amount: "5.00",
+    },
     net_amount: "113.21",
     tax_confirmed_at: "2026-11-06T00:00:00Z",
     can_correct_tax: true,
@@ -212,7 +271,7 @@ it("exposes tax details and tax correction inside the detail modal in GRANULAR m
     <AppProviders>
       <AcceptancePage
         canCreate={false}
-        capabilities={{ permissions_mode: "GRANULAR", operations: {} } as never}
+        capabilities={{ ...EMPTY_CAPABILITIES, permissions_mode: "GRANULAR", operations: { "annotation.view_acceptance_history": true } }}
         navigate={vi.fn()}
       />
     </AppProviders>,
@@ -222,6 +281,11 @@ it("exposes tax details and tax correction inside the detail modal in GRANULAR m
   expect(within(modal).getByText("原单是否含税")).toBeInTheDocument();
   expect(within(modal).getByText("含税")).toBeInTheDocument();
   expect(within(modal).getByText("6.79")).toBeInTheDocument();
+  expect(within(modal).getByText("2026-11-02 至 2026-11-05")).toBeInTheDocument();
+  const submitted = within(modal).getByRole("region", { name: "提交时" });
+  expect(submitted).toHaveTextContent("2026-11-01 至 2026-11-05");
+  expect(submitted).toHaveTextContent("1200.5");
+  expect(submitted).toHaveTextContent("原单含税，税额 5.00 元");
   expect(within(modal).getByText("113.21")).toBeInTheDocument();
   expect(within(modal).getByRole("button", { name: "更正验收税额" })).toBeInTheDocument();
   expect(within(modal).queryByText("— 至 —")).not.toBeInTheDocument();
@@ -364,4 +428,49 @@ it("formats declared amounts with thousand separators, prevents invoice status w
     expect(button).toHaveClass("ant-btn-link");
     expect(button).toHaveStyle({ paddingInline: "0px" });
   }
+});
+
+it("previews the actual closing projects, validates each row and reports partial approval", async () => {
+  const first = { ...batch, workflow_version: 2, flow_revision: 7, can_edit: false, can_review: true,
+    can_approve: true, review_todo_id: 73, project_name: "项目甲", tax_basis: "INCLUSIVE", tax_amount: "2.50",
+    period_start: "2026-12-01", period_end: "2026-12-05", quantity_description: "1200.5" };
+  const second = { ...first, project_name: "项目乙", project_id: 13, acceptance_id: 6, review_todo_id: 74, is_final: true };
+  const self = { ...first, project_name: "项目丙", acceptance_id: 7, can_approve: false, review_todo_id: null };
+  get.mockResolvedValue(ok({ count: 3, items: [first, second, self] }));
+  post.mockResolvedValueOnce(ok({
+    projects_to_close: [{ project_id: 13, project_name: "项目乙" }],
+    items: [5, 6].map(acceptance_id => ({ acceptance_id, status: "READY", message: "可审核" })),
+  })).mockResolvedValueOnce(ok({
+    success_count: 1, failure_count: 1, closed_projects: [],
+    items: [{ acceptance_id: 5, status: "APPROVED", message: "已通过" },
+      { acceptance_id: 6, status: "ALREADY_HANDLED", message: "已由他人处理" }],
+  }));
+  render(<AppProviders><AcceptancePage canCreate={false} navigate={vi.fn()} /></AppProviders>);
+  const approve = await screen.findByRole("button", { name: "批量通过" });
+  expect(approve).toBeDisabled();
+  expect(screen.getByLabelText("选择项目丙第1批")).toBeDisabled();
+  fireEvent.click(screen.getByLabelText("选择项目甲第1批"));
+  fireEvent.click(screen.getByLabelText("选择项目乙第1批"));
+  fireEvent.click(approve);
+  const modal = within(await screen.findByRole("dialog"));
+  await modal.findByText(/将结束 1 个项目.*项目乙/);
+  expect(post).toHaveBeenCalledWith(expect.stringMatching(/batch-approve\/preview$/), expect.objectContaining({
+    body: { items: [{ acceptance_id: 5, task_id: 73, version: 3 }, { acceptance_id: 6, task_id: 74, version: 3 }] },
+  }));
+  const tax = modal.getAllByLabelText("本批实际税额")[1];
+  fireEvent.change(tax, { target: { value: "120" } });
+  fireEvent.click(modal.getByText("确认通过（2）"));
+  await modal.findByText(/须大于等于零且小于/);
+  expect(post).toHaveBeenCalledOnce();
+  fireEvent.change(tax, { target: { value: "3.60" } });
+  fireEvent.change(modal.getAllByLabelText("审核意见")[0], { target: { value: "已核对" } });
+  fireEvent.click(modal.getAllByText("复制到全部")[0]);
+  fireEvent.click(modal.getByText("确认通过（2）"));
+  await screen.findByText(/通过 1 条，异常 1 条/, { selector: ".ant-modal-confirm-title" });
+  expect(screen.getByText(/项目乙.*已由他人处理/)).toBeInTheDocument();
+  expect(post.mock.calls[1][1].body.items).toEqual([
+    expect.objectContaining({ acceptance_id: 5, tax_amount: "2.50", reason: "已核对" }),
+    expect.objectContaining({ acceptance_id: 6, tax_amount: "3.60", reason: "已核对" }),
+  ]);
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
 });

@@ -30,6 +30,10 @@ export const settlementApi = {
   createAcceptance: (body: Schema["AcceptanceCreate"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances", { body })),
   updateAcceptance: (acceptance_id: number, body: Schema["AcceptanceUpdate"]) => result(erpApi.PATCH("/api/v1/annotation-projects/acceptances/{acceptance_id}", { params: { path: { acceptance_id } }, body })),
   submit: (acceptance_id: number, body: Schema["AcceptanceAction"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances/{acceptance_id}/submit", { params: { path: { acceptance_id } }, body })),
+  previewApproval: (body: Schema["AcceptanceBatchPreview"], signal: AbortSignal) =>
+    result(erpApi.POST("/api/v1/annotation-projects/acceptances/batch-approve/preview", { body, signal })),
+  approveBatch: (body: Schema["AcceptanceBatchApprove"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/acceptances/batch-approve", { body })),
   review: (acceptance_id: number, body: Schema["AcceptanceReview"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances/{acceptance_id}/review", { params: { path: { acceptance_id } }, body })),
   withdraw: (acceptance_id: number, body: Schema["AcceptanceAction"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances/{acceptance_id}/withdraw", { params: { path: { acceptance_id } }, body })),
   retryBilling: (acceptance_id: number, body: Schema["AcceptanceAction"]) => result(erpApi.POST("/api/v1/annotation-projects/acceptances/{acceptance_id}/retry-billing", { params: { path: { acceptance_id } }, body })),

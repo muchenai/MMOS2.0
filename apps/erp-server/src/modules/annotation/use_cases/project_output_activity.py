@@ -88,10 +88,6 @@ def restore_project_from_output(project_id, *, now=None):
         "PAUSED",
     }:
         return False
-    from .stage_invoice_lifecycle import outstanding_stage_acceptances
-
-    if outstanding_stage_acceptances(project).exists():
-        return False
     maintenance = (
         ProjectFlowEvent.objects.filter(project=project, kind="MAINTENANCE").order_by("-id").first()
     )
