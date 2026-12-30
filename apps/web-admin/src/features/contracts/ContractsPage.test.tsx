@@ -1093,3 +1093,67 @@ it('uses AntD DatePicker for signed_at in HistoricalContractsDrawer and preserve
     }),
   ));
 });
+
+it('prevents orphan wrapping on code/type/status/date columns and adds single-line ellipsis tooltips on long contract text (UI-C02)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const css = readFileSync(resolve(import.meta.dirname, 'contracts.css'), 'utf8');
+  expect(css).toMatch(/\.contracts\s+\.contracts-table\s+\.ant-table-thead\s*>\s*tr\s*>\s*th[\s\S]*white-space:\s*nowrap/);
+  expect(css).toMatch(/\.contracts\s+\.contracts-table\s+\.contract-col-nowrap\s*\{[^}]*white-space:\s*nowrap/);
+  expect(css).toMatch(/\.contracts\s+\.contracts-table\s+\.contract-ellipsis-text\s*\{[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/);
+
+  const longName = '2026年度AI多模态数据标注框架服务协议补充条款（长标题验证）';
+  const longPartyA = '北京超长甲方信息科技服务集团有限公司华东分公司';
+  const longPartyB = '上海超长乙方人工智能数据标注技术有限责任公司';
+  get.mockImplementation((path: string) => Promise.resolve({
+    data: path.endsWith('/summary')
+      ? totals
+      : {
+          items: [{
+            field_access: fullFinanceAccess('contract'),
+            id: 101,
+            number: 'HT-2026-0099',
+            name: longName,
+            contract_type: '其他-不计入费用成本',
+            party_a: longPartyA,
+            party_b: longPartyB,
+            status: '已识别',
+            end_date: '2026-10-02',
+            amount: '60000.00',
+            owner: null,
+            signing_date: null,
+            start_date: null,
+            source_updated_at: null,
+            last_success_at: null,
+            missing_from_scan: false,
+            company_id: 1,
+          }],
+          count: 1,
+          offset: 0,
+          limit: 20,
+        },
+    response: new Response(),
+  }));
+
+  const { container } = render(<AppProviders><ContractsPage capabilities={ledgerCapabilities} /></AppProviders>);
+  const nameButton = await screen.findByRole('button', { name: longName });
+  expect(container.querySelector('.contracts-table')).not.toBeNull();
+  expect(screen.getByText('HT-2026-0099').closest('td')).toHaveClass('contract-col-nowrap');
+  expect(screen.getByText('其他-不计入费用成本').closest('td')).toHaveClass('contract-col-nowrap');
+  expect(screen.getByText('已识别').closest('td')).toHaveClass('contract-col-nowrap');
+  expect(screen.getByText('2026-10-02').closest('td')).toHaveClass('contract-col-nowrap');
+
+  fireEvent.mouseOver(nameButton);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(longName);
+  fireEvent.mouseOut(nameButton);
+
+  const partyACell = screen.getByText(longPartyA);
+  expect(partyACell).toHaveClass('contract-ellipsis-text');
+  fireEvent.mouseOver(partyACell);
+  await waitFor(() => expect(screen.getAllByRole('tooltip').some(tip => tip.textContent === longPartyA)).toBe(true));
+
+  const partyBCell = screen.getByText(longPartyB);
+  expect(partyBCell).toHaveClass('contract-ellipsis-text');
+  fireEvent.mouseOver(partyBCell);
+  await waitFor(() => expect(screen.getAllByRole('tooltip').some(tip => tip.textContent === longPartyB)).toBe(true));
+});

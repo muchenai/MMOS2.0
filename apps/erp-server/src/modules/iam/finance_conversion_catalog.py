@@ -8,9 +8,9 @@ and old read denies also deny the corresponding mask.
 
 from dataclasses import dataclass
 
-from .finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE
+from .finance_field_catalog import FINANCE_FIELDS, FINANCE_WORKSPACE, requires_finance_workspace
 
-VERSION = "finance-source-paths.v2"
+VERSION = "finance-source-paths.v3"
 FIELDS = {
     "customer": """customer_code customer_name customer_full_name taxpayer_id invoice_project_name
         tax_classification_code payment_terms_days project_prefix status
@@ -477,7 +477,6 @@ PATHS = tuple(PATHS)
 
 # Entry-only operations retain their own page/action gates; never infer fields.
 GATE_ONLY = (
-    "annotation.delete_customer",
     "integration.configure_contract_sources",
     "integration.delete_contract_sources",
     "integration.sync_contracts",
@@ -499,21 +498,23 @@ def conversion_catalogue():
     for resource, fields in FINANCE_FIELDS.items():
         if set(FIELDS.get(resource, ())) != set(fields):
             errors.append(resource)
-    edges, denies = {}, {}
+    edges = {source: {FINANCE_WORKSPACE} for source in GATE_ONLY}
+    denies = {}
     for path in PATHS:
+        targets = edges.setdefault(path.source, set())
+        if requires_finance_workspace(path.resource):
+            targets.add(FINANCE_WORKSPACE)
         for key in path.fields:
             field = FINANCE_FIELDS.get(path.resource, {}).get(key)
             if field is None or path.action not in field.actions:
                 errors.append(f"{path.resource}.{key}.{path.action}")
                 continue
             target = field.code(path.action)
-            edges.setdefault(path.source, set()).add(target)
+            targets.add(target)
             if path.copy_deny:
                 denies.setdefault(path.source, set()).add(target)
                 if path.action == "view" and "mask" in field.actions:
                     denies[path.source].add(field.code("mask"))
-    for source in (*edges, *GATE_ONLY):
-        edges.setdefault(source, set()).add(FINANCE_WORKSPACE)
     classified = {code for codes in edges.values() for code in codes}
     if classified & MANUAL_ONLY:
         errors.append("manual_only_granted")

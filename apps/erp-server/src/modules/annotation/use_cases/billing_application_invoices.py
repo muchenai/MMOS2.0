@@ -197,7 +197,10 @@ def reverse_billing_application_invoice(actor, invoice_id, data):
     lock_structure_mutation()
     pointer = get_object_or_404(SettlementInvoice, pk=invoice_id, billing_application__isnull=False)
     application, members = lock_application(
-        actor, pointer.billing_application_id, operation="annotation.reverse_settlement_invoice"
+        actor,
+        pointer.billing_application_id,
+        operation="annotation.reverse_settlement_invoice",
+        ledger=True,
     )
     require_payload(
         actor,

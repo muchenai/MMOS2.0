@@ -7,16 +7,30 @@ import { RecruitmentRequestDetail } from "../recruitment/RecruitmentRequestDetai
 import { recruitmentApi, type RecruitmentRequest } from "../recruitment/api";
 import { statuses, statusColors } from "../recruitment/recruitmentLabels";
 import { ProjectRecruitment } from "./ProjectRecruitment";
+import { ProjectMemberProgress } from "./ProjectMemberProgress";
 import { ResourceState } from "./ResourceState";
 import { useResource } from "./useResource";
 import "./project-recruitment-dialog.css";
 
-export function ProjectRecruitmentPanel({ projectId }: { projectId: number }) {
-  // Remount all project-scoped state when the parent switches projects.
-  return <ProjectRecruitmentContent key={projectId} projectId={projectId} />;
+export function ProjectRecruitmentPanel({ projectId, memberActions, hasRecruitmentList }: {
+  projectId: number; memberActions?: string[]; hasRecruitmentList?: boolean;
+}) {
+  if (memberActions && !hasRecruitmentList)
+    return <MemberRecruitment key={projectId} projectId={projectId} actions={memberActions} />;
+  return <ProjectRecruitmentContent key={projectId} projectId={projectId}
+    showProgress={memberActions?.includes("recruitment_read")} />;
 }
 
-function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
+function MemberRecruitment({ projectId, actions }: { projectId: number; actions: string[] }) {
+  const [lastRequest, setLastRequest] = useState<number>();
+  return <section aria-label="项目招聘">
+    {actions.includes("recruitment") && <RecruitmentEntry source="PROJECT" projectId={projectId}
+      label="发起提报" onSaved={request => setLastRequest(request.id)} />}
+    {actions.includes("recruitment_read") && <ProjectMemberProgress key={lastRequest} projectId={projectId} section="recruitment" />}
+  </section>;
+}
+
+function ProjectRecruitmentContent({ projectId, showProgress }: { projectId: number; showProgress?: boolean }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<string>();
   const [page, setPage] = useState(1);
@@ -29,6 +43,7 @@ function ProjectRecruitmentContent({ projectId }: { projectId: number }) {
   const hasFilters = Boolean(search || status);
   const clearFilters = () => { setSearch(""); setStatus(undefined); setPage(1); };
   return <section aria-label="项目招聘">
+    {showProgress && <ProjectMemberProgress key={state.data?.total} projectId={projectId} section="recruitment" />}
     <Space wrap style={{ marginBottom: 16 }}>
       <ControlledSearchInput aria-label="搜索招聘岗位" placeholder="岗位" value={search} onSearch={value => { setSearch(value); setPage(1); }} />
       <Select aria-label="招聘状态" placeholder="全部状态" allowClear value={status} style={{ width: 140 }} options={Object.entries(statuses).map(([value, label]) => ({ value, label }))} onChange={value => { setStatus(value); setPage(1); }} />

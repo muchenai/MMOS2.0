@@ -14,6 +14,7 @@ export function catalogPermission(item: Required & Partial<CatalogPermission>): 
   return {
     module: item.code.split(".")[0],
     deprecated: false,
+    high_risk: false,
     integration_status: "integrated",
     supported_scopes: ["all"],
     scope_description: "",

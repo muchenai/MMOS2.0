@@ -63,13 +63,14 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
   const groups = projectDetailGroups(project, navigate, canViewOperating).filter(group => {
     if (!project.member_only_read) return true;
     const keys = project.member_actions ?? [];
-    if (group.title === "文档与附件") return keys.includes("output_config");
-    if (group.title === "出勤") return project.can_view_full_output;
+    if (group.title === "文档与附件") return keys.includes("management_link") || keys.includes("output_config");
+    if (group.title === "出勤") return keys.includes("monthly_attendance_read");
     if (group.title === "产量") return project.can_view_full_output || keys.includes("output_read");
     if (group.title === "招聘") return keys.includes("recruitment_read") || keys.includes("recruitment");
-    return group.title !== "客户标识与签单" && group.title !== "规则与经营";
+    if (group.kind === "signing") return Boolean(project.signing_summary);
+    return group.title !== "规则与经营";
   });
-  const signingTitle = project.signing_summary?.required === false ? "客户标识" : "客户标识与签单";
+  const signingTitle = project.member_only_read ? "签单资料" : project.signing_summary?.required === false ? "客户标识" : "客户标识与签单";
   const displayTitle = (title: string) => title === "客户标识与签单" ? signingTitle : title;
   const showRelated = !project.member_only_read;
   // If permissions change, do not leave an inaccessible category selected.
@@ -90,8 +91,8 @@ export function ProjectDetailFields({ project, navigate, sourcePath, manageAll, 
     <div className="pd-field-groups pd-field-groups--single">
       {active === "关联记录与配置" && relatedContent}
       {visible.map(group => <section className={`pd-field-group${group.wide ? " pd-field-group--wide" : ""}${group.kind ? ` pd-field-group--${group.kind}` : ""}`} key={group.title} aria-label={displayTitle(group.title)}>
-        {group.kind === "signing" && <Suspense fallback={tabPanelFallback}><ProjectCustomerInformation projectId={project.project_id} customerId={project.customer_id} onChanged={onChanged} variant="signing" /></Suspense>}
-        {group.kind === "signing" && <Suspense fallback={tabPanelFallback}><ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} onChanged={onChanged} canManage={canManageSigning} /></Suspense>}
+        {group.kind === "signing" && !project.member_only_read && <Suspense fallback={tabPanelFallback}><ProjectCustomerInformation projectId={project.project_id} customerId={project.customer_id} onChanged={onChanged} variant="signing" /></Suspense>}
+        {group.kind === "signing" && <Suspense fallback={tabPanelFallback}><ProjectSigningDetails projectId={project.project_id} summary={project.signing_summary} navigate={navigate} onDenied={onDenied} onChanged={onChanged} canManage={canManageSigning} memberOnly={project.member_only_read === true} /></Suspense>}
         {group.kind === "people" ? <Suspense fallback={tabPanelFallback}>
           <ProjectPersonnelPanel project={project} canConfigurePeople={canConfigurePeople} navigate={navigate} onDenied={onDenied} onChanged={onChanged} />
         </Suspense> : group.fields.length > 0 && <dl className="pd-field-grid">

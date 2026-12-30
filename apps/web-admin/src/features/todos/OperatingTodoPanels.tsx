@@ -162,7 +162,7 @@ const todoTypes: Record<string, string> = {
   TRIAL_OUTPUT: '试标产出表',
   OUTPUT_REPAIR: '修复产出来源',
   STARTUP_OUTPUT: '启动产出表',
-  STARTUP_MANAGEMENT: '启动管理表',
+  STARTUP_MANAGEMENT: '补齐项目管理表',
   TRIAL_REVIEW: '试标核对',
   ACCEPTANCE_GROUP_EXCEPTION: '财务交接异常',
   MONTHLY_MAINTENANCE: '月度维护提醒',

@@ -49,6 +49,15 @@ from .cli_commission_ledgers import (
     commissions_cli_write,
     commissions_cli_write_result,
 )
+from .cli_cost_grade_center import (
+    COST_GRADE_CENTER_READ_IDS,
+    COST_GRADE_CENTER_READ_SPECS,
+    COST_GRADE_CENTER_WRITE_IDS,
+    COST_GRADE_CENTER_WRITE_SPECS,
+    cost_grade_center_cli_read,
+    cost_grade_center_cli_write,
+    cost_grade_center_cli_write_result,
+)
 from .cli_foundation import (
     FOUNDATION_READ_IDS,
     FOUNDATION_READ_SPECS,
@@ -330,6 +339,8 @@ ALL_SPECS: tuple[OperationSpec, ...] = (
     + SOCIAL_SECURITY_READ_SPECS
     + SOCIAL_SECURITY_WRITE_SPECS
     + SOCIAL_SECURITY_UPLOAD_SPECS
+    + COST_GRADE_CENTER_READ_SPECS
+    + COST_GRADE_CENTER_WRITE_SPECS
 )
 SPECS_BY_ID = {spec.command_id: spec for spec in ALL_SPECS}
 
@@ -360,6 +371,8 @@ def cli_read(actor, command_id: str, params: dict):
         return commissions_cli_read(actor, command_id, params)
     if command_id in SOCIAL_SECURITY_READ_IDS:
         return social_security_cli_read(actor, command_id, params)
+    if command_id in COST_GRADE_CENTER_READ_IDS:
+        return cost_grade_center_cli_read(actor, command_id, params)
     if command_id == "payroll.cost-grade-rates.list":
         return services.cost_grade_rates(actor, params.get("month"))
     if command_id == "payroll.position-cost.list":
@@ -524,6 +537,8 @@ def cli_write(actor, command_id: str, params: dict):
         return commissions_cli_write(actor, command_id, params)
     if command_id in SOCIAL_SECURITY_WRITE_IDS:
         return social_security_cli_write(actor, command_id, params)
+    if command_id in COST_GRADE_CENTER_WRITE_IDS:
+        return cost_grade_center_cli_write(actor, command_id, params)
     if command_id == "payroll.position-cost.changes.retry":
         out = services.retry_position_cost_change_recalculation(actor, params["change_id"])
         return {"change_id": str(params["change_id"]), "snapshot": out}, out
@@ -545,6 +560,8 @@ def cli_write_result(actor, command_id: str, reference: dict):
         return commissions_cli_write_result(actor, command_id, reference)
     if command_id in SOCIAL_SECURITY_WRITE_IDS:
         return social_security_cli_write_result(actor, command_id, reference)
+    if command_id in COST_GRADE_CENTER_WRITE_IDS:
+        return cost_grade_center_cli_write_result(actor, command_id, reference)
     if command_id == "payroll.position-cost.changes.retry":
         services.list_position_cost_changes(actor, offset=0, limit=1)
         return reference["snapshot"]

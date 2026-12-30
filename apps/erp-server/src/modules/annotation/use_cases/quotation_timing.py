@@ -21,12 +21,12 @@ def needs_trial(project):
     return project.requires_trial
 
 
+def effective_quotes():
+    return ProjectQuote.objects.filter(status="SUCCEEDED", unit_price__gt=0)
+
+
 def effective_quote(project):
-    return (
-        ProjectQuote.objects.filter(project=project, status="SUCCEEDED", unit_price__gt=0)
-        .order_by("-round", "-pk")
-        .first()
-    )
+    return effective_quotes().filter(project=project).order_by("-round", "-pk").first()
 
 
 def require_acceptance_price(project):

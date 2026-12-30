@@ -71,12 +71,14 @@ it("REQ-0039 F01: other pricing methods hide 报价人效 and clear a typed valu
   fireEvent.change(await screen.findByLabelText("报价人效"), { target: { value: "15" } });
   choose("包天");
   await waitFor(() => expect(screen.queryByLabelText("报价人效")).not.toBeInTheDocument());
+  // Check the same form before a successful submission reloads the quotation context.
+  choose("计件");
+  expect(await screen.findByLabelText("报价人效")).toHaveValue("");
+  choose("包天");
   price();
   submit();
   await waitFor(() => expect(post).toHaveBeenCalled());
   expect(post.mock.calls[0][1].body).toMatchObject({ pricing_method: "包天", quoted_efficiency: null });
-  choose("计件");
-  expect(await screen.findByLabelText("报价人效")).toHaveValue("");
 });
 
 it.each(["DRAFT", "RETURNED"] as const)("REQ-0039 F01: switching away and back does not restore the %s efficiency", async (status) => {

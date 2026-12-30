@@ -32,7 +32,7 @@ const changeLayers = [
   ".attendance-change-content > .ant-space-item:has(> .attendance-change-tabs)",
 ];
 
-function MonthChangeStatus({ status }: { status: string }) {
+function MonthChangeStatus({ status, errorCount }: { status: string; errorCount: number }) {
   return (
     <Tag
       color={
@@ -43,7 +43,7 @@ function MonthChangeStatus({ status }: { status: string }) {
             : undefined
       }
     >
-      {monthStatus(status)}
+      {monthStatus(status, errorCount)}
     </Tag>
   );
 }
@@ -168,6 +168,18 @@ function ChangeContent({
       !row.errors.length,
   );
   const errors = change.rows.filter((row) => row.errors.length > 0);
+  const fullReplacement = change.kind === "ONLINE";
+  const previewing = change.status === "PREVIEW";
+  const duplicates = new Map<string, { target: string; employeeNo: string; lines: number[] }>();
+  if (fullReplacement && (previewing || change.status === "FAILED")) {
+    for (const row of errors) {
+      if (!row.errors.includes("duplicate_employee")) continue;
+      const key = `${row.target_kind}:${row.target_id}:${row.employee_no}`;
+      const group = duplicates.get(key);
+      if (group) group.lines.push(row.ordinal);
+      else duplicates.set(key, { target: row.target_name, employeeNo: row.employee_no, lines: [row.ordinal] });
+    }
+  }
   const removed = change.rows.filter((row) => row.action === "REMOVE");
   const rowGroups: Record<string, typeof change.rows> = {
     all: change.rows,
@@ -176,9 +188,9 @@ function ChangeContent({
     errors,
     removed,
   };
-  const fullReplacement = change.kind === "ONLINE";
   const replacementBlocked = change.error_count > 0 || errors.length > 0 || additions.length + updates.length === 0;
-  const previewing = change.status === "PREVIEW";
+  const duplicateBlocked = duplicates.size > 0;
+  const canConfirm = writable && change.can_confirm && !duplicateBlocked;
   const applied = ["APPLIED", "APPROVED"].includes(change.status);
   return (
     <Space orientation="vertical" className="attendance-change-content" style={{ width: "100%" }}>
@@ -186,7 +198,7 @@ function ChangeContent({
       {!inWorkspace && (
         <div className="attendance-change-heading">
           <h2>{previewing ? "校验与变更预览" : "提报详情"}</h2>
-          <MonthChangeStatus status={change.status} />
+          <MonthChangeStatus status={change.status} errorCount={change.error_count} />
         </div>
       )}
       {change.kind === "ONLINE" &&
@@ -251,7 +263,25 @@ function ChangeContent({
           <p>{change.source_url}</p>
         </details>
       )}
-      {change.error_code && (
+      {duplicateBlocked ? (
+        <Alert
+          type="error"
+          showIcon
+          title="出勤重复，整表未提交"
+          description={
+            <>
+              <ul className="attendance-duplicate-lines">
+                {Array.from(duplicates, ([key, group]) => (
+                  <li key={key}>{group.target} · {group.employeeNo} · 第 {group.lines.join("、")} 行</li>
+                ))}
+              </ul>
+              {previewing && change.can_cancel
+                ? "请取消本次提报，修正飞书源表后重新提报。"
+                : "请修正飞书源表后返回重新提报。"}
+            </>
+          }
+        />
+      ) : change.error_code && (
         <Alert type="error" title={monthReason(change.error_code)} />
       )}
       {["QUEUED", "RUNNING"].includes(change.status) && (
@@ -322,7 +352,7 @@ function ChangeContent({
             取消本次提报
           </Button>
         )}
-        {writable && change.can_confirm && (
+        {canConfirm && (
           <Button
             disabled={mutation.pending}
             onClick={() => {
@@ -336,9 +366,9 @@ function ChangeContent({
           </Button>
         )}
       </Space>
-      {fullReplacement && previewing && replacementBlocked && <Alert type="error" title={change.error_count > 0 || errors.length > 0 ? "请修正异常后重试" : "空表不可覆盖"} />}
+      {fullReplacement && previewing && replacementBlocked && !duplicateBlocked && <Alert type="error" title={change.error_count > 0 || errors.length > 0 ? "请修正异常后重试" : "空表不可覆盖"} />}
       {validation && <Alert type="error" title={validation} />}
-      {writable && change.can_confirm && (
+      {canConfirm && (
         <>
           {!fullReplacement && change.error_count > 0 && (
             <Checkbox
@@ -396,7 +426,7 @@ function ChangeContent({
           />}
         </>
       )}
-      {writable && change.can_retry && (
+      {writable && change.can_retry && !duplicateBlocked && (
         <Button
           disabled={mutation.pending}
           loading={mutation.pending}
@@ -481,7 +511,7 @@ export function MonthChangeDetail({
         <DetailPageHeader
           title={state.data?.status === "PREVIEW" ? "校验与变更预览" : "提报详情"}
           back={{ label: "返回出勤提报", onClick: () => navigate(`/attendance${window.location.search}`) }}
-          status={state.data && <MonthChangeStatus status={state.data.status} />}
+          status={state.data && <MonthChangeStatus status={state.data.status} errorCount={state.data.error_count} />}
           actions={<Button onClick={state.reload}>刷新</Button>}
         />
       ) : (

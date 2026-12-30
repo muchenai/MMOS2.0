@@ -27,10 +27,10 @@ export function ProjectSigningCell({ projectId, summary, navigate }: {
   </Button>;
 }
 
-type Props = { projectId: number; summary: Summary | null | undefined; navigate: (path: string) => void; onDenied: (e: Error) => void; onChanged: () => void; canManage?: boolean };
+type Props = { projectId: number; summary: Summary | null | undefined; navigate: (path: string) => void; onDenied: (e: Error) => void; onChanged: () => void; canManage?: boolean; memberOnly?: boolean };
 export function ProjectSigningDetails(props: Props) {
   if (!props.summary) return <p className="pd-empty">暂无签单查看权限，签单资料不可见。</p>;
-  if (!props.summary.required) return null;
+  if (!props.summary.required) return props.memberOnly ? <ProjectSigningStatus summary={props.summary} /> : null;
   return <SigningResource {...props} />;
 }
 function SigningResource({ projectId, navigate, onDenied, onChanged, canManage = true }: Props) {
@@ -42,6 +42,10 @@ function SigningResource({ projectId, navigate, onDenied, onChanged, canManage =
     }
   }, [projectId, onDenied]), { refreshOnPermissionsChanged: true });
   const deny = (error: Error) => { state.deny(error); onDenied(error); };
+  if (state.data?.evidence_restricted) return <section className="pd-signing-panel" aria-label="签单资料">
+    <ProjectSigningStatus summary={state.data} />
+    <SigningFields signing={state.data} memberOnly />
+  </section>;
   return state.data ? <SigningContent key={`${projectId}:${state.data.version}`} signing={state.data} canManage={canManage} navigate={navigate} onDenied={deny} onSaved={() => { refreshTodos(); state.reload(); onChanged(); }} /> : <ResourceState error={state.error} reload={state.reload} />;
 }
 function SigningContent({ signing, canManage, navigate, onDenied, onSaved }: {
@@ -81,13 +85,13 @@ function SigningContent({ signing, canManage, navigate, onDenied, onSaved }: {
     {editing && mayManage && <ProjectSigningEditor signing={signing} onClose={() => setEditing(false)} onSaved={onSaved} onDenied={onDenied} />}
   </section>;
 }
-function SigningFields({ signing }: { signing: Schema["ProjectSigningSnapshot"] }) {
+function SigningFields({ signing, memberOnly }: { signing: Schema["ProjectSigningSnapshot"]; memberOnly?: boolean }) {
   const file = signing.signing_file_id;
   return <dl className="pd-signing-facts">
     <div><dt>AIDP 项目 ID</dt><dd>{signing.aidp_project_id ? <Typography.Text copyable>{signing.aidp_project_id}</Typography.Text> : "—"}</dd></div>
     <div><dt>AIDP 子项目 ID</dt><dd>{signing.aidp_subproject_id ? <Typography.Text copyable>{signing.aidp_subproject_id}</Typography.Text> : "—"}</dd></div>
     <div><dt>确认时间（北京时间）</dt><dd>{signing.signing_confirmed_at ? formatDateTime(signing.signing_confirmed_at) : "—"}</dd></div>
-    <div><dt>签单凭证</dt><dd>{file ? <FilePreviewLink fileId={file} label={signing.signing_file_name || "查看凭证"} /> : "未记录"}</dd></div>
+    {!memberOnly && <div><dt>签单凭证</dt><dd>{file ? <FilePreviewLink fileId={file} label={signing.signing_file_name || "查看凭证"} /> : "未记录"}</dd></div>}
     {signing.remarks && <div className="pd-signing-remarks"><dt>备注</dt><dd>{signing.remarks}</dd></div>}
   </dl>;
 }

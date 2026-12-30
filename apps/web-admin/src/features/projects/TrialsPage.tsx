@@ -112,10 +112,7 @@ function useTrialQuotationResult(canViewQuotation: boolean, navigate: (path: str
     setQuotationNotice(undefined);
     quotationCheck.current?.abort();
     if (result?.result !== "SUCCESS") return;
-    if (result.project_status === "WAITING_START") {
-      navigate('/projects/' + result.project_id + '/startup/MANAGEMENT');
-      return;
-    }
+    if (result.project_status === "WAITING_START" || result.project_status === "OPERATING") return;
     if (!quotationAccess.current) return;
     const controller = new AbortController();
     quotationCheck.current = controller;

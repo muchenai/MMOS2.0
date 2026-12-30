@@ -799,3 +799,143 @@ def retry_position_cost_identity_job(*, kind, identity):
         return retry_position_cost_recalculation(
             change_id=job.change_id, generation=job.generation + 1
         )
+
+
+def list_monthly_label_recalculations(*, status=None, page=1, limit=20):
+    """F09: 列出并同步 MONTHLY_LABEL 类项目成本异步重算任务状态与失败明细。"""
+    from modules.annotation.models import PositionCostRecalculation
+
+    qs = PositionCostRecalculation.objects.filter(kind="MONTHLY_LABEL").order_by(
+        "-created_at", "-pk"
+    )
+    # 同步当前可见范围内的未终态任务状态，确保 FAILED/SUCCEEDED 实时可见
+    recent_ids = list(
+        qs.filter(status__in=["PENDING", "RUNNING", "FAILED"]).values_list("change_id", flat=True)[
+            :200
+        ]
+    )
+    if recent_ids:
+        position_cost_recalculation_status(change_ids=recent_ids)
+
+    if status:
+        qs = qs.filter(status=status)
+    total = qs.count()
+    offset = max(0, (page - 1) * limit)
+    jobs = list(qs.prefetch_related("targets__report", "targets__project")[offset : offset + limit])
+
+    items = []
+    for job in jobs:
+        target_rows = []
+        failed_projects = []
+        for target in job.targets.all():
+            report = target.report
+            if not target.work_item_reconciled:
+                t_status = "FAILED" if target.reconciliation_attempts >= 3 else "PENDING"
+                t_error = "WORK_ITEM_RECONCILIATION_FAILED" if t_status == "FAILED" else ""
+            elif report is None and target.preview_status:
+                t_status = target.preview_status
+                t_error = "PREVIEW_FAILED" if t_status == "FAILED" else ""
+            elif report is not None:
+                t_status = report.calculation_status
+                t_error = report.error_code or ""
+            else:
+                t_status = "SUCCEEDED"
+                t_error = ""
+            if t_status == "FAILED":
+                failed_projects.append(target.project_id)
+            target_rows.append(
+                {
+                    "project_id": target.project_id,
+                    "project_name": target.project.project_name if target.project_id else "",
+                    "week_start": target.week_start.isoformat(),
+                    "report_id": target.report_id,
+                    "status": t_status,
+                    "error_code": t_error,
+                }
+            )
+        items.append(
+            {
+                "change_id": str(job.change_id),
+                "status": job.status,
+                "generation": job.generation,
+                "error_code": job.error_code or "",
+                "affected_project_ids": sorted({t["project_id"] for t in target_rows}),
+                "failed_project_ids": sorted(set(failed_projects)),
+                "saved_report_count": int(job.summary.get("saved_report_count", 0)),
+                "unsubmitted_week_count": int(job.summary.get("unsubmitted_week_count", 0)),
+                "targets": target_rows,
+                "created_at": job.created_at.isoformat(),
+                "updated_at": job.updated_at.isoformat(),
+            }
+        )
+    return {"total": total, "page": page, "limit": limit, "items": items}
+
+
+def retry_monthly_label_recalculation(*, change_id):
+    """F09 (AC18): 幂等重试 MONTHLY_LABEL 项目成本重算任务，保留失败期间上次成功汇总。"""
+    from django.db import transaction
+    from ninja.errors import HttpError
+
+    from modules.annotation.models import PositionCostRecalculation
+
+    from .december_previews import schedule_december_preview
+    from .recalculation import schedule_operating_report_recalculation
+
+    with transaction.atomic():
+        job = (
+            PositionCostRecalculation.objects.select_for_update()
+            .filter(change_id=change_id, kind="MONTHLY_LABEL")
+            .first()
+        )
+        if job is None:
+            raise HttpError(404, "未找到对应的成本级别重算任务")
+        # 先从最新 target/report 刷新一次状态，避免陈旧缓存阻断真实失败项重试
+        position_cost_recalculation_status(change_ids=[job.change_id])
+        job.refresh_from_db()
+        if job.status not in {"FAILED", "PENDING", "RUNNING"}:
+            raise HttpError(409, "该重算任务已完成，无需重试")
+
+        job.targets.filter(work_item_reconciled=False).update(reconciliation_attempts=0)
+        job.generation += 1
+        job.status = "PENDING" if job.targets.exists() else "SUCCEEDED"
+        job.error_code = ""
+        job.save(update_fields=["generation", "status", "error_code", "updated_at"])
+
+        preview_target_ids = list(
+            job.targets.filter(report__isnull=True, preview_status="FAILED").values_list(
+                "pk", flat=True
+            )
+        )
+        if preview_target_ids:
+            job.targets.filter(pk__in=preview_target_ids).update(preview_status="PENDING")
+            for target_pk in preview_target_ids:
+                transaction.on_commit(lambda pk=target_pk: schedule_december_preview(pk))
+
+        report_ids = list(
+            job.targets.filter(report__isnull=False)
+            .order_by("report_id")
+            .values_list("report_id", flat=True)
+        )
+        reports = (
+            OperatingWeeklyReport.objects.select_for_update()
+            .filter(pk__in=report_ids)
+            .order_by("pk")
+        )
+        for report in reports:
+            if report.calculation_status == "FAILED" or (
+                report.calculation_status == "SUCCEEDED"
+                and report.calculation_version != report.desired_version
+            ):
+                report.calculation_status = "PENDING"
+                report.error_code = ""
+                report.save(update_fields=["calculation_status", "error_code"])
+            if report.calculation_status == "PENDING":
+                transaction.on_commit(
+                    lambda pk=report.pk: schedule_operating_report_recalculation(pk)
+                )
+    return {
+        "change_id": str(job.change_id),
+        "status": job.status,
+        "generation": job.generation,
+        "error_code": "",
+    }

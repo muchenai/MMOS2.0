@@ -1054,9 +1054,7 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
         project_id = params["project_id"]
         if lock:
             project_for_actor(actor, project_id, lock=True)
-        current = services.project_member_permissions(actor, project_id)
-        if current["version"] != params["version"]:
-            raise HttpError(409, "项目成员权限版本已过期")
+        current = services.project_member_permissions(actor, project_id, proposed=params)
         bindings = {
             "result_reference": {"project_id": project_id},
             "project_id": project_id,

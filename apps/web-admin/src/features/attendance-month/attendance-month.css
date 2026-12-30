@@ -15,6 +15,13 @@
   font-size: 13px;
   color: var(--mmos-muted);
 }
+.attendance-duplicate-lines {
+  max-height: 200px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+  padding-inline-start: 20px;
+}
 .attendance-preview-actions {
   justify-content: flex-end;
   width: 100%;

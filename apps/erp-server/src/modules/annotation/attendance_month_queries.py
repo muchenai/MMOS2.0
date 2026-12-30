@@ -237,6 +237,14 @@ def visible_effectives(actor, month=None):
         return query
     if scope not in {"all", "self"} or not person:
         return query.none()
+    pa_projects = ProjectRoleAssignment.objects.filter(person_id=person, role="PA").values(
+        "project_id"
+    )
+    return _responsible_effectives(query, pa_projects, person=person)
+
+
+def _responsible_effectives(query, project_ids, *, person=None):
+    """Apply current responsibility and recorded monthly tenure before aggregating."""
     responsibility = (
         AttendanceResponsibility.objects.filter(
             owner_pm_id=OuterRef("month__owner_pm_id"),
@@ -249,24 +257,25 @@ def visible_effectives(actor, month=None):
             | Q(department_id=OuterRef("department_id"), department__isnull=False)
         )
     )
-    delegated = responsibility.filter(pa_delegates=person)
-
-    query = query.alias(_responsible=Exists(responsibility), _delegated=Exists(delegated))
-    pa_projects = ProjectRoleAssignment.objects.filter(person_id=person, role="PA").values(
-        "project_id"
-    )
-    former_pm = _former_pm_effectives(query, person, pa_projects)
+    assignment = Q(project_id__in=project_ids)
+    query = query.alias(_responsible=Exists(responsibility))
+    visible = assignment
+    if person is not None:
+        assignment |= Q(month__owner_pm_id=person)
+        query = query.alias(_delegated=Exists(responsibility.filter(pa_delegates=person)))
+        visible = assignment | Q(_delegated=True)
+    former_pm = _former_pm_effectives(query, assignment)
     return query.filter(
         Q(project__pm_id=F("month__owner_pm_id")) | Q(_responsible=True) | former_pm
-    ).filter(Q(month__owner_pm_id=person) | Q(project_id__in=pa_projects) | Q(_delegated=True))
+    ).filter(visible)
 
 
-def _former_pm_effectives(query, person, pa_projects):
-    """前任 PM 在自己任期覆盖月份里提交的项目记录：负责人本人和该项目 PA 可见。"""
+def _former_pm_effectives(query, assignment):
+    """前任 PM 的记录仅在其任期覆盖的月份内对已获权的读者可见。"""
     triples = set(
         query.filter(project__isnull=False)
         .filter(Q(project__pm_id__isnull=True) | ~Q(project__pm_id=F("month__owner_pm_id")))
-        .filter(Q(month__owner_pm_id=person) | Q(project_id__in=pa_projects))
+        .filter(assignment)
         .values_list("month__owner_pm_id", "project_id", "month__month")
         .distinct()
     )
@@ -300,6 +309,44 @@ def totals(rows):
         **{key: str(value) if known[key] else None for key, value in sums.items()},
         "total_days": str(sum(sums.values())) if sum(known.values()) else None,
         "missing_count": missing,
+    }
+
+
+def project_member_attendance(actor, project_id, month, *, offset=0, limit=20):
+    """A project grant never opens the PM's whole month, source rows or submission rights."""
+    from .use_cases.access import project_for_actor
+    from .use_cases.project_read_authorization import ProjectReadAuthorization
+
+    auth = ProjectReadAuthorization(actor)
+    project = project_for_actor(actor, project_id, include_members=True, authorization=auth)
+    if "monthly_attendance_read" not in auth.member_permissions_for_project(actor, project_id):
+        raise PermissionDenied
+    offset, limit = pagination({"offset": offset, "limit": limit})
+    query = AttendanceMonthEffective.objects.filter(
+        project=project, month__month=month_value(month), is_removed=False
+    )
+    rows = _responsible_effectives(query, [project_id])
+    amounts = list(rows.only("project_id", "values"))
+    summary = totals(amounts)
+    page = (
+        rows.select_related("row")
+        .only("row__name", "row__role", "values", "effective_at")
+        .order_by("person_id", "pk")[offset : offset + limit]
+    )
+    return {
+        "count": len(amounts),
+        "total_days": summary["total_days"],
+        "missing_count": summary["missing_count"],
+        "items": [
+            {
+                "id": row.pk,
+                "name": row.row.name,
+                "role": row.row.role,
+                "attendance_days": row.values.get("attendance_days"),
+                "effective_at": row.effective_at,
+            }
+            for row in page
+        ],
     }
 
 

@@ -393,21 +393,23 @@ def _validate(actor, item):
     require_customer_operation(reviewer, "edit_customer", require_view=True)
     action = item["action"]
     if action == "create_subject_from_source":
-        from modules.iam.services import finance_field_access
+        from modules.iam.services import require_finance_fields, require_finance_workspace
 
+        # Importing historical billing facts retains the finance gate for both reviewers.
         for person in (actor, reviewer):
-            access = finance_field_access(person, "customer")
-            if any(
-                access[field]["read"] != "full"
-                for field in (
+            require_finance_fields(
+                person,
+                "customer",
+                (
                     "customer_full_name",
                     "taxpayer_id",
                     "invoice_project_name",
                     "tax_classification_code",
                     "payment_terms_days",
-                )
-            ):
-                raise PermissionDenied
+                ),
+                action="view",
+                context=require_finance_workspace(person),
+            )
         if (
             not isinstance(row, models.Customer)
             or not row.customer_full_name.strip()

@@ -116,6 +116,7 @@ from .settlement_schemas import (
     SettlementReceivablePage,
     SettlementReceivableSummary,
 )
+from .use_cases.settlement_scope import project_scoped_settlements
 
 _PREFIX = "/api/v1/annotation-projects/"
 _SHORT_KEY_SCHEMA = {**IDEMPOTENCY_KEY_SCHEMA, "maxLength": 64}
@@ -1470,6 +1471,7 @@ def operations() -> tuple[OperationSpec, ...]:
 # ---------------------------------------------------------------------------
 
 
+@project_scoped_settlements()
 def cli_read(actor, command_id: str, params: dict):
     from . import services
 
@@ -1817,6 +1819,7 @@ def _authorize_billing_plan(actor, command_id, params, members, *, shows_amount)
         require_finance_fields(actor, "invoice", fields, action="view", owner_person_id=owner)
 
 
+@project_scoped_settlements()
 def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = False):
     from . import services
     from .models import (
@@ -2222,6 +2225,7 @@ def sensitive_prepare(actor, command_id: str, params: dict):
     )
 
 
+@project_scoped_settlements()
 def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dict, impact: dict):
     from . import services
     from .use_cases.banking.access import require_bank_action
@@ -2285,6 +2289,7 @@ def sensitive_authorize_plan(actor, command_id: str, params: dict, bindings: dic
 
 
 @transaction.atomic
+@project_scoped_settlements()
 def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepared):
     from . import services
 
@@ -2413,6 +2418,7 @@ def sensitive_execute(actor, command_id: str, params: dict, *, key: str, prepare
     raise ValueError(f"Unknown finance-extra sensitive execute: {command_id}")
 
 
+@project_scoped_settlements()
 def sensitive_result(actor, command_id: str, reference: dict):
     from . import services
     from .models import BankImportBatch, BankReconciliation, BankTransfer, BankTransferIntent

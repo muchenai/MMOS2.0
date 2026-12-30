@@ -7,7 +7,8 @@ import { hasBusinessAccess } from "../projects/permissions";
 export function financeHomeAccess(capabilities: Capabilities) {
   const finance = financeAllowed(capabilities);
   const operation = (code: string) => finance && capabilities.operations?.[code] === true;
-  const ledger = (code: string) => finance && hasBusinessAccess(capabilities, "annotation.view_project") && hasBusinessAccess(capabilities, code);
+  // 开票、回款台账不再要求查看项目（2026-12-28 产品口径）。
+  const ledger = (code: string) => finance && hasBusinessAccess(capabilities, code);
   return {
     journal: operation("annotation.view_cash_journal"),
     // Balances only appear inside the journal analysis, so they never open the home alone.

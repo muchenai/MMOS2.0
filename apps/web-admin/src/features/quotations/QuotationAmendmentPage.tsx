@@ -8,6 +8,7 @@ import { useMutation, useResource } from "../projects/useResource";
 import { pricingMethods, safeLink } from "../projects/fieldDefinitions";
 import { ControlledFileUpload } from "../../shared/components/ControlledFileUpload";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
+import { formatUnitPrice } from "../../shared/presentation/formatUnitPrice";
 import { refreshTodos } from "../todos/api";
 import { amendmentApi } from "./amendmentApi";
 import { AmendmentComparison } from "./QuotationAmendmentReview";
@@ -79,12 +80,13 @@ function AmendmentForm({ context, onDenied, refreshBase, refreshing, navigate }:
       catch (e) { if (e instanceof ApiError && e.status === 409) { invalidate(); refreshBase(); } throw e; }
     }, row => { refreshTodos(); navigate(`/quotations/${quote.project_id}/amendments/${row.id}`, { replace: true }); });
   }
-  return <><Typography.Title level={3}>{quote.project_name}</Typography.Title><p className="quotation-entry-project">{quote.project_code} · 单价 {quote.unit_price} CNY</p>
+  const initialUnitPrice = quote.unit_price == null || String(quote.unit_price).trim() === "" ? "" : formatUnitPrice(quote.unit_price);
+  return <><Typography.Title level={3}>{quote.project_name}</Typography.Title><p className="quotation-entry-project">{quote.project_code} · 单价 {formatUnitPrice(quote.unit_price)} CNY</p>
     <QuotationPolicyNotice policy={caps.submission_policy} />
     {context.pending_amendment_id && <Alert type="info" showIcon title="已有待审核修改，当前有效报价保持不变。" action={<Button onClick={() => navigate(`/quotations/${quote.project_id}/amendments/${context.pending_amendment_id}`)}>查看待审修改</Button>} />}
     {!writable ? <Alert type="info" showIcon title="当前报价不可修改，仅展示有效报价。" /> : <>
       <Alert type="info" showIcon title={caps.can_apply ? "保存后立即生效，原签单及票款保留。" : "审核通过后生效。"} />
-      <Form form={form} layout="vertical" disabled={mutation.pending || uploading || refreshing} onValuesChange={invalidate} initialValues={{ pricing_method: quote.pricing_method, unit_price: quote.unit_price, project_plan: quote.project_plan, theoretical_output: quote.theoretical_output, profit_url: quote.profit_url, reason: "" }}>
+      <Form form={form} layout="vertical" disabled={mutation.pending || uploading || refreshing} onValuesChange={invalidate} initialValues={{ pricing_method: quote.pricing_method, unit_price: initialUnitPrice, project_plan: quote.project_plan, theoretical_output: quote.theoretical_output, profit_url: quote.profit_url, reason: "" }}>
         <section className="stage-detail-section"><h2>拟修改报价</h2><div className="quotation-form-grid">
           <Form.Item name="pricing_method" label="拟修改计价方式" rules={[{ required: true, message: "请选择计价方式" }]}><Select options={pricingMethods.map(value => ({ value, label: value }))} /></Form.Item>
           <Form.Item name="unit_price" label="拟修改单价" extra="CNY，最多六位小数" rules={[{ validator: (_, v: unknown) => /^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(String(v)) && /[1-9]/.test(String(v)) ? Promise.resolve() : Promise.reject(new Error("单价须为正数，最多六位小数、十二位整数")) }]}><InputNumber stringMode controls={false} style={{ width: "100%" }} /></Form.Item>

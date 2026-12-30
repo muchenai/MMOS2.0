@@ -132,11 +132,51 @@ it.each(["BANK_RECEIPT", "INTERNAL_TRANSFER"])("reverses only the selected %s al
   };
   render(<AppProviders><ReceiptRecordPage id={3} capabilities={canRelease} navigate={vi.fn()} /></AppProviders>);
   fireEvent.click(await screen.findByRole("button", { name: "冲 销" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "冲销回款核销" }));
+  if (source === "INTERNAL_TRANSFER") {
+    expect(dialog.getByText(/仅释放本次核销金额.*原银行收入和转预收关系保留/)).toBeInTheDocument();
+    expect(dialog.queryByText(/日记账里的这笔业务关联同步解除/)).not.toBeInTheDocument();
+  } else {
+    expect(dialog.getByText(/日记账里的这笔业务关联同步解除/)).toBeInTheDocument();
+  }
   fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "报价调减" } });
   fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/reversal" } });
   fireEvent.click(screen.getByText("确认冲销"));
   await waitFor(() => expect(post).toHaveBeenCalledWith(
     "/api/v1/annotation-projects/settlement/allocations/{allocation_id}/reverse",
     expect.objectContaining({ params: { path: { allocation_id: 84 } }, body: expect.objectContaining({ version: 3 }) }),
+  ));
+});
+
+it("opens the invoice reversal confirmation dialog from invoice detail with invoice facts and danger styling", async () => {
+  const reversibleInvoice = { ...invoice, can_reverse: true };
+  get.mockResolvedValue(ok(reversibleInvoice));
+  post.mockResolvedValue(ok({ ...reversibleInvoice, status: "REVERSED", can_reverse: false }));
+  const canReverse = {
+    ...capabilities,
+    finance_access: true,
+    operations: { ...capabilities.operations, "annotation.reverse_settlement_invoice": true },
+  };
+  render(<AppProviders><InvoiceRecordPage id={9} capabilities={canReverse} navigate={vi.fn()} /></AppProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "冲 销" }));
+  const dialog = await screen.findByRole("dialog", { name: "确认冲销发票" });
+  expect(dialog.querySelector(".reverse-invoice-risk-alert")).toHaveClass("ant-alert-error");
+  expect(within(dialog).getByText("SYNTHETIC-INV9")).toBeInTheDocument();
+  expect(within(dialog).getByText("10.00")).toBeInTheDocument();
+  expect(within(dialog).getByText("合成验收项目")).toBeInTheDocument();
+  expect(within(dialog).getByText(/不可恢复.*应收.*退回/)).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "确认冲销" })).toHaveClass("ant-btn-dangerous");
+  expect(within(dialog).getByLabelText("冲销原因")).toHaveAttribute("placeholder", expect.stringContaining("冲销原因"));
+  expect(within(dialog).getByLabelText("冲销凭证链接")).toHaveAttribute("placeholder", expect.stringContaining("https://"));
+
+  fireEvent.change(within(dialog).getByLabelText("冲销原因"), { target: { value: "开票抬头错误" } });
+  fireEvent.change(within(dialog).getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/invoice-reversal" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "确认冲销" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(
+    "/api/v1/annotation-projects/settlement/invoices/{invoice_id}/reverse",
+    expect.objectContaining({
+      params: { path: { invoice_id: 9 } },
+      body: { version: 2, reason: "开票抬头错误", evidence_url: "https://example.com/invoice-reversal" },
+    }),
   ));
 });

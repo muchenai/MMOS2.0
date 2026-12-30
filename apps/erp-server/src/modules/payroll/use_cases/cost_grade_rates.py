@@ -145,6 +145,7 @@ def set_cost_grade_rate(actor, label, *, month, daily_rate, expected_version):
         current = timeline.create(
             label=label, month=selected, daily_rate=amount, manually_maintained=True
         )
+    recalculation_id = None
     if amount != previous_rate:
         until = (
             timeline.filter(month__gt=selected)
@@ -152,13 +153,16 @@ def set_cost_grade_rate(actor, label, *, month, daily_rate, expected_version):
             .values_list("month", flat=True)
             .first()
         )
-        invalidate_grade_costs(label, selected, until)
+        impact = invalidate_grade_costs(label, selected, until)
+        if isinstance(impact, dict):
+            recalculation_id = impact.get("recalculation_id")
     change = CostGradeRateChange.objects.create(
         actor=actor,
         rate=current,
         daily_rate=amount,
         previous_month=previous_month,
         previous_rate=previous_rate,
+        recalculation_id=recalculation_id,
     )
     record_business_operation(
         actor=actor,
@@ -170,6 +174,7 @@ def set_cost_grade_rate(actor, label, *, month, daily_rate, expected_version):
             "label": label,
             "effective_month": selected,
             "version": current.version,
+            "recalculation_id": str(recalculation_id) if recalculation_id else None,
         },
     )
     return cost_grade_rates(actor, month)

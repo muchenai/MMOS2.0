@@ -26,7 +26,7 @@ function LinkForm({ kind, detail, projectId, onChanged, onDenied, focus = false 
       input.current?.input?.scrollIntoView?.({ block: "center" });
     }
   }, [focus]);
-  return <Form name={`startup-${projectId}-${kind}`} layout="vertical" initialValues={{ url: detail.links[kind]?.url ?? "" }}
+  return <Form name={`startup-${projectId}-${kind}`} layout="vertical" initialValues={{ url: detail.management_document_url || detail.links[kind]?.url || "" }}
     onFinish={({ url }: { url: string }) => {
       const cleaned = url.trim();
       if (!command.current || command.current.url !== cleaned) command.current = { url: cleaned, key: createIdempotencyKey() };
@@ -56,12 +56,11 @@ export function ProjectStartup({ projectId, projectCode, projectName, onChanged,
   const denied = (error: Error) => { state.deny(error); onDenied(error); };
   return <Card title="启动资料" size="small" style={{ marginBottom: 16 }}>
     <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-      {detail.project_status === "WAITING_START" && <Typography.Text>{detail.quotation_deferred ? (detail.has_effective_quote ? "报价已生效" : "待补报价 · 验收前补齐") : "报价与启动资料齐全后自动启动"}</Typography.Text>}
+      {detail.project_status === "WAITING_START" && <Typography.Text>{detail.quotation_deferred ? (detail.has_effective_quote ? "报价已生效" : "待补报价 · 验收前补齐") : "报价生效且产出表校验通过后自动启动"}</Typography.Text>}
       {detail.progression_status === "FAILED" && <Alert type="warning" showIcon title="资料已保存，流程更新未完成" description="无需重新填写资料，可重试更新。" />}
       {repair.error && <Alert type="error" title={repair.error.message} />}
-      {detail.progression_status === "FAILED" && (detail.can_retry || detail.can_submit) && <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), changed)}>重试更新</Button>}
+      {detail.progression_status === "FAILED" && detail.can_retry && <Button loading={repair.pending} onClick={() => void repair.run(() => startupApi.retry(projectId), changed)}>重试更新</Button>}
       {detail.project_status === "WAITING_START" && detail.missing_conditions.length > 0 && <Typography.Text type="secondary">待完成：{detail.missing_conditions.map(key => conditionLabels[key] ?? key).join("、")}</Typography.Text>}
-      {!detail.can_submit && <Typography.Text type="secondary">由项目所属PM提交启动资料</Typography.Text>}
       {(["MANAGEMENT"] as const).map(kind => detail.can_submit_management
         ? <LinkForm key={`${kind}:${detail.links[kind]?.url ?? ""}`} kind={kind} focus={kind === focusKind} detail={detail} projectId={projectId} onChanged={changed} onDenied={denied} />
         : <div key={kind}>{detail.links[kind]

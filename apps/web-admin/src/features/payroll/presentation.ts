@@ -38,6 +38,7 @@ export const VERSION_STATUS_META: Record<string, { label: string; color: string 
 
 export const COST_SOURCE_LABELS: Record<string, string> = {
   AUTO_STANDARD: '按公司标准自动定级',
+  MANUAL_OVERRIDE: '人工补填/纠错',
   SPECIAL_PLAN: '特殊成本方案优先',
   SPECIAL_PLAN_EXPIRED: '特殊方案到期回退常规标准',
 };

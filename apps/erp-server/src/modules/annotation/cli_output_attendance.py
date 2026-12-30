@@ -62,7 +62,7 @@ from .attendance_month_write_schemas import (
     AttendanceMonthRetryInput,
     AttendanceMonthVersionInput,
 )
-from .attendance_schemas import AttendanceEffectivePage
+from .attendance_schemas import AttendanceEffectivePage, ProjectMemberAttendancePage
 from .metric_people import PersonScope
 from .output_person_type_reclassification_schemas import (
     OutputPersonTypeApplyOut,
@@ -292,9 +292,12 @@ OutputPersonTypeConfirmCliInput = strict_input_from(
 # ---------------------------------------------------------------------------
 
 
-class AttendanceProjectEffectiveInput(OffsetPageInput):
+class ProjectMemberAttendanceInput(OffsetPageInput):
     project_id: PositiveId
     month: Annotated[str, Field(pattern=r"^\d{4}-\d{2}$")]
+
+
+class AttendanceProjectEffectiveInput(ProjectMemberAttendanceInput):
     person_key: Annotated[str, Field(max_length=200)] = ""
     role: Annotated[str, Field(max_length=64)] = ""
     person_scope: PersonScope | None = None
@@ -647,7 +650,16 @@ READ_SPECS: tuple[OperationSpec, ...] = (
         group="output",
         title_zh="读取可重分类人员类型的项目",
     ),
-    # Attendance reads (15)
+    # Attendance reads
+    read_spec(
+        "attendance.project.member",
+        "attendance:read",
+        ProjectMemberAttendanceInput,
+        paged_output(ProjectMemberAttendancePage),
+        f"GET {_PREFIX}projects/{{project_id}}/member-attendance",
+        group="attendance",
+        title_zh="按项目成员权限查看月度出勤",
+    ),
     read_spec(
         "attendance.project.effective",
         "attendance:read",
@@ -1190,6 +1202,8 @@ def cli_read(actor, command_id: str, params: dict):
         )
 
     # Attendance reads
+    if command_id == "attendance.project.member":
+        return with_pagination(services.project_member_attendance(actor, **params), params)
     if command_id == "attendance.project.effective":
         data = dict(params)
         project_id = data.pop("project_id")
@@ -1457,6 +1471,10 @@ def sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = Fals
             detail = services.attendance_month_change_detail(actor, change_id)
         if detail["version"] != params["version"]:
             raise HttpError(409, "出勤变更版本已过期")
+        if command_id == "attendance.month-change.confirm" and any(
+            "duplicate_employee" in row["errors"] for row in detail["rows"]
+        ):
+            raise HttpError(422, "出勤重复，修正源表后请重新提报")
         bindings = {
             "result_reference": {"change_id": change_id},
             "change_id": change_id,

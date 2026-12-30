@@ -13,7 +13,7 @@ MONTHLY_COST_ISSUES = {LABEL_MISSING, RATE_MISSING, LAST_SUCCESS, ARCHIVE_MISSIN
 
 
 def read_monthly_pricing(facts):
-    from modules.hr.services import monthly_cost_labels
+    from modules.hr.services import effective_monthly_cost_labels_for_pricing
     from modules.payroll.services import monthly_cost_rates
 
     by_month = defaultdict(set)
@@ -27,7 +27,9 @@ def read_monthly_pricing(facts):
         ids = sorted(people)
         assignments = {}
         for offset in range(0, len(ids), 5000):
-            assignments.update(monthly_cost_labels(ids[offset : offset + 5000], month))
+            assignments.update(
+                effective_monthly_cost_labels_for_pricing(ids[offset : offset + 5000], month)
+            )
         pricing[month] = assignments, monthly_cost_rates(month)
     return pricing
 

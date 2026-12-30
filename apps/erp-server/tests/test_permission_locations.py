@@ -60,6 +60,19 @@ def test_menu_entry_conditions_reference_grantable_permissions():
                 assert definition.integration_status == "integrated", (page.key, code)
 
 
+def test_customer_entry_and_field_dependencies_are_independent_of_finance():
+    items = items_by_code()
+    assert ("annotation.view_customers",) in PAGES["customers"].entry
+    assert ("annotation.create_customer",) in PAGES["customers"].entry
+    assert items["iam.fin_customer_customer_name_edit"]["dependencies"] == [
+        "iam.fin_customer_customer_name_view"
+    ]
+    for code, (field, _) in FINANCE_PERMISSION_FIELDS.items():
+        assert ("iam.access_finance" in items[code]["dependencies"]) == (
+            field.resource != "customer"
+        )
+
+
 def test_project_people_menu_accepts_either_directory_or_scheduling_access():
     page = PAGES["project_people"]
     assert set(page.entry) == {
@@ -70,12 +83,32 @@ def test_project_people_menu_accepts_either_directory_or_scheduling_access():
     assert "project_people" in items_by_code()["annotation.view_project"]["also_on_pages"]
 
 
+def test_company_tab_is_an_entry_to_organization_maintenance():
+    items = items_by_code()
+    assert ("organization.view_companies",) in PAGES["organization"].entry
+    assert items["organization.view_companies"]["kind"] == "entry"
+    assert items["organization.view_companies"]["page_area"] == "公司"
+    for code in ("organization.edit_company", "organization.set_company_status"):
+        assert items[code]["page_key"] == "organization"
+        assert items[code]["kind"] == "operation"
+
+
+def test_person_link_permission_does_not_claim_a_removed_page_button():
+    item = items_by_code()["iam.manage_person_links"]
+    assert item["page_key"] == "people"
+    assert item["page_area"].startswith("无页面按钮")
+    for name in ("查看同步批次", "生成同步预览", "维护飞书映射", "编辑人员资料"):
+        assert name in item["description"]
+
+
 def test_kinds_separate_fields_gates_delegations_and_scope_extensions():
     items = items_by_code()
     kinds = Counter(item["kind"] for item in items.values())
     assert kinds["field"] == len(FINANCE_PERMISSION_FIELDS)
-    # 2.14.0 adds the PM-delegable project training assessment (training_assess).
-    assert kinds["delegation"] == 13
+    assert kinds["delegation"] == 12
+    assert items["annotation.delegate_project_member_management_link"]["kind"] == "delegation"
+    assert "annotation.delegate_project_member_trial_pass" not in items
+    assert "annotation.delegate_project_member_trial_fail" not in items
     assert items["annotation.delegate_project_member_training_assess"]["kind"] == "delegation"
     assert [c for c, i in items.items() if i["kind"] == "module_gate"] == ["iam.access_finance"]
     assert {c for c, i in items.items() if i["kind"] == "scope_extension"} == {
@@ -157,7 +190,7 @@ def test_finance_fields_carry_backend_labels_for_every_resource():
 
 def test_descriptions_moved_from_frontend_overlay_are_served():
     items = items_by_code()
-    assert len(DESCRIPTIONS) == 83
+    assert len(DESCRIPTIONS) == 87
     assert items["payroll.confirm_statutory_imports"]["page_key"] == "monthly_salary_trial"
     assert items["payroll.view_monthly_salary_trial"]["page_key"] == "monthly_salary_trial"
     assert items["hr.record_renewal_salary"]["page_key"] == "renewals"

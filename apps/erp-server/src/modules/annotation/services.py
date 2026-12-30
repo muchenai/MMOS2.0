@@ -1,5 +1,6 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
+from .attendance_month_queries import project_member_attendance
 from .attendance_queries import effective_project_attendance
 from .cli import cli_operations as cli_operations
 from .cli import cli_read as cli_read
@@ -460,6 +461,7 @@ __all__ = [
     "update_project",
     "project_member_permissions",
     "update_project_member_permissions",
+    "member_delegation_assignment",
     "member_project_ids",
     "trial_detail",
     "trial_readable_project_ids",
@@ -629,16 +631,22 @@ def person_project_manager_history(actor, person):
     return execute(actor, person)
 
 
-def project_member_permissions(actor, project_id):
+def project_member_permissions(actor, project_id, *, proposed=None):
     from .use_cases.member_permissions import project_member_permissions as execute
 
-    return execute(actor, project_id)
+    return execute(actor, project_id, proposed=proposed)
 
 
 def update_project_member_permissions(actor, project_id, payload):
     from .use_cases.member_permissions import update_project_member_permissions as execute
 
     return execute(actor, project_id, payload)
+
+
+def member_delegation_assignment(actor, project_id, person_id, key):
+    from .use_cases.member_permissions import member_delegation_assignment as execute
+
+    return execute(actor, project_id, person_id, key)
 
 
 def member_project_ids(actor, key):
@@ -863,7 +871,7 @@ def recover_output_notifications(*, stale_seconds=300, limit=100):
     return execute(stale_seconds=stale_seconds, limit=limit)
 
 
-__all__ += ["effective_project_attendance"]
+__all__ += ["effective_project_attendance", "project_member_attendance"]
 
 
 __all__ += [
@@ -1568,6 +1576,8 @@ __all__ += [
     "invalidate_position_cost_mapping",
     "invalidate_legacy_position_cost_snapshots",
     "retry_position_cost_identity_job",
+    "list_monthly_label_recalculations",
+    "retry_monthly_label_recalculation",
 ]
 
 
@@ -1577,6 +1587,22 @@ def retry_position_cost_identity_job(*, kind, identity):
     )
 
     return execute(kind=kind, identity=identity)
+
+
+def list_monthly_label_recalculations(*, status=None, page=1, limit=20):
+    from .use_cases.operations.position_cost_impact import (
+        list_monthly_label_recalculations as execute,
+    )
+
+    return execute(status=status, page=page, limit=limit)
+
+
+def retry_monthly_label_recalculation(*, change_id):
+    from .use_cases.operations.position_cost_impact import (
+        retry_monthly_label_recalculation as execute,
+    )
+
+    return execute(change_id=change_id)
 
 
 def apply_contract_sync_row(*args, **kwargs):

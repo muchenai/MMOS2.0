@@ -96,6 +96,7 @@ V1_ADDITIONS = {
         "manager_name_snapshot",
     },
     "ProjectQuote": {
+        "quoted_efficiency",
         "is_deferred_completion",
         "source",
         "source_application",
@@ -164,6 +165,7 @@ V1_ADDITIONS = {
         "version",
     },
     "Project": {
+        "quoted_efficiency",
         "requires_trial",
         "quotation_timing",
         "company",
@@ -514,7 +516,9 @@ def test_renewal_discovery_key_matches_additive_migration_contract():
             "0144_project_member_permission_revision",
             {"member_permission_revision"},
         ),
-        ("annotation", "Project", "0173_project_lifecycle_219", {"status"}),
+        ("annotation", "Project", "0178_retire_trial_failure_confirmation", {"status"}),
+        ("annotation", "Project", "0177_quoted_efficiency", {"quoted_efficiency"}),
+        ("annotation", "ProjectQuote", "0177_quoted_efficiency", {"quoted_efficiency"}),
         (
             "annotation",
             "Project",
@@ -598,7 +602,7 @@ def test_approved_fields_match_migration_contract(
     migration = import_module(f"modules.{app_label}.migrations.{migration_name}").Migration
     operation_type = (
         migrations.AlterField
-        if migration_name == "0173_project_lifecycle_219" and field_names == {"status"}
+        if migration_name == "0178_retire_trial_failure_confirmation"
         else migrations.AddField
     )
     declared = {

@@ -832,10 +832,11 @@ def test_shared_cash_correction_requires_all_source_projects(finance, debts, set
     debts[0].project.save(update_fields=["pm"])
     grant_finance(person, "cash", "invoice", "receipt", "receivable")
     grant_operation(person, "annotation.view_project", "self")
+    for code in ("view_cash_journal", "allocate_cash_entry", "correct_cash_entry"):
+        grant_operation(person, "annotation." + code)
+    # Ledger permissions no longer intersect 查看项目 (FIN-019): the second source project is
+    # out of reach because the settlement scope itself is limited to the actor's project.
     for code in (
-        "view_cash_journal",
-        "allocate_cash_entry",
-        "correct_cash_entry",
         "view_settlement_invoice",
         "view_settlement_receivable",
         "view_settlement_receipt",
@@ -844,7 +845,7 @@ def test_shared_cash_correction_requires_all_source_projects(finance, debts, set
         "reverse_settlement_receipt",
         "reverse_settlement_allocation",
     ):
-        grant_operation(person, "annotation." + code)
+        grant_operation(person, "annotation." + code, "self")
     with pytest.raises((PermissionDenied, Http404)):
         services.cash_correct_entry(
             actor,

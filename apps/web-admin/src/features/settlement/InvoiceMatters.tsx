@@ -7,6 +7,7 @@ import { canReadField, canSearchInvoiceFields, financialResponse, type FieldAcce
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { financePageFromParams, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
+import { formatAmount } from "../../shared/presentation/formatAmount";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ApiError, result, type Schema } from "../projects/api";
 import { companyLabel } from "../projects/customerContactDefinitions";
@@ -18,6 +19,7 @@ type Status = NonNullable<Matter["status"]>;
 const labels: Record<Status, string> = { PENDING: "待开票", PROCESSING: "处理中", COMPLETED: "已完成", NEEDS_INFO: "需补充资料", CANCELLED: "已取消" };
 const sourceLabels = { APPLICATION: "开票申请", REQUEST: "历史开票申请", GROUP: "历史合并开票申请" };
 const text = (value: unknown) => value == null ? "无权查看" : String(value || "—");
+const amountText = (value: unknown) => value == null ? "无权查看" : formatAmount(value);
 
 const MATTER_OWNED_PARAMS = [
   "matter_search",
@@ -110,7 +112,7 @@ function InvoiceMattersView({ projectId, access, navigate, onDenied, filters: fi
       { title: "客户", dataIndex: "customer_name", render: text },
       { title: "项目 / 验收批次", render: (_, row) => <Space orientation="vertical" size={0}>{row.members.map((member, index) => <span key={index}>{text(member.project_name)} · {text(member.acceptance_no)}</span>)}</Space> },
       { title: "公司主体", render: (_, row) => companyLabel(row.company_snapshot) },
-      { title: "金额（元）", dataIndex: "total_amount", align: "right", render: text },
+      { title: "金额（元）", dataIndex: "total_amount", align: "right", render: amountText },
       { title: "状态", render: (_, row) => <Tag>{(projectId !== undefined || canReadField(row.field_access, "status")) && row.status ? labels[row.status] : "无权查看"}</Tag> },
       { title: "生成时间", dataIndex: "created_at", render: formatDateTime },
       { title: "操作", fixed: "right", width: 100, render: (_, row) => row.target_url && <Button type="link" onClick={event => { event.stopPropagation(); open(row); }}>查看详情</Button> },

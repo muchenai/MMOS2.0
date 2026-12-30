@@ -132,7 +132,7 @@ test("role editor toolbar stays pinned without covering steps and supports one-c
 
   await page.getByRole("button", { name: /^编\s*辑$/ }).click();
   const editor = page.getByRole("dialog", { name: "角色配置" });
-  const toolbar = page.locator("#main-content > section > section > section > div");
+  const toolbar = editor.locator(":scope > .role-toolbar");
   const steps = editor.locator(".ant-steps");
   await expect(toolbar).toBeVisible();
   await expect(steps).toBeVisible();

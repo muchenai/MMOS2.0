@@ -6,6 +6,7 @@ from modules.iam.services import business_permissions_enabled, project_has_permi
 
 from .access import project_for_actor
 from .settlement_access import operation_allowed
+from .settlement_scope import project_scoped_settlements
 
 
 def project_file_access(actor, project_id, *, purpose=None, write=False, lock=False, file_id=None):
@@ -71,7 +72,10 @@ def project_file_access(actor, project_id, *, purpose=None, write=False, lock=Fa
             from .project_read_authorization import ProjectReadAuthorization
 
             linked = SettlementInvoice.objects.filter(invoice_file_id=file_id)
-            accessible = group_invoice_rows(actor, authorization=ProjectReadAuthorization(actor))
+            with project_scoped_settlements():
+                accessible = group_invoice_rows(
+                    actor, authorization=ProjectReadAuthorization(actor)
+                )
             if linked.exclude(pk__in=accessible.values("pk")).exists():
                 raise PermissionDenied
             owners = set(

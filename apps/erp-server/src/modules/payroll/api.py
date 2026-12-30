@@ -43,6 +43,26 @@ from .schemas import (
     PositionCostSummaryOut,
     PositionCostSummaryQuery,
 )
+from .schemas_cost_grade_center import (
+    CostGradeMappingsOut,
+    CostGradeMappingValidateIn,
+    CostGradeMappingValidateOut,
+    CostGradeRecalcRetryOut,
+    CostGradeRecalculationsOut,
+    CostGradeRecalculationsQuery,
+    CostGradeReevaluationBatchListOut,
+    CostGradeReevaluationBatchOut,
+    CostGradeReevaluationBatchQuery,
+    CostGradeReevaluationDetailQuery,
+    CostGradeReevaluationPreviewIn,
+    CostGradeReevaluationPublishIn,
+    CostGradeStandardMetadataUpdateIn,
+    CostGradeStandardsOut,
+    CostGradeTimelineOut,
+    CostGradeTimelineQuery,
+    SpecialistMNonzeroQuery,
+    SpecialistMNonzeroReviewOut,
+)
 from .schemas_foundation import (
     CostGradeCatalogOut,
     PayrollCardOverviewOut,
@@ -1156,6 +1176,122 @@ def payroll_social_security_ledger_export(request, payload: SocialLedgerExportIn
 )
 def payroll_social_security_overdue_export(request, payload: SocialLedgerExportIn):
     return services.export_social_overdue_expenses_csv(request.auth, **payload.model_dump())
+
+
+# ---------------------------------------------------------------------------
+# MMOS 2.0 人员成本等级动态变更与配置中心（F01/F02/F03/F07/F09）
+# ---------------------------------------------------------------------------
+
+
+@router.get("cost-grade-center/standards", response={200: CostGradeStandardsOut, **ERRORS})
+def cost_grade_center_standards(request, month: str | None = None):
+    return services.list_cost_grade_standards(request.auth, month)
+
+
+@router.put("cost-grade-center/standards/{label}", response={200: CostGradeStandardsOut, **ERRORS})
+def cost_grade_center_standard_update(
+    request, label: str, payload: CostGradeStandardMetadataUpdateIn
+):
+    return services.update_cost_grade_standard_metadata(request.auth, label, **payload.model_dump())
+
+
+@router.get("cost-grade-center/mappings", response={200: CostGradeMappingsOut, **ERRORS})
+def cost_grade_center_mappings(request, month: str | None = None):
+    return services.get_cost_grade_mappings(request.auth, month)
+
+
+@router.post(
+    "cost-grade-center/mappings/validate",
+    response={200: CostGradeMappingValidateOut, **ERRORS},
+)
+def cost_grade_center_mappings_validate(request, payload: CostGradeMappingValidateIn):
+    return services.validate_cost_grade_mapping_draft(request.auth, **payload.model_dump())
+
+
+@router.post(
+    "cost-grade-center/reevaluations/preview",
+    response={200: CostGradeReevaluationBatchOut, **ERRORS},
+)
+def cost_grade_center_reevaluation_preview(
+    request, response: HttpResponse, payload: CostGradeReevaluationPreviewIn
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.preview_cost_grade_reevaluation(
+        request.auth, **payload.model_dump(exclude_unset=True)
+    )
+
+
+@router.get(
+    "cost-grade-center/reevaluations",
+    response={200: CostGradeReevaluationBatchListOut, **ERRORS},
+)
+def cost_grade_center_reevaluations_list(request, query: Query[CostGradeReevaluationBatchQuery]):
+    return services.list_cost_grade_reevaluation_batches(request.auth, **query.model_dump())
+
+
+@router.get(
+    "cost-grade-center/reevaluations/{batch_id}",
+    response={200: CostGradeReevaluationBatchOut, **ERRORS},
+)
+def cost_grade_center_reevaluation_detail(
+    request,
+    response: HttpResponse,
+    batch_id: PositiveId,
+    query: Query[CostGradeReevaluationDetailQuery],
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.get_cost_grade_reevaluation_batch(request.auth, batch_id, **query.model_dump())
+
+
+@router.post(
+    "cost-grade-center/reevaluations/{batch_id}/publish",
+    response={200: CostGradeReevaluationBatchOut, **ERRORS},
+)
+def cost_grade_center_reevaluation_publish(
+    request,
+    response: HttpResponse,
+    batch_id: PositiveId,
+    payload: CostGradeReevaluationPublishIn,
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.publish_cost_grade_reevaluation(request.auth, batch_id, **payload.model_dump())
+
+
+@router.get(
+    "cost-grade-center/people/{person_id}/timeline",
+    response={200: CostGradeTimelineOut, **ERRORS},
+)
+def cost_grade_center_person_timeline(
+    request, person_id: PositiveId, query: Query[CostGradeTimelineQuery]
+):
+    return services.person_cost_grade_timeline(request.auth, person_id, **query.model_dump())
+
+
+@router.get(
+    "cost-grade-center/reviews/specialist-m-nonzero",
+    response={200: SpecialistMNonzeroReviewOut, **ERRORS},
+)
+def cost_grade_center_specialist_m_nonzero(
+    request, response: HttpResponse, query: Query[SpecialistMNonzeroQuery]
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.list_specialist_m_nonzero_review(request.auth, **query.model_dump())
+
+
+@router.get(
+    "cost-grade-center/recalculations",
+    response={200: CostGradeRecalculationsOut, **ERRORS},
+)
+def cost_grade_center_recalculations(request, query: Query[CostGradeRecalculationsQuery]):
+    return services.list_cost_grade_recalculations(request.auth, **query.model_dump())
+
+
+@router.post(
+    "cost-grade-center/recalculations/{change_id}/retry",
+    response={200: CostGradeRecalcRetryOut, **ERRORS},
+)
+def cost_grade_center_recalculation_retry(request, change_id: UUID):
+    return services.retry_cost_grade_recalculation(request.auth, change_id)
 
 
 router.add_router("", draft_router)

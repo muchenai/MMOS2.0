@@ -22,11 +22,10 @@ ACTIONS = {
         "write",
         ("hr.assess_onboarding_candidates",),
     ),
-    "trial_pass": MemberAction(
-        "试标成功", "write", ("annotation.view_trial", "annotation.record_trial_result")
-    ),
-    "trial_fail": MemberAction(
-        "试标失败", "write", ("annotation.view_trial", "annotation.record_trial_result")
+    "management_link": MemberAction(
+        "维护管理文档链接",
+        "write",
+        ("annotation.edit_project_basics", "annotation.update_project_progress"),
     ),
     "trial_review": MemberAction(
         "试标复盘",
@@ -72,6 +71,10 @@ ACTIONS = {
     "profit": MemberAction("利润", "amount", ("annotation.view_operating_profit",)),
     "invoice": MemberAction("开票", "amount", ("annotation.view_settlement_invoice",)),
     "receipt": MemberAction("回款", "amount", ("annotation.view_settlement_receipt",)),
+    "signing_read": MemberAction("查看项目签单", "read", ("annotation.view_project_signing",)),
+    "monthly_attendance_read": MemberAction(
+        "查看项目月度出勤", "read", ("annotation.view_monthly_attendance",)
+    ),
 }
 
 READS = frozenset(key for key, action in ACTIONS.items() if action.kind == "read")

@@ -46,14 +46,6 @@ def finance_capabilities(actor, result, *, scopes=None):
         "integration.view_finance_approval",
         "integration.read_finance_approval",
     )
-    customer_ops = (
-        "view_customers",
-        "create_customer",
-        "edit_customer",
-        "set_customer_status",
-        "delete_customer",
-        "manage_customers",
-    )
     cash_ops = (
         "view_cash_journal",
         "create_cash_entry",
@@ -64,7 +56,6 @@ def finance_capabilities(actor, result, *, scopes=None):
         if code.startswith(prefixes) or code in {
             "annotation." + key
             for key in (
-                *customer_ops,
                 *cash_ops,
                 "view_settlement_invoice",
                 "view_settlement_receipt",
@@ -104,7 +95,6 @@ def finance_capabilities(actor, result, *, scopes=None):
         "can_allocate_cash",
         "can_manage_cash",
         "can_view_cash",
-        "manage_customers",
         "can_manage_settlement",
         "can_record_receipt",
     ):

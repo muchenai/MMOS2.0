@@ -428,15 +428,20 @@ it.each([true, false])("updates invoice rows and both monthly totals only after 
   };
   await waitFor(() => checkTotals("40.00元", "5.00元"));
   fireEvent.click(await screen.findByRole("button", { name: /^冲\s*销$/ }));
-  fireEvent.change(screen.getByLabelText("冲销原因"), { target: { value: "重新核对" } });
-  fireEvent.change(screen.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/evidence" } });
-  fireEvent.click(screen.getByRole("button", { name: "确认冲销" }));
+  const reverseDialog = within(await screen.findByRole("dialog", { name: "确认冲销发票" }));
+  expect(reverseDialog.getByText("I9")).toBeInTheDocument();
+  expect(reverseDialog.getByText("10.00")).toBeInTheDocument();
+  expect(reverseDialog.getByText("验收项目")).toBeInTheDocument();
+  expect(reverseDialog.getByRole("button", { name: "确认冲销" })).toHaveClass("ant-btn-dangerous");
+  fireEvent.change(reverseDialog.getByLabelText("冲销原因"), { target: { value: "重新核对" } });
+  fireEvent.change(reverseDialog.getByLabelText("冲销凭证链接"), { target: { value: "https://example.com/evidence" } });
+  fireEvent.click(reverseDialog.getByRole("button", { name: "确认冲销" }));
   if (success) {
     expect(await screen.findByText("已冲销")).toBeVisible();
     await waitFor(() => checkTotals("30.00元", "15.00元"));
     expect(onChanged).toHaveBeenCalledTimes(1);
   } else {
-    const dialog = within(screen.getByRole("dialog", { name: "冲销记录" }));
+    const dialog = within(screen.getByRole("dialog", { name: "确认冲销发票" }));
     await waitFor(() => expect(dialog.getByText("冲销凭证无效")).toBeVisible());
     expect(screen.getByText("已开票")).toBeInTheDocument();
     checkTotals("40.00元", "5.00元");
@@ -444,6 +449,17 @@ it.each([true, false])("updates invoice rows and both monthly totals only after 
   }
   for (const suffix of ["/invoices", "/invoices/summary"])
     expect(get.mock.calls.filter(([path]) => path.endsWith(suffix))).toHaveLength(success ? 2 : 1);
+});
+
+it("opens the invoice ledger without project viewing permission and hides billing applications", async () => {
+  await mountAuthorityRoute("/invoices", { "annotation.view_settlement_invoice": true });
+  expect(screen.queryByRole("tab", { name: "开票申请" })).not.toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => String(path).endsWith("/invoice-matters"))).toBe(false);
+});
+
+it("opens the receipt ledger without project viewing permission", async () => {
+  const app = await mountAuthorityRoute("/receipts", { "annotation.view_settlement_receipt": true });
+  expect(within(app.table).getByText("R3")).toBeInTheDocument();
 });
 
 it("does not reload a denied mounted ledger when its 403 refresh returns unchanged operations", async () => {

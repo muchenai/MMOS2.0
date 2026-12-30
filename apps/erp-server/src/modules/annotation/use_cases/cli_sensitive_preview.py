@@ -277,15 +277,11 @@ def domain_preview(actor, command_id, params, *, lock=False):
 
         pointer = get_object_or_404(ProjectTrial, pk=params["id"])
         project = project_for_actor(actor, pointer.project_id, lock=lock, include_members=True)
-        operation = (
-            "record_trial_failure" if params["result"] == "FAILURE" else "record_trial_result"
-        )
-        if not trials.trial_operation(actor, project, operation):
+        if not trials.trial_operation(actor, project, "record_trial_result"):
             raise PermissionDenied
         rows = ProjectTrial.objects.select_for_update() if lock else ProjectTrial.objects
         trial = rows.get(pk=pointer.pk)
         data = validated(TrialResultInput, {k: v for k, v in params.items() if k != "id"})
-        trials.authorize_result_material(actor, project, data)
         from .trial_failures import DIRECT, success_target
 
         target = trials.validate_trial_result(project, trial, data)

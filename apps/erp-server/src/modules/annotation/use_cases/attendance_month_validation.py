@@ -2,13 +2,17 @@
 
 import hashlib
 import json
-from collections import Counter, defaultdict
+from collections import defaultdict
 from decimal import Decimal
+
+from modules.hr.models import Person
+from modules.integration.services import is_project_table_formula
 
 from ..attendance_month_access import authorized_targets, target_filter
 from ..attendance_month_queries import target_roster
 from ..attendance_values import EDITABLE, NUMBERS, number_value, text_value
 from ..models import AttendanceMonthEffective, AttendanceMonthRow
+from .output_source_validation import FORMULA_ERRORS
 
 
 def digest(value):
@@ -64,6 +68,22 @@ def normalized_values(raw, *, department=False, online=False):
     return values, errors
 
 
+def _project_people(source_rows, codes):
+    # Only look up employee numbers for projects in the submitter's authorized scope.
+    numbers = {
+        text_value(raw.get("employee_no"))
+        for _, raw in source_rows
+        if (target := codes.get(text_value(raw.get("project_code"))))
+        and target[1].project_name == text_value(raw.get("project_name"))
+    }
+    return {
+        person["employee_no"]: person
+        for person in Person.objects.filter(employee_no__in=numbers - {None, ""}).values(
+            "person_id", "employee_no", "name"
+        )
+    }
+
+
 def prepare_rows(change, source_rows):
     """Source tuples are (stable source ordinal, raw canonical field dictionary)."""
     _, _, targets = authorized_targets(
@@ -74,15 +94,27 @@ def prepare_rows(change, source_rows):
     for key, obj in targets.items():
         if key[0] == "DEPARTMENT":
             departments.setdefault(obj.organization_name, []).append((key, obj))
+    online = change.kind == "ONLINE"
+    people = _project_people(source_rows, codes) if online else {}
     roster_cache, candidates = {}, []
+    by_employee = defaultdict(list)
     for ordinal, raw in source_rows:
         code, name = text_value(raw.get("project_code")), text_value(raw.get("project_name"))
         selected = codes.get(code) if code else None
-        errors = []
+        formula_errors = [
+            field
+            for field, value in raw.items()
+            if online
+            and isinstance(value, str)
+            and (value.strip() in FORMULA_ERRORS or is_project_table_formula(value))
+        ]
+        errors = [f"formula_error:{field}" for field in formula_errors]
         if code:
-            if not selected:
+            if "project_code" in formula_errors:
+                selected = None
+            elif not selected:
                 errors.append("project_unavailable")
-            elif selected[1].project_name != name:
+            elif selected[1].project_name != name and "project_name" not in formula_errors:
                 errors.append("project_name_mismatch")
         else:
             matches = departments.get(name, [])
@@ -101,7 +133,16 @@ def prepare_rows(change, source_rows):
         if not text_value(raw.get("project_manager")):
             errors.append("required:project_manager")
         person, roles = None, []
-        if selected:
+        if selected and code and change.kind == "ROW_EDIT":
+            # Editing an effective record keeps the locked person's identity and role.
+            person = raw
+            roles = [raw["role"]]
+        elif (
+            selected
+            and number
+            and "employee_no" not in formula_errors
+            and not (online and code and target_name(selected[1]) != name)
+        ):
             key, target = selected
             roster_key = key if key[0] == "PROJECT" else ("DEPARTMENT", target.company_id)
             if roster_key not in roster_cache:
@@ -116,17 +157,25 @@ def prepare_rows(change, source_rows):
                         indexed[person_record["employee_no"]].append(person_record)
                 roster_cache[roster_key] = indexed
             found = roster_cache[roster_key].get(number, [])
-            if len(found) != 1 or not found[0].get("person_id"):
+            if code and online:
+                # The roster can supply a role, but does not determine who can be imported.
+                person = people.get(number)
+                if person is None:
+                    errors.append("unknown_employee_no")
+                elif len(found) == 1 and found[0]["person_id"] == person["person_id"]:
+                    roles = found[0]["roles"]
+            elif len(found) != 1 or not found[0].get("person_id"):
                 errors.append("unidentified_person")
             else:
                 person = found[0]
                 roles = person.get("roles", [])
                 if not person.get("eligible", True):
                     errors.append(person.get("reason") or "person_ineligible")
-        values, field_errors = normalized_values(
-            raw, department=not code, online=change.kind == "ONLINE"
-        )
-        errors.extend(field_errors)
+        values, field_errors = normalized_values(raw, department=not code, online=online)
+        for error in field_errors:
+            field = "employee_type" if error == "invalid_employee_type" else error.partition(":")[2]
+            if field not in formula_errors:
+                errors.append(error)
         key = selected[0] if selected else ("PROJECT" if code else "DEPARTMENT", None)
         candidates.append(
             AttendanceMonthRow(
@@ -149,12 +198,13 @@ def prepare_rows(change, source_rows):
                 },
             )
         )
-    duplicates = Counter(
-        effective_key(row) for row in candidates if row.person_id and any(target_key(row)[1:])
-    )
-    for row in candidates:
-        if duplicates[effective_key(row)] > 1:
-            row.errors = list(dict.fromkeys([*row.errors, "duplicate_employee"]))
+        employee_key = raw["person_id"] if change.kind == "ROSTER" else number
+        if selected and employee_key and "employee_no" not in formula_errors:
+            by_employee[(*key, employee_key)].append(candidates[-1])
+    for group in by_employee.values():
+        if len(group) > 1:
+            for row in group:
+                row.errors.append("duplicate_employee")
     current = {
         effective_key(e): e
         for e in AttendanceMonthEffective.objects.filter(month=change.month)

@@ -11,6 +11,7 @@ import { AppProviders } from "../../app/AppProviders";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { fillDateInput } from "../../test/dateInput";
 import { AttendanceMonthWorkspace } from "./AttendanceMonthWorkspace";
+import { ApiError } from "../projects/api";
 import { PERMISSIONS_CHANGED_EVENT } from "../projects/permissions";
 const api = vi.hoisted(() => ({
   owners: vi.fn(),
@@ -143,6 +144,7 @@ it("allows submit-only users to create a month change without fetching effective
     screen.queryByRole("button", { name: "关闭" }),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("radio", { name: "手工填报" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /正在读取出勤表/ })).toBeDisabled();
   await act(async () => complete({ id: 21 }));
   expect(navigate).toHaveBeenCalledWith("/attendance/month-changes/21?owner=3&month=2026-11");
   expect(api.effective).not.toHaveBeenCalled();
@@ -150,6 +152,22 @@ it("allows submit-only users to create a month change without fetching effective
   expect(
     screen.queryByRole("tab", { name: "本 PM 人员汇总" }),
   ).not.toBeInTheDocument();
+});
+it("keeps the submit denial visible after the permission refresh closes the dialog", async () => {
+  const navigate = vi.fn();
+  api.create.mockRejectedValueOnce(new ApiError(403, "无权访问"));
+  render(<AppProviders><AttendanceMonthWorkspace capabilities={caps} navigate={navigate} /></AppProviders>);
+  await openSubmit();
+  fireEvent.change(await screen.findByLabelText("飞书出勤表格链接"), {
+    target: { value: "https://example.feishu.cn/sheets/doc?sheet=one" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "读取并预览出勤表" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  act(() => { window.dispatchEvent(new Event(PERMISSIONS_CHANGED_EVENT)); });
+  await waitFor(() => expect(api.owners).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByText("无权为所选 PM 提报本月完整出勤表，请核对提报范围。")).toBeVisible());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(navigate).not.toHaveBeenCalled();
 });
 it("keeps management in a first-level view and binds submission to the selected month", async () => {
   render(

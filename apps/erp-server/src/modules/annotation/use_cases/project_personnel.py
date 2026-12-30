@@ -595,14 +595,13 @@ def _current_roster_fields(actor, project, entries):
     if not current:
         return
     auth = authorization(actor)
-    person_id = auth["routing_subject"]["person_id"]
-    roles = [r for r in project.role_assignments.all() if r.person_id == person_id]
     denied = any(
         _denied(auth, code, project.pm_id)
         for code in ("view_project", "view_project_cost_details", "view_operating_cost")
-    ) or any(r.permission_overrides.get("cost") is False for r in roles)
+    )
     can_read_cost = not denied and (
-        bool(roles) or cost_visibility_decision(actor, project, auth=auth).details.allowed
+        "cost" in auth["member_permissions"].get(project.pk, ())
+        or cost_visibility_decision(actor, project, auth=auth).details.allowed
     )
     people = Person.objects.filter(pk__in=[r.get("person_id") for r in current])
     locations = people.filter(
@@ -627,6 +626,12 @@ def _current_roster_fields(actor, project, entries):
             ],
         ).values_list("external_subject_id", flat=True)
     )
+    if can_read_cost:
+        cost_labels_map = hr.current_monthly_cost_labels(
+            {r["person_id"] for r in current if r.get("person_id")}
+        )
+    else:
+        cost_labels_map = {}
     rates = None
     for row in current:
         pk = row.get("person_id")
@@ -638,9 +643,16 @@ def _current_roster_fields(actor, project, entries):
             row["roster_is_part_time"] = row.get("external_subject_id") in part_time
         label = row.get("monthly_cost_label")
         if can_read_cost and label and label["label"]:
-            if rates is None:
-                rates = monthly_cost_rates(label["month"])
-            rate = rates.get(label["label"])
+            full_label = cost_labels_map.get(pk, {}) if pk else {}
+            special_rate_raw = full_label.get("special_daily_rate")
+            if special_rate_raw is not None:
+                from decimal import Decimal
+
+                rate = Decimal(str(special_rate_raw))
+            else:
+                if rates is None:
+                    rates = monthly_cost_rates(label["month"])
+                rate = rates.get(label["label"])
             row["roster_cost"] = {
                 "month": label["month"],
                 "daily_rate": f"{rate:.2f}" if rate is not None else None,

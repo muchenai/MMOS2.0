@@ -119,7 +119,7 @@ def test_receipted_backpay_to_forecast_salary_cost_and_tax_sheet(
         assert group["components"]["AZ"] == "15.00" and group["extras"]["employer_fund"] is None
         assert group["sources"]["公积金：上月同人锁账 V3"] == 1
         assert group["pending"]["本期公积金实缴未齐，个人与单位合计待核"] == 1
-    with pytest.raises(HttpError, match="缺项"):
+    with pytest.raises(HttpError, match="算薪资料不完整.*缺少公积金"):
         prep(actor)
     assert not m.PayrollCalculation.objects.exists()
 
@@ -244,5 +244,5 @@ def test_mispointed_noncontributor_fee_month_cannot_bypass_m_plus_1_fund_require
     group = services.funding.detail(actor, estimate_id=est["id"])["groups"][0]
     assert group["pending"]["公积金非缴存声明与当期权威事实冲突"] == 1
     assert "财务已核本月不适用公积金" not in group["sources"]
-    with pytest.raises(HttpError, match="缺项"):
+    with pytest.raises(HttpError, match="算薪资料不完整.*缺少公积金"):
         prep(actor)

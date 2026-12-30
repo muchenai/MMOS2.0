@@ -4,7 +4,7 @@ import { financeAllowed } from "../shared/finance/fieldAccess";
 import type { NavigationItem } from "@mmos/ui";
 import { ApartmentOutlined, AuditOutlined, BankOutlined, CalendarOutlined, CheckSquareOutlined, DollarOutlined, FileDoneOutlined, FileTextOutlined, FolderOpenOutlined, GiftOutlined, HomeOutlined, SafetyOutlined, SettingOutlined, SyncOutlined, TeamOutlined, UserOutlined, WalletOutlined } from "@ant-design/icons";
 import type { Capabilities } from "../features/projects/api";
-import { canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
+import { canEnterTrials, canOpenCustomerManagement, canViewCustomerSummary, canViewRequirements, hasBusinessAccess } from "../features/projects/permissions";
 import { activeNavigationKey } from "./router";
 import { canAccessRecruitment } from "../features/recruitment/access";
 import { canOpenRenewalManagement, canReadApprovals } from '../features/hr/permissions';
@@ -50,7 +50,7 @@ export function buildNavigation({
 
   const finance = financeAllowed(capabilities);
   const can = (code: string) => hasBusinessAccess(capabilities, code);
-  const customerItem: NavigationItem | undefined = finance && (can("annotation.view_customers") || can("annotation.create_customer"))
+  const customerItem: NavigationItem | undefined = canOpenCustomerManagement(capabilities)
     ? { key: "/finance/customers", label: "客户管理" }
     : canViewCustomerSummary(capabilities) ? { key: "/finance/customers", label: "客户台账" } : undefined;
   if (finance && capabilities.operations?.["annotation.view_cash_journal"] === true) fundItems.push({ key: "/workbench/cash", label: "日记账" });
@@ -58,20 +58,19 @@ export function buildNavigation({
   if (canViewRequirements(capabilities)) {
     projectItems.push({ key: "/requirements", label: "需求列表" });
   }
-  if (can("annotation.view_project")) {
-    projectItems.push({ key: "/projects", label: "项目主库" });
-    if (finance && can("annotation.view_settlement_invoice")) billingItems.push({ key: "/invoices", label: "开票" });
-    if (finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) billingItems.push({ key: "/receipts", label: "回款" });
-  }
+  if (can("annotation.view_project")) projectItems.push({ key: "/projects", label: "项目主库" });
+  // 开票、回款按各自的结算权限显示，不再要求查看项目（2026-12-28 产品口径）。
+  if (finance && can("annotation.view_settlement_invoice")) billingItems.push({ key: "/invoices", label: "开票" });
+  if (finance && (can("annotation.view_settlement_receipt") || can("annotation.view_settlement_receivable"))) billingItems.push({ key: "/receipts", label: "回款" });
   const outputAttendance = outputAttendanceAccess(capabilities);
   const canReadPersonnelSchedule = can("annotation.read_personnel_schedule");
   const arrangesBilling = capabilities.operations?.["annotation.manage_billing_applications"] === true;
   const management = [
     ...(can("annotation.view_application") ? [{ key: "/applications", label: "立项申请" }] : []),
-    ...(can("annotation.view_trial") ? [{ key: "/trials", label: "试标管理" }] : []),
+    ...(canEnterTrials(capabilities) ? [{ key: "/trials", label: "试标管理" }] : []),
     ...((capabilities.permissions_mode === "LEGACY" ? can("annotation.view_project") : can("annotation.view_quotation")) ? [{ key: "/quotations", label: "报价管理" }] : []),
     ...(outputAttendance.output || outputAttendance.attendance ? [{ key: "/output-attendance", label: "产出出勤" }] : []),
-    ...((arrangesBilling || (can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")))) ? [{ key: "/acceptances", label: "验收管理" }] : []),
+    ...((arrangesBilling || capabilities.can_initiate_member_acceptance || (can("annotation.view_project") && (can("annotation.view_acceptance") || can("annotation.create_acceptance")))) ? [{ key: "/acceptances", label: "验收管理" }] : []),
     ...(arrangesBilling ? [{ key: "/billing-applications", label: "开票安排" }] : []),
   ];
   if (canReadPersonnelSchedule || capabilities.can_view_projects) management.push({ key: "/project-people", label: "在项人员" });
@@ -136,7 +135,7 @@ export function buildNavigation({
   if (canViewAttendanceFusion(capabilities)) payrollItems.push({ key: '/payroll/attendance-fusion', label: '月度考勤核对' });
   if (canViewSocialSecurity(capabilities)) payrollItems.push({ key: '/payroll/social-security', label: '社保五险管理' });
   if (canViewCommissionLedgers(capabilities)) payrollItems.push({ key: '/payroll/commissions', label: '提成与保底' });
-  if (can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
+  if (can("organization.view_companies") || can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
   if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
 

@@ -94,13 +94,13 @@ def test_trial_and_project_history_show_names_without_rewriting_snapshots():
     application = ProjectInitiationRequest.objects.get(pk=project.initiation.pk)
     snapshot = dict(application.snapshot)
     original_reviews = list(application.details["review_history"])
-    result = _record_result(pm, trial)
+    result = _record_result(pmo, trial)
     assert result.status_code == 200, result.content
-    assert result.json()["revisions"][0]["recorded_by_name"] == "审核 PM"
+    assert result.json()["revisions"][0]["recorded_by_name"] == "测试人员"
     history = pmo.get(f"/api/v1/annotation-projects/projects/{project.pk}/history")
     assert history.status_code == 200, history.content
     assert history.json()["application"]["actor_name"] == "审核 PM"
-    assert history.json()["statuses"][-1]["changed_by_name"] == "审核 PM"
+    assert history.json()["statuses"][-1]["changed_by_name"] == "测试人员"
     assert history.json()["operations"][0]["actor_name"]
     reviewed = pm.get(f"/api/v1/annotation-projects/applications/{application.pk}").json()
     assert reviewed["review_history"][0]["reviewer_name"]

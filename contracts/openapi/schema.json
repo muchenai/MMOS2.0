@@ -9782,6 +9782,11 @@
             ],
             "title": "Finance Resource Label"
           },
+          "high_risk": {
+            "default": false,
+            "title": "High Risk",
+            "type": "boolean"
+          },
           "integration_status": {
             "title": "Integration Status",
             "type": "string"
@@ -19173,6 +19178,17 @@
           "can_edit_projects": {
             "title": "Can Edit Projects",
             "type": "boolean"
+          },
+          "can_initiate_member_acceptance": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Initiate Member Acceptance"
           },
           "can_manage_project_signing": {
             "default": false,
@@ -36752,6 +36768,17 @@
             "title": "Description",
             "type": "string"
           },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
           "is_grade_band": {
             "title": "Is Grade Band",
             "type": "boolean"
@@ -36759,6 +36786,17 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "persona": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona"
           },
           "reference_salary_lower": {
             "anyOf": [
@@ -36805,6 +36843,297 @@
           "items"
         ],
         "title": "CostGradeCatalogOut",
+        "type": "object"
+      },
+      "CostGradeDeliveryDeptIn": {
+        "additionalProperties": false,
+        "properties": {
+          "include_descendants": {
+            "default": true,
+            "title": "Include Descendants",
+            "type": "boolean"
+          },
+          "organization_id": {
+            "exclusiveMinimum": 0,
+            "title": "Organization Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "organization_id"
+        ],
+        "title": "CostGradeDeliveryDeptIn",
+        "type": "object"
+      },
+      "CostGradeDeliveryDeptOut": {
+        "properties": {
+          "include_descendants": {
+            "title": "Include Descendants",
+            "type": "boolean"
+          },
+          "organization_id": {
+            "title": "Organization Id",
+            "type": "integer"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "organization_name",
+          "include_descendants"
+        ],
+        "title": "CostGradeDeliveryDeptOut",
+        "type": "object"
+      },
+      "CostGradeMappingValidateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "delivery_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradeDeliveryDeptIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Departments"
+          },
+          "mappings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradePositionMappingIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mappings"
+          },
+          "month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "CostGradeMappingValidateIn",
+        "type": "object"
+      },
+      "CostGradeMappingValidateOut": {
+        "properties": {
+          "expanded_department_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Expanded Department Ids",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "month",
+          "expanded_department_ids"
+        ],
+        "title": "CostGradeMappingValidateOut",
+        "type": "object"
+      },
+      "CostGradeMappingsOut": {
+        "properties": {
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "delivery_departments": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeDeliveryDeptOut"
+            },
+            "title": "Delivery Departments",
+            "type": "array"
+          },
+          "expanded_department_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Expanded Department Ids",
+            "type": "array"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradePositionMappingOut"
+            },
+            "title": "Mappings",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "scope_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope Effective Month"
+          },
+          "scope_version": {
+            "title": "Scope Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "can_edit",
+          "scope_version",
+          "delivery_departments",
+          "expanded_department_ids",
+          "mappings"
+        ],
+        "title": "CostGradeMappingsOut",
+        "type": "object"
+      },
+      "CostGradePositionMappingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "location_mode": {
+            "default": "ANY",
+            "enum": [
+              "ANY",
+              "ONLINE",
+              "OFFLINE"
+            ],
+            "title": "Location Mode",
+            "type": "string"
+          },
+          "path_type": {
+            "enum": [
+              "FIXED_MANAGEMENT",
+              "DELIVERY_INTERN",
+              "PROFESSIONAL_BAND"
+            ],
+            "title": "Path Type",
+            "type": "string"
+          },
+          "position_id": {
+            "exclusiveMinimum": 0,
+            "title": "Position Id",
+            "type": "integer"
+          },
+          "target_label": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Target Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position_id",
+          "path_type"
+        ],
+        "title": "CostGradePositionMappingIn",
+        "type": "object"
+      },
+      "CostGradePositionMappingOut": {
+        "properties": {
+          "department_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department Id"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "effective_month": {
+            "title": "Effective Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "location_mode": {
+            "title": "Location Mode",
+            "type": "string"
+          },
+          "path_type": {
+            "title": "Path Type",
+            "type": "string"
+          },
+          "position_code": {
+            "title": "Position Code",
+            "type": "string"
+          },
+          "position_id": {
+            "title": "Position Id",
+            "type": "integer"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "target_label": {
+            "title": "Target Label",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "position_id",
+          "position_code",
+          "position_name",
+          "department_name",
+          "path_type",
+          "target_label",
+          "location_mode",
+          "is_active",
+          "effective_month",
+          "version"
+        ],
+        "title": "CostGradePositionMappingOut",
         "type": "object"
       },
       "CostGradeRate": {
@@ -36913,6 +37242,1263 @@
           "items"
         ],
         "title": "CostGradeRates",
+        "type": "object"
+      },
+      "CostGradeRecalcRetryOut": {
+        "properties": {
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "status",
+          "generation",
+          "error_code"
+        ],
+        "title": "CostGradeRecalcRetryOut",
+        "type": "object"
+      },
+      "CostGradeRecalcStatusBriefOut": {
+        "properties": {
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "status"
+        ],
+        "title": "CostGradeRecalcStatusBriefOut",
+        "type": "object"
+      },
+      "CostGradeRecalcTargetOut": {
+        "properties": {
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "week_start": {
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "week_start",
+          "status",
+          "error_code"
+        ],
+        "title": "CostGradeRecalcTargetOut",
+        "type": "object"
+      },
+      "CostGradeRecalculationRowOut": {
+        "properties": {
+          "affected_project_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Affected Project Ids",
+            "type": "array"
+          },
+          "change_id": {
+            "title": "Change Id",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "failed_project_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Failed Project Ids",
+            "type": "array"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "saved_report_count": {
+            "title": "Saved Report Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeRecalcTargetOut"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "unsubmitted_week_count": {
+            "title": "Unsubmitted Week Count",
+            "type": "integer"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change_id",
+          "status",
+          "generation",
+          "error_code",
+          "affected_project_ids",
+          "failed_project_ids",
+          "saved_report_count",
+          "unsubmitted_week_count",
+          "targets",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CostGradeRecalculationRowOut",
+        "type": "object"
+      },
+      "CostGradeRecalculationsOut": {
+        "properties": {
+          "can_retry": {
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeRecalculationRowOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "can_retry",
+          "items"
+        ],
+        "title": "CostGradeRecalculationsOut",
+        "type": "object"
+      },
+      "CostGradeRecalculationsQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PENDING",
+                  "RUNNING",
+                  "SUCCEEDED",
+                  "FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "CostGradeRecalculationsQuery",
+        "type": "object"
+      },
+      "CostGradeReevaluationBatchListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeReevaluationBatchOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "CostGradeReevaluationBatchListOut",
+        "type": "object"
+      },
+      "CostGradeReevaluationBatchOut": {
+        "properties": {
+          "added_count": {
+            "title": "Added Count",
+            "type": "integer"
+          },
+          "cancelled_count": {
+            "title": "Cancelled Count",
+            "type": "integer"
+          },
+          "downgraded_count": {
+            "title": "Downgraded Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationItemOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "items_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items Total"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "overwrite_manual": {
+            "title": "Overwrite Manual",
+            "type": "boolean"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "pending_salary_count": {
+            "title": "Pending Salary Count",
+            "type": "integer"
+          },
+          "preview_digest": {
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "previewed_at": {
+            "title": "Previewed At",
+            "type": "string"
+          },
+          "previewed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewed By Name"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "published_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published By Name"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recalculation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recalculation Ids",
+            "type": "array"
+          },
+          "recalculation_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeRecalcStatusBriefOut"
+            },
+            "title": "Recalculation Statuses",
+            "type": "array"
+          },
+          "special_preserved_count": {
+            "title": "Special Preserved Count",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_month": {
+            "title": "Target Month",
+            "type": "string"
+          },
+          "total_evaluated": {
+            "title": "Total Evaluated",
+            "type": "integer"
+          },
+          "unchanged_count": {
+            "title": "Unchanged Count",
+            "type": "integer"
+          },
+          "upgraded_count": {
+            "title": "Upgraded Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "target_month",
+          "mode",
+          "status",
+          "preview_digest",
+          "overwrite_manual",
+          "reason",
+          "total_evaluated",
+          "upgraded_count",
+          "downgraded_count",
+          "added_count",
+          "cancelled_count",
+          "special_preserved_count",
+          "unchanged_count",
+          "pending_salary_count",
+          "recalculation_ids",
+          "previewed_at"
+        ],
+        "title": "CostGradeReevaluationBatchOut",
+        "type": "object"
+      },
+      "CostGradeReevaluationBatchQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "PREVIEW",
+                  "RUNNING",
+                  "COMPLETED",
+                  "PARTIAL_FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "target_month": {
+            "anyOf": [
+              {
+                "maxLength": 7,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Month"
+          }
+        },
+        "title": "CostGradeReevaluationBatchQuery",
+        "type": "object"
+      },
+      "CostGradeReevaluationDetailQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "change_category": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Category"
+          },
+          "include_unchanged": {
+            "default": false,
+            "title": "Include Unchanged",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "title": "CostGradeReevaluationDetailQuery",
+        "type": "object"
+      },
+      "CostGradeReevaluationItemOut": {
+        "properties": {
+          "after_label": {
+            "title": "After Label",
+            "type": "string"
+          },
+          "after_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Status"
+          },
+          "before_label": {
+            "title": "Before Label",
+            "type": "string"
+          },
+          "before_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Status"
+          },
+          "change_category": {
+            "title": "Change Category",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "has_manual_override": {
+            "title": "Has Manual Override",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "location_conflict": {
+            "title": "Location Conflict",
+            "type": "boolean"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "salary_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Basis"
+          },
+          "special_plan_preserved": {
+            "title": "Special Plan Preserved",
+            "type": "boolean"
+          },
+          "specialist_m_nonzero": {
+            "title": "Specialist M Nonzero",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "employee_no",
+          "person_name",
+          "department_name",
+          "position_name",
+          "before_label",
+          "after_label",
+          "change_category",
+          "specialist_m_nonzero",
+          "has_manual_override",
+          "special_plan_preserved",
+          "location_conflict",
+          "note"
+        ],
+        "title": "CostGradeReevaluationItemOut",
+        "type": "object"
+      },
+      "CostGradeReevaluationPreviewIn": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_delivery_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradeDeliveryDeptIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Delivery Departments"
+          },
+          "draft_mappings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradePositionMappingIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Mappings"
+          },
+          "draft_standards": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CostGradeStandardDraftItemIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Standards"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "RULE_CHANGE",
+            "enum": [
+              "RULE_CHANGE",
+              "CUTOVER_CALIBRATION"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "overwrite_manual": {
+            "default": false,
+            "title": "Overwrite Manual",
+            "type": "boolean"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "target_month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Target Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_month"
+        ],
+        "title": "CostGradeReevaluationPreviewIn",
+        "type": "object"
+      },
+      "CostGradeReevaluationPublishIn": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_high_risk": {
+            "title": "Confirm High Risk",
+            "type": "boolean"
+          },
+          "preview_digest": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Preview Digest",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preview_digest",
+          "reason",
+          "confirm_high_risk"
+        ],
+        "title": "CostGradeReevaluationPublishIn",
+        "type": "object"
+      },
+      "CostGradeStandardDraftItemIn": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "label": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "median_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MONTHLY",
+                  "DAILY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Unit"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "persona": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona"
+          },
+          "positioning": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positioning"
+          },
+          "salary_lower": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Lower"
+          },
+          "salary_upper": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Upper"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "CostGradeStandardDraftItemIn",
+        "type": "object"
+      },
+      "CostGradeStandardItemOut": {
+        "properties": {
+          "daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Rate"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "hourly_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hourly Rate"
+          },
+          "is_grade_band": {
+            "title": "Is Grade Band",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "median_unit": {
+            "title": "Median Unit",
+            "type": "string"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "persona": {
+            "title": "Persona",
+            "type": "string"
+          },
+          "positioning": {
+            "title": "Positioning",
+            "type": "string"
+          },
+          "rate_effective_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Effective Month"
+          },
+          "rate_version": {
+            "title": "Rate Version",
+            "type": "string"
+          },
+          "salary_lower": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Lower"
+          },
+          "salary_upper": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Upper"
+          },
+          "standard_effective_month": {
+            "title": "Standard Effective Month",
+            "type": "string"
+          },
+          "standard_version": {
+            "title": "Standard Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "display_name",
+          "is_grade_band",
+          "median_unit",
+          "positioning",
+          "persona",
+          "standard_effective_month",
+          "standard_version",
+          "rate_version"
+        ],
+        "title": "CostGradeStandardItemOut",
+        "type": "object"
+      },
+      "CostGradeStandardMetadataUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "expected_version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Expected Version",
+            "type": "string"
+          },
+          "median_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MONTHLY",
+                  "DAILY"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Unit"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "month": {
+            "maxLength": 7,
+            "minLength": 1,
+            "title": "Month",
+            "type": "string"
+          },
+          "persona": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Persona",
+            "type": "string"
+          },
+          "positioning": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Positioning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "display_name",
+          "expected_version"
+        ],
+        "title": "CostGradeStandardMetadataUpdateIn",
+        "type": "object"
+      },
+      "CostGradeStandardsOut": {
+        "properties": {
+          "can_edit_rates": {
+            "title": "Can Edit Rates",
+            "type": "boolean"
+          },
+          "can_edit_standards": {
+            "title": "Can Edit Standards",
+            "type": "boolean"
+          },
+          "can_publish_reevaluation": {
+            "title": "Can Publish Reevaluation",
+            "type": "boolean"
+          },
+          "can_retry_recalculation": {
+            "title": "Can Retry Recalculation",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeStandardItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "can_edit_rates",
+          "can_edit_standards",
+          "can_publish_reevaluation",
+          "can_retry_recalculation",
+          "items"
+        ],
+        "title": "CostGradeStandardsOut",
+        "type": "object"
+      },
+      "CostGradeTimelineItemOut": {
+        "properties": {
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "after_label": {
+            "title": "After Label",
+            "type": "string"
+          },
+          "after_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Status"
+          },
+          "before_label": {
+            "title": "Before Label",
+            "type": "string"
+          },
+          "before_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Status"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_month": {
+            "title": "Effective Month",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_system": {
+            "title": "Is System",
+            "type": "boolean"
+          },
+          "location_conflict": {
+            "title": "Location Conflict",
+            "type": "boolean"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "source_mode": {
+            "title": "Source Mode",
+            "type": "string"
+          },
+          "source_mode_label": {
+            "title": "Source Mode Label",
+            "type": "string"
+          },
+          "specialist_m_nonzero": {
+            "title": "Specialist M Nonzero",
+            "type": "boolean"
+          },
+          "trigger_ref": {
+            "title": "Trigger Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "effective_month",
+          "before_label",
+          "after_label",
+          "source_mode",
+          "source_mode_label",
+          "trigger_ref",
+          "actor_name",
+          "is_system",
+          "reason",
+          "specialist_m_nonzero",
+          "location_conflict",
+          "created_at"
+        ],
+        "title": "CostGradeTimelineItemOut",
+        "type": "object"
+      },
+      "CostGradeTimelineOut": {
+        "properties": {
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CostGradeTimelineItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "CostGradeTimelineOut",
+        "type": "object"
+      },
+      "CostGradeTimelineQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "title": "CostGradeTimelineQuery",
         "type": "object"
       },
       "CoverageBillConfirmIn": {
@@ -55516,6 +57102,28 @@
             "title": "Pending",
             "type": "boolean"
           },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requires_functional_confirmation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Functional Confirmation"
+          },
           "source": {
             "enum": [
               "FEISHU",
@@ -55525,9 +57133,42 @@
             "title": "Source",
             "type": "string"
           },
+          "special_daily_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Special Daily Rate"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "write_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Write Source"
           }
         },
         "required": [
@@ -55544,6 +57185,17 @@
       "MonthlyCostLabelInput": {
         "additionalProperties": false,
         "properties": {
+          "confirm_functional_override": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Functional Override"
+          },
           "expected_version": {
             "minimum": 0,
             "title": "Expected Version",
@@ -55559,12 +57211,19 @@
             "format": "date",
             "title": "Month",
             "type": "string"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
           }
         },
         "required": [
           "month",
           "label",
-          "expected_version"
+          "expected_version",
+          "reason"
         ],
         "title": "MonthlyCostLabelInput",
         "type": "object"
@@ -66832,6 +68491,17 @@
             "title": "Effective Label",
             "type": "string"
           },
+          "in_delivery_scope": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Delivery Scope"
+          },
           "source_mode": {
             "title": "Source Mode",
             "type": "string"
@@ -66879,6 +68549,17 @@
               }
             ],
             "title": "Special Plan Name"
+          },
+          "specialist_m_nonzero": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist M Nonzero"
           },
           "standard_label": {
             "title": "Standard Label",
@@ -67678,8 +69359,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -67747,8 +69428,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -67775,8 +69456,8 @@
             "anyOf": [
               {
                 "enum": [
-                  "DAILY",
-                  "MONTHLY"
+                  "MONTHLY",
+                  "DAILY"
                 ],
                 "type": "string"
               },
@@ -69589,7 +71270,7 @@
             "type": "string"
           },
           "plan_name": {
-            "maxLength": 128,
+            "maxLength": 64,
             "minLength": 1,
             "title": "Plan Name",
             "type": "string"
@@ -80598,6 +82279,85 @@
         "title": "ProjectMemberAction",
         "type": "object"
       },
+      "ProjectMemberAttendancePage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemberAttendanceRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing_count": {
+            "title": "Missing Count",
+            "type": "integer"
+          },
+          "total_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Days"
+          }
+        },
+        "required": [
+          "count",
+          "total_days",
+          "missing_count",
+          "items"
+        ],
+        "title": "ProjectMemberAttendancePage",
+        "type": "object"
+      },
+      "ProjectMemberAttendanceRow": {
+        "properties": {
+          "attendance_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Days"
+          },
+          "effective_at": {
+            "format": "date-time",
+            "title": "Effective At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "attendance_days",
+          "effective_at"
+        ],
+        "title": "ProjectMemberAttendanceRow",
+        "type": "object"
+      },
       "ProjectMemberDefaults": {
         "additionalProperties": false,
         "properties": {
@@ -83476,6 +85236,10 @@
             "title": "Can View Quotation",
             "type": "boolean"
           },
+          "evidence_restricted": {
+            "title": "Evidence Restricted",
+            "type": "boolean"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/ProjectSigningHistoryOut"
@@ -83565,6 +85329,7 @@
           "state",
           "version",
           "project_id",
+          "evidence_restricted",
           "updated_by_name",
           "updated_at",
           "can_manage",
@@ -104170,6 +105935,162 @@
           "audit_log_id"
         ],
         "title": "SpecialSubsidySyncOut",
+        "type": "object"
+      },
+      "SpecialistMNonzeroItemOut": {
+        "properties": {
+          "a_amount": {
+            "title": "A Amount",
+            "type": "string"
+          },
+          "a_unit": {
+            "title": "A Unit",
+            "type": "string"
+          },
+          "current_label": {
+            "title": "Current Label",
+            "type": "string"
+          },
+          "department_name": {
+            "title": "Department Name",
+            "type": "string"
+          },
+          "effective_month": {
+            "title": "Effective Month",
+            "type": "string"
+          },
+          "employee_no": {
+            "title": "Employee No",
+            "type": "string"
+          },
+          "m_amount": {
+            "title": "M Amount",
+            "type": "string"
+          },
+          "m_unit": {
+            "title": "M Unit",
+            "type": "string"
+          },
+          "p_amount": {
+            "title": "P Amount",
+            "type": "string"
+          },
+          "p_unit": {
+            "title": "P Unit",
+            "type": "string"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "integer"
+          },
+          "person_name": {
+            "title": "Person Name",
+            "type": "string"
+          },
+          "position_name": {
+            "title": "Position Name",
+            "type": "string"
+          },
+          "salary_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary Basis"
+          },
+          "version_effective_from": {
+            "title": "Version Effective From",
+            "type": "string"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "person_id",
+          "employee_no",
+          "person_name",
+          "department_name",
+          "position_name",
+          "p_amount",
+          "p_unit",
+          "a_amount",
+          "a_unit",
+          "m_amount",
+          "m_unit",
+          "current_label",
+          "effective_month",
+          "version_no",
+          "version_effective_from"
+        ],
+        "title": "SpecialistMNonzeroItemOut",
+        "type": "object"
+      },
+      "SpecialistMNonzeroQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "search": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Search",
+            "type": "string"
+          }
+        },
+        "title": "SpecialistMNonzeroQuery",
+        "type": "object"
+      },
+      "SpecialistMNonzeroReviewOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpecialistMNonzeroItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "total",
+          "page",
+          "limit",
+          "items"
+        ],
+        "title": "SpecialistMNonzeroReviewOut",
         "type": "object"
       },
       "StagedRequirementFile": {
@@ -140396,6 +142317,124 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/member-attendance": {
+      "get": {
+        "operationId": "modules_annotation_attendance_api_project_member_attendance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemberAttendancePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Project Member Attendance",
+        "tags": [
+          "annotation-projects",
+          "monthly-attendance"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/member-financial-summary": {
       "get": {
         "operationId": "modules_annotation_project_cost_api_project_member_financial_summary",
@@ -174755,6 +176794,23 @@
           },
           {
             "in": "query",
+            "name": "cost_month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cost Month"
+            }
+          },
+          {
+            "in": "query",
             "name": "hire_from",
             "required": false,
             "schema": {
@@ -203125,6 +205181,1275 @@
           }
         ],
         "summary": "Payroll Cost Grade Catalog",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/mappings": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_mappings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeMappingsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Mappings",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/mappings/validate": {
+      "post": {
+        "operationId": "modules_payroll_api_cost_grade_center_mappings_validate",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostGradeMappingValidateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeMappingValidateOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Mappings Validate",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/people/{person_id}/timeline": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_person_timeline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeTimelineOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Person Timeline",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/recalculations": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_recalculations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "RUNNING",
+                    "SUCCEEDED",
+                    "FAILED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeRecalculationsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Recalculations",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/recalculations/{change_id}/retry": {
+      "post": {
+        "operationId": "modules_payroll_api_cost_grade_center_recalculation_retry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeRecalcRetryOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Recalculation Retry",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reevaluations": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_reevaluations_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "target_month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 7,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Month"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PREVIEW",
+                    "RUNNING",
+                    "COMPLETED",
+                    "PARTIAL_FAILED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationBatchListOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Reevaluations List",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reevaluations/preview": {
+      "post": {
+        "operationId": "modules_payroll_api_cost_grade_center_reevaluation_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostGradeReevaluationPreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Reevaluation Preview",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reevaluations/{batch_id}": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_reevaluation_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "change_category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Change Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_unchanged",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Unchanged",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Reevaluation Detail",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reevaluations/{batch_id}/publish": {
+      "post": {
+        "operationId": "modules_payroll_api_cost_grade_center_reevaluation_publish",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Batch Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostGradeReevaluationPublishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeReevaluationBatchOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Reevaluation Publish",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/reviews/specialist-m-nonzero": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_specialist_m_nonzero",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialistMNonzeroReviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Specialist M Nonzero",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/standards": {
+      "get": {
+        "operationId": "modules_payroll_api_cost_grade_center_standards",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeStandardsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Standards",
+        "tags": [
+          "payroll"
+        ]
+      }
+    },
+    "/api/v1/payroll/cost-grade-center/standards/{label}": {
+      "put": {
+        "operationId": "modules_payroll_api_cost_grade_center_standard_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "title": "Label",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostGradeStandardMetadataUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostGradeStandardsOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cost Grade Center Standard Update",
         "tags": [
           "payroll"
         ]

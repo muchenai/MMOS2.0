@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import Field, StrictInt
+from pydantic import Field, StrictBool, StrictInt
 
 from erp_server.business import NonEmpty, StrictSchema
 
@@ -130,12 +130,19 @@ class MonthlyCostLabel(StrictSchema):
     version: int
     pending: bool
     source: Literal["FEISHU", "MANUAL", "NONE"]
+    status: str | None = None
+    write_source: str | None = None
+    reason: str | None = None
+    special_daily_rate: str | None = None
+    requires_functional_confirmation: bool | None = None
 
 
 class MonthlyCostLabelInput(StrictSchema):
     month: date
     label: NonEmpty = Field(max_length=128)
     expected_version: StrictInt = Field(ge=0)
+    reason: str = Field(min_length=5, max_length=200)
+    confirm_functional_override: StrictBool | None = None
 
 
 class PersonnelDirectoryEntry(PersonOut):

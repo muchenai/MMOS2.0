@@ -39,9 +39,9 @@ FAILURE = {
     ],
 )
 def test_failure_without_valid_review_leaves_trial_and_project_unchanged(fields):
-    _pmo, pm, project, trial = _approved_trial()
+    pmo, _, project, trial = _approved_trial()
     before_history = ProjectStatusHistory.objects.filter(project=project).count()
-    response = _record_result(pm, trial, **fields)
+    response = _record_result(pmo, trial, **fields)
     assert response.status_code == 422, response.content
     trial.refresh_from_db()
     project.refresh_from_db()
@@ -52,10 +52,10 @@ def test_failure_without_valid_review_leaves_trial_and_project_unchanged(fields)
     assert ProjectStatusHistory.objects.filter(project=project).count() == before_history
 
 
-@pytest.mark.parametrize("actor_role", ["PM", "PMO"])
-def test_failure_with_review_is_one_request_and_ends_project(actor_role):
+def test_failure_with_review_is_one_request_and_ends_project():
     pmo, pm, project, trial = _approved_trial()
-    response = _record_result(pm if actor_role == "PM" else pmo, trial, **FAILURE)
+    assert _record_result(pm, trial, **FAILURE).status_code == 403
+    response = _record_result(pmo, trial, **FAILURE)
     assert response.status_code == 200, response.content
     result = response.json()
     assert (result["result"], result["status"], result["project_status"]) == (
@@ -78,14 +78,14 @@ def test_failure_with_review_is_one_request_and_ends_project(actor_role):
         object_type="project_trial", object_id=str(trial.pk), action="trial.retrospective_completed"
     ).exists()
     trial.refresh_from_db()
-    repeated = _record_result(pm, trial, **FAILURE)
+    repeated = _record_result(pmo, trial, **FAILURE)
     assert repeated.status_code == 409
     assert ProjectTrialResultRevision.objects.filter(trial=trial).count() == 1
 
 
 def test_failure_review_and_result_rollback_together_when_end_transition_fails():
-    _pmo, pm, project, trial = _approved_trial()
-    actor = get_user_model().objects.get(pk=pm.session["_auth_user_id"])
+    pmo, _, project, trial = _approved_trial()
+    actor = get_user_model().objects.get(pk=pmo.session["_auth_user_id"])
     from modules.annotation.use_cases import trials
 
     transition = trials._transition_project

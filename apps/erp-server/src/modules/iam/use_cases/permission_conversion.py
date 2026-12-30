@@ -253,6 +253,10 @@ MANUAL_ONLY_OPERATIONS = (
             "payroll.manage_commission_ledgers",
             "payroll.view_social_security",
             "payroll.manage_social_security",
+            "payroll.view_cost_grade_standards",
+            "payroll.manage_cost_grade_standards",
+            "payroll.view_cost_grade_mappings",
+            "payroll.publish_cost_grade_reevaluation",
             # These newer bank, personnel scheduling, recruitment, candidate sync,
             # and outing operations have no legacy permission source.
             "annotation.cancel_bank_imports",

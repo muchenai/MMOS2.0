@@ -253,7 +253,12 @@ def test_project_personnel_exposes_read_only_monthly_cost_label_without_hr_permi
         rows = client.get(f"/api/v1/annotation-projects/projects/{f.project.pk}/personnel").json()
         return next(r["roster_cost"] for r in rows if r["person_id"] == labeled_person.pk)
 
+    assert cost() is None
+    grant_operation(f.person, "annotation.delegate_project_member_cost", "self")
     assert cost() == {"month": "2026-12-01", "daily_rate": "517.50"}
+    f.project.member_permission_defaults = {"QA": ["project_read"]}
+    f.project.save(update_fields=["member_permission_defaults"])
+    assert cost() is None
     role.role = "PA"
     role.save()
     assert cost()["daily_rate"] == "517.50"

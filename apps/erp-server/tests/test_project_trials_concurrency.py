@@ -24,8 +24,8 @@ def settings_override(settings):
 
 @pytest.mark.parametrize("result", ["SUCCESS", "FAILURE"])
 def test_concurrent_result_registration_has_one_winner(result):
-    _pmo, pm, project, trial = _approved_trial()
-    actor_id = int(pm.session.get("_auth_user_id"))
+    pmo, _, project, trial = _approved_trial()
+    actor_id = int(pmo.session.get("_auth_user_id"))
     barrier = Barrier(2)
 
     def run():
@@ -65,8 +65,8 @@ def test_concurrent_result_registration_has_one_winner(result):
 
 
 def test_result_registration_rolls_back_when_revision_write_fails():
-    _pmo, pm, project, trial = _approved_trial()
-    actor = User.objects.get(pk=int(pm.session.get("_auth_user_id")))
+    pmo, _, project, trial = _approved_trial()
+    actor = User.objects.get(pk=int(pmo.session.get("_auth_user_id")))
     initial_version = trial.version
 
     with (

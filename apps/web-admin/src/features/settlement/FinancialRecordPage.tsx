@@ -11,6 +11,7 @@ import { settlementApi } from "./api";
 import { InvoiceDetail } from "./InvoiceDetail";
 import { ReceiptDetail } from "./ReceiptDetail";
 import { ReverseButton } from "./ReverseButton";
+import { invoiceReversalFacts } from "./reversalFacts";
 
 type Props = { id: number; projectId?: number; capabilities?: Capabilities; navigate: (path: string) => void };
 function backTarget(fallback: string): string {
@@ -38,7 +39,7 @@ function InvoiceRecord({ id, projectId, capabilities, navigate }: Props) {
   const row = state.data;
   const [initialTab, setInitialTab] = useState<"invoice" | "receipts">("invoice");
   const back = projectId ? projectBack(projectId, "invoices") : backTarget("/invoices?invoice_tab=invoices");
-  return <ObjectDetailPage title={row ? `发票详情 · ${row.invoice_no}` : "发票详情"} back={{ label: backLabel(back, "返回发票列表"), onClick: () => navigate(back) }} actions={row && !projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed id={row.id} version={row.version} onChanged={state.reload} onDenied={state.deny} />}>
+  return <ObjectDetailPage title={row ? `发票详情 · ${row.invoice_no}` : "发票详情"} back={{ label: backLabel(back, "返回发票列表"), onClick: () => navigate(back) }} actions={row && !projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.reverse_settlement_invoice", row.can_reverse) && <ReverseButton kind="invoice" allowed id={row.id} version={row.version} facts={invoiceReversalFacts(row)} onChanged={state.reload} onDenied={state.deny} />}>
     {!row ? <ResourceState error={state.error} reload={state.reload} /> : <InvoiceDetail projectRead={!!projectId} key={`${row.id}:${row.version}`} invoice={row} initialTab={initialTab} canRecordReceipt={!projectId && financeAllowed(capabilities) && canUseObjectAction(capabilities, "annotation.create_settlement_receipt", row.can_record_receipt === true)} onReceiptChanged={() => { setInitialTab("receipts"); state.reload(); }} onDenied={state.deny} />}
   </ObjectDetailPage>;
 }

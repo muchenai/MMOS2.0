@@ -49,7 +49,7 @@ test("batch people and role propagation use one reviewed write each", async ({ p
   await picker.getByRole("button", { name: "加入待保存配置", exact: true }).click();
   await expect(picker).toHaveCount(0);
   // Propagating a new role permission to existing grants is an explicit opt-in.
-  const sync = dialog.getByRole("checkbox", { name: "同步新增权限到已有授权", exact: true });
+  const sync = dialog.getByRole("checkbox", { name: "同步权限及数据范围变更到已有授权", exact: true });
   await expect(sync).not.toBeChecked();
   await sync.check();
   const syncSelect = dialog.getByRole("combobox", { name: "编辑项目同步数据范围", exact: true });

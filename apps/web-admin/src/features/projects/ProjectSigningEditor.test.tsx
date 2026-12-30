@@ -59,6 +59,14 @@ it("lets PM read signing without quotation access and has no edit control", asyn
   expect(screen.queryByRole("button", { name: /填写签单|修改签单/ })).not.toBeInTheDocument();
   expect(get.mock.calls.map(([path]) => path)).toEqual(["/api/v1/annotation-projects/projects/{project_id}/signing"]);
 });
+it("hides restricted evidence even when project details are independently visible", async () => {
+  get.mockResolvedValue(ok({ ...confirmed, can_manage: false, evidence_restricted: true, signing_file_id: null, signing_file_name: "", signing_file_content_type: "" }));
+  mount();
+  expect(await screen.findByText("已签单")).toBeVisible();
+  expect(screen.queryByText("签单凭证")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "签单修改记录" })).not.toBeInTheDocument();
+  expect(screen.queryByText("暂无签单修改记录")).not.toBeInTheDocument();
+});
 it("does not load or render signing details for a project that does not require signing", async () => {
   render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><ProjectSigningDetails projectId={12} summary={notRequired} navigate={vi.fn()} onDenied={denied} onChanged={changed} /></AppProviders></ConfigProvider>);
   await Promise.resolve();
@@ -71,7 +79,7 @@ it("requires a reason when modifying a confirmed record and displays its history
   get.mockResolvedValue(ok({ ...confirmed, history: [{ id: 4, version: 2, action: "CONFIRMED", actor_name: "PMO甲", recorded_at: "2026-10-28T03:00:00Z", reason: "", source_quote_id: null, before: initial, after: confirmed }] }));
   mount(); fireEvent.click(await screen.findByRole("button", { name: "修改签单" }));
   fireEvent.click(screen.getByRole("button", { name: "保存签单" }));
-  expect(await screen.findByText("请填写修改原因")).toBeVisible();
+  await waitFor(() => expect(screen.getByText("请填写修改原因")).toBeVisible());
   expect(put).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("修改原因"), { target: { value: "更正客户编号" } });
   fireEvent.click(screen.getByRole("button", { name: "保存签单" }));

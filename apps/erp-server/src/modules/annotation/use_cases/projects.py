@@ -537,7 +537,6 @@ def update_project(actor, project_id, data):
             data.get("started_on", project.started_on),
             data.get("ended_on", project.ended_on),
         )
-    check_url(data.get("management_document_url", ""))
     if "project_name" in data:
         data["project_name"] = validate_project_name(data["project_name"], exclude_id=project.pk)
     from .feishu_project_master_sync import (
@@ -547,6 +546,16 @@ def update_project(actor, project_id, data):
 
     before_synced = {field: getattr(project, field) for field in SYNCED_PROJECT_FIELDS}
     before = project_snapshot(project)
+    if "management_document_url" in data and project.flow_revision == 7:
+        from .project_startup import persist_management_link
+        from .project_work_items import valid_management_url
+
+        url = data.pop("management_document_url").strip()
+        if not valid_management_url(url):
+            raise HttpError(422, "请填写有效管理文档链接")
+        persist_management_link(actor, project, url, save_project=False)
+    else:
+        check_url(data.get("management_document_url", ""))
     write_assignments(project, data, actor)
     for key, value in data.items():
         if key in {"pa_ids", "qa_lead_ids"}:
@@ -606,6 +615,10 @@ def reassign_project(actor, project_id, data):
         from .project_work_items import ensure_startup_work_items
 
         ensure_startup_work_items(project)
+    if project.flow_revision == 7:
+        from .project_work_items import sync_management_work
+
+        sync_management_work(project)
     if project.flow_revision == 7 and project.status == "TRIAL":
         from ..models import ProjectTrial
         from .trial_output import ensure_trial_output_work

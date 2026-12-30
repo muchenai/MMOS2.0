@@ -20,8 +20,7 @@ def test_every_editable_catalogue_scope_is_accepted_by_configuration_contract():
 def test_project_member_ceilings_are_configurable_separately_from_pm_view_rights():
     items = {row["code"]: row for row in catalog_items()}
     for key in (
-        "trial_pass",
-        "trial_fail",
+        "management_link",
         "trial_review",
         "output_config",
         "acceptance",

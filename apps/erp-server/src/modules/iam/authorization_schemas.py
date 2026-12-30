@@ -112,6 +112,7 @@ class AuthorizationCatalogItem(Schema):
     object: str
     action: str
     deprecated: bool
+    high_risk: bool = False
 
 
 class AuthorizationRole(Schema):

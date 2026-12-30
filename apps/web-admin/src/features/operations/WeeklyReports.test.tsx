@@ -996,3 +996,22 @@ it('displays 待上游补齐 instead of 待补齐 · 缺0项 when derived profit
   expect(within(row).getAllByText('待上游补齐')).toHaveLength(2);
   expect(row.textContent).not.toContain('缺0项');
 });
+
+it('formats 报价单价（元） using the shared unit price formatter without six trailing zeros (UI-C04)', async () => {
+  mocks.detail.mockResolvedValueOnce({
+    ...report,
+    lookups: { pricing_method: '包天', unit_price: '800.000000' },
+  });
+  const view = render(<AppProviders><WeeklyReportDetail id={1} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('800.00')).toBeInTheDocument();
+  expect(screen.queryByText('800.000000')).not.toBeInTheDocument();
+  view.unmount();
+
+  mocks.detail.mockResolvedValueOnce({
+    ...report,
+    lookups: { pricing_method: '计件', unit_price: '0.012500' },
+  });
+  render(<AppProviders><WeeklyReportDetail id={2} navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText('0.0125')).toBeInTheDocument();
+  expect(screen.queryByText('0.012500')).not.toBeInTheDocument();
+});

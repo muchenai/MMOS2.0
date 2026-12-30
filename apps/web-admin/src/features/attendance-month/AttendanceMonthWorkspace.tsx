@@ -12,6 +12,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { PilotNavigationContext } from "../../shared/navigation/pilotNavigation";
 import {
   Alert,
+  App,
   Button,
   Card,
   Modal,
@@ -23,7 +24,7 @@ import {
 } from "antd";
 import dayjs from "dayjs";
 import { DatePicker, DetailPageHeader, useStickyStack } from "@mmos/ui";
-import type { Schema } from "../projects/api";
+import { ApiError, type Schema } from "../projects/api";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { displayValue } from "./presentation";
@@ -80,6 +81,17 @@ function SelectedMonth({
   );
   const [method, setMethod] = useState("source");
   const [submitPending, setSubmitPending] = useState(false);
+  const { message } = App.useApp();
+  const denySubmission = (error: Error) => {
+    // The permission refresh unmounts the dialog, including its inline error.
+    if (error instanceof ApiError && error.status === 403) {
+      void message.error(method === "source"
+        ? "无权为所选 PM 提报本月完整出勤表，请核对提报范围。"
+        : "无权提报所选对象的出勤，请核对提报范围。", 6);
+    }
+    closeSubmit();
+    state.deny(error);
+  };
   const editable =
     capabilities.can_submit &&
     capabilities.selectable_months.includes(month);
@@ -207,7 +219,7 @@ function SelectedMonth({
                 ownerId={ownerId}
                 month={month}
                 onCreated={created}
-                onDenied={state.deny}
+                onDenied={denySubmission}
                 onPendingChange={setSubmitPending}
               />
             ) : (
@@ -215,7 +227,7 @@ function SelectedMonth({
                 ownerId={ownerId}
                 month={month}
                 onCreated={created}
-                onDenied={state.deny}
+                onDenied={denySubmission}
                 onPendingChange={setSubmitPending}
               />
             )}
