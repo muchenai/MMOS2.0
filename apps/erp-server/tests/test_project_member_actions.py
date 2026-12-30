@@ -84,8 +84,20 @@ def test_qa_trial_list_and_detail_are_read_only():
 
 @pytest.mark.parametrize("role", ["PA", "QA"])
 def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(role):
+    from django.contrib.auth.models import Permission
+    from django.contrib.contenttypes.models import ContentType
+    from django.core.exceptions import PermissionDenied
+
     pmo, pm, project, trial = trial_setup()
     delegated = member(pmo, project, role=role)
+    # 升级后权限表仍可能保留已下线的授权项。
+    for code in ("delegate_project_member_trial_pass", "delegate_project_member_trial_fail"):
+        Permission.objects.get_or_create(
+            content_type=ContentType.objects.get_for_model(ProjectRoleAssignment),
+            codename=code,
+            defaults={"name": code},
+        )
+        grant_operation(project.pm, f"annotation.{code}", "self")
     project.member_permission_defaults = {role: ["trial_read", "trial_pass", "trial_fail"]}
     project.save(update_fields=["member_permission_defaults"])
     project.role_assignments.filter(role=role).update(
@@ -103,8 +115,14 @@ def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(r
     ):
         assert not item["can_record_failure"] and not item["can_record_result"]
         assert not item["can_record_failure_review"]
-    assert _record_result(delegated, trial).status_code == 403
-    assert _record_result(delegated, trial, **failure).status_code == 403
+    for client in (pm, delegated):
+        assert _record_result(client, trial).status_code == 403
+        assert _record_result(client, trial, **failure).status_code == 403
+        actor = get_user_model().objects.get(pk=client.session["_auth_user_id"])
+        with pytest.raises(PermissionDenied):
+            services.cli_sensitive_preview(
+                actor, "trial.result", {"trial_id": trial.pk, "version": trial.version, **failure}
+            )
     assert not trial.result_revisions.exists()
 
     failed = _record_result(pmo, trial, **failure)
@@ -112,6 +130,12 @@ def test_stale_trial_grants_cannot_record_but_authorized_review_is_independent(r
     assert failed.json()["status"] == "RETROSPECTIVE"
     assert not failed.json()["can_complete_retrospective"]
     assert complete(delegated, trial, material_url="https://example.com/review").status_code == 403
+    if role == "QA":
+        delegate(pm, project, "acceptance", role="QA")
+        assert delegated.get(PREFIX + "/capabilities").json()["can_initiate_member_acceptance"]
+        assert (
+            complete(delegated, trial, material_url="https://example.com/review").status_code == 403
+        )
     grant_operation(project.pm, "annotation.delegate_project_member_trial_review", "self")
     policy = f"{PREFIX}/projects/{project.pk}/member-permissions"
     response = pm.put(

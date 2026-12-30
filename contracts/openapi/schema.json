@@ -16,6 +16,275 @@
         "title": "AcceptanceAction",
         "type": "object"
       },
+      "AcceptanceBatchApprovalItem": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_id": {
+            "exclusiveMinimum": 0,
+            "title": "Acceptance Id",
+            "type": "integer"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  }
+                ],
+                "decimal_places": 2,
+                "ge": 0,
+                "le": "999999999999.99",
+                "max_digits": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "enum": [
+              "INCLUSIVE",
+              "EXCLUSIVE"
+            ],
+            "title": "Tax Basis",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tax_basis",
+          "version",
+          "acceptance_id",
+          "task_id"
+        ],
+        "title": "AcceptanceBatchApprovalItem",
+        "type": "object"
+      },
+      "AcceptanceBatchApprove": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchApprovalItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "idempotency_key"
+        ],
+        "title": "AcceptanceBatchApprove",
+        "type": "object"
+      },
+      "AcceptanceBatchApproveOut": {
+        "properties": {
+          "closed_projects": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchProject"
+            },
+            "title": "Closed Projects",
+            "type": "array"
+          },
+          "failure_count": {
+            "title": "Failure Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "success_count": {
+            "title": "Success Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "success_count",
+          "failure_count",
+          "closed_projects"
+        ],
+        "title": "AcceptanceBatchApproveOut",
+        "type": "object"
+      },
+      "AcceptanceBatchCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_id": {
+            "exclusiveMinimum": 0,
+            "title": "Acceptance Id",
+            "type": "integer"
+          },
+          "task_id": {
+            "exclusiveMinimum": 0,
+            "title": "Task Id",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "acceptance_id",
+          "task_id"
+        ],
+        "title": "AcceptanceBatchCandidate",
+        "type": "object"
+      },
+      "AcceptanceBatchPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchCandidate"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AcceptanceBatchPreview",
+        "type": "object"
+      },
+      "AcceptanceBatchPreviewOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "projects_to_close": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptanceBatchProject"
+            },
+            "title": "Projects To Close",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "projects_to_close"
+        ],
+        "title": "AcceptanceBatchPreviewOut",
+        "type": "object"
+      },
+      "AcceptanceBatchProject": {
+        "properties": {
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name"
+        ],
+        "title": "AcceptanceBatchProject",
+        "type": "object"
+      },
+      "AcceptanceBatchResult": {
+        "properties": {
+          "acceptance_id": {
+            "title": "Acceptance Id",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "READY",
+              "APPROVED",
+              "ALREADY_HANDLED",
+              "STALE",
+              "FORBIDDEN",
+              "SELF_SUBMITTED",
+              "CONFLICT"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acceptance_id",
+          "status",
+          "message"
+        ],
+        "title": "AcceptanceBatchResult",
+        "type": "object"
+      },
       "AcceptanceCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1250,6 +1519,16 @@
             ],
             "title": "Submitted By Id"
           },
+          "submitted_values": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceSubmittedValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tax_amount": {
             "anyOf": [
               {
@@ -1418,6 +1697,18 @@
             "title": "Reason",
             "type": "string"
           },
+          "task_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          },
           "tax_amount": {
             "anyOf": [
               {
@@ -1482,6 +1773,111 @@
         ],
         "title": "AcceptanceStatus",
         "type": "string"
+      },
+      "AcceptanceSubmittedValues": {
+        "description": "最近一次提交时的申请值，取自 SUBMIT 事件；审核调整不会改写它。",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "quantity_description": {
+            "default": "",
+            "title": "Quantity Description",
+            "type": "string"
+          },
+          "submission_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Number"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "submitted_by_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Id"
+          },
+          "tax_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Amount"
+          },
+          "tax_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Basis"
+          }
+        },
+        "title": "AcceptanceSubmittedValues",
+        "type": "object"
       },
       "AcceptanceTaxCorrection": {
         "additionalProperties": false,
@@ -14192,6 +14588,16 @@
             ],
             "title": "Submitted By Id"
           },
+          "submitted_values": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceSubmittedValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tax_amount": {
             "anyOf": [
               {
@@ -14705,6 +15111,16 @@
               }
             ],
             "title": "Submitted By Id"
+          },
+          "submitted_values": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AcceptanceSubmittedValues"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "target_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -82267,6 +82683,93 @@
         "title": "ProjectManagerTodoPage",
         "type": "object"
       },
+      "ProjectManualClose": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "ProjectManualClose",
+        "type": "object"
+      },
+      "ProjectManualCloseResult": {
+        "properties": {
+          "closure": {
+            "$ref": "#/components/schemas/ProjectManualClosureOut"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
+          "project_version": {
+            "title": "Project Version",
+            "type": "integer"
+          },
+          "terminated": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Terminated",
+            "type": "object"
+          }
+        },
+        "required": [
+          "project_status",
+          "project_version",
+          "closure",
+          "terminated"
+        ],
+        "title": "ProjectManualCloseResult",
+        "type": "object"
+      },
+      "ProjectManualClosureOut": {
+        "properties": {
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "closed_by_id": {
+            "title": "Closed By Id",
+            "type": "integer"
+          },
+          "from_status": {
+            "title": "From Status",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_status",
+          "reason",
+          "closed_at",
+          "closed_by_id"
+        ],
+        "title": "ProjectManualClosureOut",
+        "type": "object"
+      },
       "ProjectMemberAccess": {
         "additionalProperties": false,
         "properties": {
@@ -82828,6 +83331,11 @@
             "title": "Can Manage Member Permissions",
             "type": "boolean"
           },
+          "can_manual_close": {
+            "default": false,
+            "title": "Can Manual Close",
+            "type": "boolean"
+          },
           "can_reassign": {
             "title": "Can Reassign",
             "type": "boolean"
@@ -82840,6 +83348,11 @@
           "can_retry_execution_recruitment": {
             "default": false,
             "title": "Can Retry Execution Recruitment",
+            "type": "boolean"
+          },
+          "can_supplement_quote": {
+            "default": false,
+            "title": "Can Supplement Quote",
             "type": "boolean"
           },
           "can_update_progress": {
@@ -83067,6 +83580,16 @@
           "management_document_url": {
             "title": "Management Document Url",
             "type": "string"
+          },
+          "manual_closure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectManualClosureOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "member_actions": {
             "items": {
@@ -84987,6 +85510,10 @@
             "title": "Has Newer Quote",
             "type": "boolean"
           },
+          "is_supplementary": {
+            "title": "Is Supplementary",
+            "type": "boolean"
+          },
           "latest_quote_status": {
             "anyOf": [
               {
@@ -85030,6 +85557,17 @@
               }
             ],
             "title": "Quote Round"
+          },
+          "submitted_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By Name"
           },
           "unit_price": {
             "anyOf": [
@@ -88397,6 +88935,18 @@
             "title": "Idempotency Key",
             "type": "string"
           },
+          "manual_closure_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Closure Id"
+          },
           "pricing_method": {
             "anyOf": [
               {
@@ -88978,6 +89528,7 @@
               "SUBMITTED",
               "RETURNED",
               "SUCCEEDED",
+              "TERMINATED",
               "LEGACY"
             ],
             "title": "Stage",
@@ -89260,7 +89811,8 @@
               "INITIATION",
               "ORDINARY",
               "SUBPROJECT",
-              "HISTORICAL_IMPORT"
+              "HISTORICAL_IMPORT",
+              "SUPPLEMENTARY"
             ],
             "title": "Source Type",
             "type": "string"
@@ -89272,6 +89824,7 @@
               "SUBMITTED",
               "RETURNED",
               "SUCCEEDED",
+              "TERMINATED",
               "LEGACY"
             ],
             "title": "Stage",
@@ -89849,6 +90402,17 @@
               }
             ],
             "title": "Initiation Status"
+          },
+          "manual_closure_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manual Closure Id"
           },
           "pm_id": {
             "title": "Pm Id",
@@ -111464,6 +112028,11 @@
             "title": "Project Status",
             "type": "string"
           },
+          "quotation_timing": {
+            "default": "",
+            "title": "Quotation Timing",
+            "type": "string"
+          },
           "responsibility": {
             "default": "",
             "title": "Responsibility",
@@ -111696,6 +112265,11 @@
           },
           "project_status": {
             "title": "Project Status",
+            "type": "string"
+          },
+          "quotation_timing": {
+            "default": "",
+            "title": "Quotation Timing",
             "type": "string"
           },
           "responsibility": {
@@ -114110,6 +114684,182 @@
           }
         ],
         "summary": "Acceptance Create",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptances/batch-approve": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_batch_approve",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceBatchApprove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceBatchApproveOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Batch Approve",
+        "tags": [
+          "annotation-projects",
+          "annotation-acceptances"
+        ]
+      }
+    },
+    "/api/v1/annotation-projects/acceptances/batch-approve/preview": {
+      "post": {
+        "operationId": "modules_annotation_acceptance_api_acceptance_batch_preview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceBatchPreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptanceBatchPreviewOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Acceptance Batch Preview",
         "tags": [
           "annotation-projects",
           "annotation-acceptances"
@@ -142831,6 +143581,104 @@
         ]
       }
     },
+    "/api/v1/annotation-projects/projects/{project_id}/manual-close": {
+      "post": {
+        "operationId": "modules_annotation_api_close_project_manually",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectManualClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectManualCloseResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Close Project Manually",
+        "tags": [
+          "annotation-projects"
+        ]
+      }
+    },
     "/api/v1/annotation-projects/projects/{project_id}/member-attendance": {
       "get": {
         "operationId": "modules_annotation_attendance_api_project_member_attendance",
@@ -148359,6 +149207,7 @@
                     "SUBMITTED",
                     "RETURNED",
                     "SUCCEEDED",
+                    "TERMINATED",
                     "LEGACY"
                   ],
                   "type": "string"

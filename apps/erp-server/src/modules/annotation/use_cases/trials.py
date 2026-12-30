@@ -43,7 +43,7 @@ from .access import (
     visible_projects,
 )
 from .project_read_authorization import ProjectReadAuthorization
-from .trial_failures import EXTERNAL, failure_facts, validate_failure
+from .trial_failures import EXTERNAL, failure_facts, prepare_legacy_review, validate_failure
 
 
 def trial_operation(actor, project, operation, *, authorization=None):
@@ -59,8 +59,11 @@ def trial_operation(actor, project, operation, *, authorization=None):
             return False
         if "trial_review" in auth.member_permissions_for_project(actor, project.pk):
             return True
-        if project.flow_revision == 7 and (
-            project.pm_id is None or auth.person_id != project.pm_id
+        # 旧版 PMO 更正结果仍沿用原权限，待补交的复盘只限 PM 或有第 17 项授权的成员。
+        if (
+            operation == "complete_trial_retrospective"
+            and (project.flow_revision == 7 or project.status == ProjectStatus.RETROSPECTIVE)
+            and (project.pm_id is None or auth.person_id != project.pm_id)
         ):
             return False
     if auth.granular:
@@ -168,6 +171,7 @@ def _trial_result(trial, actor=None, *, authorization=None):
         "project_code": project.project_code,
         "project_name": project.project_name,
         "project_status": project.status,
+        "quotation_timing": project.quotation_timing,
         "can_start_retrospective": False,
         "status": trial.status,
         "result": trial.result,
@@ -353,6 +357,7 @@ def trials(
                 "project_name": row.project.project_name,
                 "status": row.status,
                 "project_status": row.project.status,
+                "quotation_timing": row.project.quotation_timing,
                 "result": row.result,
                 "started_at": row.started_at,
                 "updated_at": row.updated_at,
@@ -648,29 +653,28 @@ def complete_trial_retrospective(actor, trial_id, data):
         from .trial_revision7 import save_trial_result
 
         return save_trial_result(actor, project, trial, payload, completing=True)
-    if (
-        not (payload.get("failure_reason") or "").strip()
-        or not (payload.get("retrospective_content") or "").strip()
-    ):
-        raise HttpError(422, "试标失败必须填写失败原因和失败复盘内容")
-    payload["material_url"] = payload.get("material_url") or ""
     _check_trial_version(trial, payload["version"])
     if trial.status != TrialStatus.RETROSPECTIVE or trial.result != TrialResult.FAILURE:
         raise HttpError(409, "当前试标没有待确认的失败复盘")
     if project.status != ProjectStatus.RETROSPECTIVE:
         raise HttpError(409, "项目尚未进入复盘")
+    if not (payload.get("retrospective_content") or "").strip():
+        raise HttpError(422, "请填写失败复盘内容")
+    before, fill_note = prepare_legacy_review(trial, payload)
+    payload["material_url"] = payload.get("material_url") or trial.material_url
     check_url(payload["material_url"])
-    _finish_failed_trial(actor, project, trial, payload)
+    _finish_failed_trial(actor, project, trial, payload, before=before, reason=fill_note)
     return _trial_result(trial, actor)
 
 
-def _finish_failed_trial(actor, project, trial, payload, *, completed_at=None):
+def _finish_failed_trial(
+    actor, project, trial, payload, *, completed_at=None, before=None, reason=""
+):
     """Finish a validated review while the caller holds both rows in one transaction."""
-    before = {"status": trial.status, "result": trial.result, "version": trial.version}
+    before = before or {"status": trial.status, "result": trial.result, "version": trial.version}
     trial.status = TrialStatus.FAILED
     completed_at = completed_at or timezone.now()
     trial.retrospective_completed_at = completed_at
-    trial.failure_reason = payload["failure_reason"]
     trial.retrospective_content = payload["retrospective_content"]
     trial.material_url = payload["material_url"].strip()
     trial.version += 1
@@ -679,6 +683,7 @@ def _finish_failed_trial(actor, project, trial, payload, *, completed_at=None):
             "status",
             "retrospective_completed_at",
             "failure_reason",
+            "responsibility",
             "retrospective_content",
             "material_url",
             "version",
@@ -693,7 +698,7 @@ def _finish_failed_trial(actor, project, trial, payload, *, completed_at=None):
         action="project.trial_retrospective_completed",
         ended_at=completed_at,
     )
-    _audit_trial(actor, trial, action="trial.retrospective_completed", before=before)
+    _audit_trial(actor, trial, action="trial.retrospective_completed", before=before, reason=reason)
     from modules.hr import services as hr_services
 
     hr_services.terminate_project_recruitment_requests(project_id=project.pk, trial_id=trial.pk)

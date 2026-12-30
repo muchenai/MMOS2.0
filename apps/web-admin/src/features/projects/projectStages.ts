@@ -59,7 +59,7 @@ function stageItemsForStatus(project: StageProject): StageProgressItem[] {
     if (key === "execution" && ["ACCEPTING", "DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
     if (key === "acceptance" && ["DELIVERY_COMPLETED", "SETTLING"].includes(status)) { tone = "complete"; stateLabel = "已完成"; }
     return { key, label, tone, stateLabel,
-      href: key === "quotation" ? `/quotations/${id}` : key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && project.can_view_trial !== false && hasTrialDetail(status) ? `/trials/${id}` : key === "trial" ? `/projects/${id}/stages/trial` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
+      href: key === "quotation" ? `/quotations/${id}` : key === "acceptance" ? `/projects/${id}/acceptances` : key === "settlement" ? `/projects/${id}/finance` : key === "trial" && project.can_view_trial !== false && (hasTrialDetail(status) || (status === "CLOSED" && project.can_view_trial)) ? `/trials/${id}` : key === "trial" ? `/projects/${id}/stages/trial` : key === "initiation" ? `/projects/${id}/history` : `/projects/${id}`,
     };
   });
 }

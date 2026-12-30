@@ -147,11 +147,6 @@ def record_project_maintenance(actor, project_id, data):
     now = timezone.now()
     before = project.status
     target = TARGETS[action]
-    if project.flow_revision >= 7 and action in {"RESUME", "CONFIRM_OPERATING"}:
-        from .stage_invoice_lifecycle import outstanding_stage_acceptances
-
-        if outstanding_stage_acceptances(project).exists():
-            target = "STAGE_DELIVERED"
     _transition(
         actor,
         project,

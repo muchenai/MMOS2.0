@@ -773,7 +773,7 @@ def project_for_actor(
     if lock:
         rows = rows.select_for_update(no_key=no_key)
     elif with_relations:
-        rows = with_project_relations(rows)
+        rows = with_project_relations(rows).select_related("manual_closure__history")
     return get_object_or_404(rows, pk=project_id)
 
 
@@ -1003,6 +1003,7 @@ def project_result(
         can_edit=mutable
         and permitted(actor, "annotation.change_project", owner_person_id=project.pm_id),
         can_reassign=can_edit and pmo,
+        can_manual_close=False,
         can_void=False,
     )
     result.update(

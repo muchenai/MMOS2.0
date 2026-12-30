@@ -82,6 +82,16 @@ def quotation_write_decision(actor, project, *, authorization=None):
     )
     if not allowed:
         return _denied("permission.change_quotation")
+    if project.status == ProjectStatus.CLOSED:
+        from .project_read_authorization import ProjectReadAuthorization
+
+        pmo = (
+            authorization.get("pmo_member", False)
+            if authorization is not None
+            else ProjectReadAuthorization(actor, check_trial_role=True).pmo_member
+        )
+        if not pmo:
+            return _denied("permission.quotation_responsibility")
     if project.flow_revision >= 7:
         return quotation_responsibility_decision(actor, authorization=authorization)
     return ActionDecision(True)
@@ -89,7 +99,15 @@ def quotation_write_decision(actor, project, *, authorization=None):
 
 def quotation_eligibility_decision(project, source, *, review=False):
     """Current project/source eligibility, without validating a command's input."""
-    from .quotation_timing import deferred_completion, needs_trial
+    from .quotation_timing import deferred_completion, effective_quotes, needs_trial
+
+    if project.status == ProjectStatus.CLOSED:
+        if review or not source.get("manual_closure_id"):
+            return _denied("business.quotation_project_state")
+        priced = getattr(project, "_has_effective_quote", None)
+        if priced is None:
+            priced = effective_quotes().filter(project=project, is_legacy=False).exists()
+        return _denied("business.quotation_project_state") if priced else ActionDecision(True)
 
     if not needs_trial(project):
         if project.flow_revision >= 7:
@@ -218,7 +236,11 @@ def quotation_operation_decisions(actor, project, quote=None, *, authorization=N
         ActionDecision(
             True, pending_checks=submission_pending + ("business.quotation_current_record",)
         )
-        if quote and quote.status == "RETURNED"
+        if quote
+        and (
+            quote.status == "RETURNED"
+            or (quote.status == "TERMINATED" and source.get("manual_closure_id"))
+        )
         else _denied("business.quotation_not_returned")
     )
     result["edit"] = (

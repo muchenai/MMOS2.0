@@ -30,6 +30,10 @@ def effective_quote(project):
 
 
 def require_acceptance_price(project):
+    if project.status == "CLOSED" and getattr(project, "manual_closure", None):
+        if not effective_quotes().filter(project=project, is_legacy=False).exists():
+            raise HttpError(409, "QUOTATION_REQUIRED_BEFORE_ACCEPTANCE 请联系 PMO 补齐生效报价")
+        return
     # Pre-cutover in-flight batches retain their original approval path.
     if (project.quotation_timing or project.requires_trial is not None) and not effective_quote(
         project

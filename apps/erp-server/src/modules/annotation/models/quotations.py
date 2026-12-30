@@ -23,9 +23,13 @@ class ProjectQuote(models.Model):
             ("INITIATION", "主项目立项报价"),
             ("SUBPROJECT", "子项目立项报价"),
             ("HISTORICAL_IMPORT", "历史导入报价"),
+            ("SUPPLEMENTARY", "补充报价"),
         ],
     )
     is_deferred_completion = models.BooleanField(default=False)
+    manual_closure = models.ForeignKey(
+        "annotation.ProjectManualClosure", null=True, blank=True, on_delete=models.PROTECT
+    )
     source_application = models.OneToOneField(
         "annotation.ProjectInitiationRequest",
         null=True,
@@ -118,7 +122,7 @@ class ProjectQuote(models.Model):
                     is_legacy=False,
                     source_application__isnull=False,
                     trial_result_revision__isnull=True,
-                    status__in=["DRAFT", "SUCCEEDED"],
+                    status__in=["DRAFT", "SUCCEEDED", "TERMINATED"],
                 )
                 | models.Q(
                     source="HISTORICAL_IMPORT",
@@ -126,8 +130,19 @@ class ProjectQuote(models.Model):
                     source_application__isnull=True,
                     trial_result_revision__isnull=True,
                     status="SUCCEEDED",
+                )
+                | models.Q(
+                    source="SUPPLEMENTARY",
+                    is_legacy=False,
+                    source_application__isnull=True,
+                    manual_closure__isnull=False,
+                    status__in=["DRAFT", "SUCCEEDED"],
                 ),
                 name="quote_source_required_links",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(manual_closure__isnull=True) | models.Q(source="SUPPLEMENTARY"),
+                name="quote_closure_supplementary_only",
             ),
             models.UniqueConstraint(fields=["project", "round"], name="quote_project_round_uq"),
             models.UniqueConstraint(
@@ -137,13 +152,15 @@ class ProjectQuote(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(is_legacy=True)
-                | models.Q(status="DRAFT")
+                | models.Q(status__in=["DRAFT", "TERMINATED"])
                 | models.Q(unit_price__isnull=False, unit_price__gt=0),
                 name="quote_submitted_price_positive",
             ),
             models.CheckConstraint(
                 condition=models.Q(is_legacy=True)
-                | models.Q(status__in=["DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED"]),
+                | models.Q(
+                    status__in=["DRAFT", "SUBMITTED", "RETURNED", "SUCCEEDED", "TERMINATED"]
+                ),
                 name="quote_new_status_valid",
             ),
             models.CheckConstraint(
@@ -163,7 +180,7 @@ class ProjectQuote(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(is_legacy=True)
-                | models.Q(status="DRAFT")
+                | models.Q(status__in=["DRAFT", "TERMINATED"])
                 | models.Q(
                     submitted_at__isnull=False,
                     submitted_by__isnull=False,

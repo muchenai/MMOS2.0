@@ -421,6 +421,8 @@ BUSINESS_FIELDS = {
         "owner_reference",
     },
     "acceptance_batch": {
+        "manual_closure_id",
+        "quote_id",
         "tax_basis",
         "tax_amount",
         "net_amount",
@@ -789,7 +791,10 @@ BUSINESS_ACTIONS = {
     "subproject.withdrawn",
     "output_sync.request",
     "output_sync.review",
+    "output_sync.cancelled",
     "quotation.amend",
+    "quotation.terminate",
+    "quotation_amendment.terminate",
     "quotation_amendment.submit",
     "quotation_amendment.apply",
     "quotation_amendment.approve",
@@ -1000,6 +1005,7 @@ BUSINESS_ACTIONS = {
     "project.execution_recruitment_retry",
 }
 BUSINESS_FIELDS["project_output_sync_job"] = {
+    "status_history_id",
     "project_id",
     "actor_id",
     "source_version",
@@ -2348,7 +2354,12 @@ BUSINESS_FIELDS["payroll_social_security"] = {
 
 
 BUSINESS_ACTIONS.update(
-    {"approval.work_completed", "approval.decided", "application.review_edited"}
+    {
+        "approval.work_completed",
+        "approval.decided",
+        "approval.cancelled",
+        "application.review_edited",
+    }
 )
 BUSINESS_FIELDS["project_work_item"] = {
     "project_id",

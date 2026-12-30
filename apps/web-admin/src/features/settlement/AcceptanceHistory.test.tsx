@@ -34,6 +34,17 @@ it("shows an empty state without fabricating workflow steps", () => {
   expect(screen.getByText("暂无数据", { selector: ".ant-empty-description" })).toBeVisible();
 });
 
+it("keeps the adjusted period and approval reason together in the history", () => {
+  render(<AcceptanceHistory revisions={[{
+    id: 1, action: "APPROVE", reason: "按凭证调整", recorded_by_id: 8, recorded_by_name: "审核员",
+    recorded_at: "2026-10-26T08:00:00Z",
+    before: { period_start: "2026-10-01", period_end: "2026-10-05" },
+    after: { period_start: "2026-10-02", period_end: "2026-10-05" },
+  }]} />);
+  expect(screen.getByText("2026-10-01 至 2026-10-05 → 2026-10-02 至 2026-10-05")).toBeVisible();
+  expect(screen.getByText("按凭证调整")).toBeVisible();
+});
+
 it("formats tax confirm and correction snapshots including optional exclusive tax amount", () => {
   render(<AppProviders><AcceptanceHistory revisions={[
     {

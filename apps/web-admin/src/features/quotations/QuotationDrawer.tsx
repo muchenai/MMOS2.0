@@ -57,7 +57,7 @@ function quotedEfficiencyValue(quote: Quote) {
   return quote.pricing_method === PIECEWORK ? text : `${text}（提交时为计件报价）`;
 }
 
-const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价", AMEND: "报价修改生效", SIGNING_CONFIRMED: "签单确认" };
+const actionLabels: Record<string, string> = { CREATE: "创建报价", EDIT: "修改草稿", SUBMIT: "提交报价", APPROVE: "通过报价", RETURN: "退回报价", TERMINATE: "终止报价", AMEND: "报价修改生效", SIGNING_CONFIRMED: "签单确认" };
 
 function QuotationEvents({ quote }: { quote: Quote }) {
   return <Table<Schema["QuotationEventOut"]> size="small" rowKey="id" dataSource={quote.events} pagination={false} scroll={{ x: 500 }} columns={[
@@ -68,6 +68,7 @@ function QuotationEvents({ quote }: { quote: Quote }) {
 export function QuotationReadOnly({ quote, compact = false }: { quote: Quote; compact?: boolean }) {
   return <div className="quotation-readonly">
     <QuotationPolicyNotice policy={quote.quotation_policy} frozen />
+    {quote.source_type === "SUPPLEMENTARY" && <Typography.Text strong>补充报价</Typography.Text>}
     {quote.source_type === "SUBPROJECT" && <Alert type="info" title={(quote.flow_revision ?? 1) >= 7 ? "报价关联子项目立项" : "初始报价已随子项目立项确认"} description={`来源立项申请 #${quote.source_application_id}；后续修改按报价修订流程处理，原立项记录保留。`} />}
     {quote.source_type === "HISTORICAL_IMPORT" && <Alert type="info" title="历史导入生效报价" description="来源于历史项目主库导入，无历史审批流程；后续单价或计价方式调整按报价修订流程处理。" />}
     {!compact && <Descriptions size="small" colon={false} column={{ xs: 1, sm: 2 }} items={[
@@ -117,7 +118,11 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
   );
   const [historyId, setHistoryId] = useState<number | null>(null);
   if (!state.data) return <ResourceState error={state.error} reload={state.reload} />;
-  const { context, project } = state.data;
+  const { context: loaded, project } = state.data;
+  // Previous rounds remain under history. A supplementary quote starts from a blank form.
+  const context = loaded.source.manual_closure_id && loaded.capabilities.can_requote
+    ? { ...loaded, latest_quote: null }
+    : loaded;
   const quote = context.latest_quote;
   const activeTab = detailState.activeTab === "amendments" && quote?.status !== "SUCCEEDED"
     ? "content"
@@ -125,10 +130,11 @@ function Content({ projectId, onChanged, navigate }: { projectId: number; onChan
   const changed = () => { setActiveTab("content"); setEditing(false); setHistoryId(null); refreshTodos(); state.reload(); onChanged(); };
   const canWrite = context.capabilities.can_create || context.capabilities.can_edit || context.capabilities.can_requote;
   const source = context.source;
+  const startSupplement = canWrite && Boolean(source.manual_closure_id);
   const content = <>
-    {quote && <ApprovalHistory objectType="project_quote" objectId={quote.quote_id}/>}
+    {quote && quote.source_type !== "SUPPLEMENTARY" && <ApprovalHistory objectType="project_quote" objectId={quote.quote_id}/>}
     {canWrite && (!quote || editing || quote.status === "DRAFT")
-      ? <section className="stage-detail-section"><h2>报价内容</h2><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section>
+      ? <section className="stage-detail-section"><h2>{startSupplement ? "补充报价" : "报价内容"}</h2><QuotationForm key={`${quote?.quote_id ?? "new"}-${quote?.version ?? 0}`} context={context} onChanged={changed} onDenied={state.deny} onCancel={quote && quote.status !== "DRAFT" ? () => setEditing(false) : undefined} /></section>
       : quote ? <div className={quote.capabilities.can_review ? "quotation-review-workspace" : undefined}><section className="stage-detail-section">
         <h2>当前报价</h2><QuotationReadOnly quote={quote} compact />
       </section><QuotationActions key={`${quote.quote_id}-${quote.version}`} quote={quote} onChanged={changed} onDenied={state.deny} /></div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报价内容" />}

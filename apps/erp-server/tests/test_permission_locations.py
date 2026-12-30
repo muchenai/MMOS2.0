@@ -141,6 +141,7 @@ def test_known_misfiled_permissions_land_on_their_menu_pages():
     }
     assert {code: items[code]["page_key"] for code in expected} == expected
     assert items["annotation.view_cash_balance"]["page_area"] == "收支分析"
+    assert items["annotation.close_project_manually"]["page_area"] == "项目详情 · 项目结束"
     detail = items["annotation.view_project_cost_details"]
     assert (detail["page_key"], detail["page_area"], detail["kind"]) == (
         "projects",
@@ -190,7 +191,7 @@ def test_finance_fields_carry_backend_labels_for_every_resource():
 
 def test_descriptions_moved_from_frontend_overlay_are_served():
     items = items_by_code()
-    assert len(DESCRIPTIONS) == 87
+    assert len(DESCRIPTIONS) == 88
     assert items["payroll.confirm_statutory_imports"]["page_key"] == "monthly_salary_trial"
     assert items["payroll.view_monthly_salary_trial"]["page_key"] == "monthly_salary_trial"
     assert items["hr.record_renewal_salary"]["page_key"] == "renewals"

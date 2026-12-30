@@ -13478,6 +13478,19 @@
             "title": "Idempotency Key",
             "type": "string"
           },
+          "manual_closure_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Manual Closure Id"
+          },
           "pricing_method": {
             "anyOf": [
               {
@@ -14432,6 +14445,18 @@
                 ],
                 "default": null,
                 "title": "Initiation Status"
+              },
+              "manual_closure_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Manual Closure Id"
               },
               "pm_id": {
                 "anyOf": [
@@ -16008,6 +16033,18 @@
                 "default": null,
                 "title": "Initiation Status"
               },
+              "manual_closure_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Manual Closure Id"
+              },
               "pm_id": {
                 "anyOf": [
                   {
@@ -17506,6 +17543,18 @@
                 ],
                 "default": null,
                 "title": "Initiation Status"
+              },
+              "manual_closure_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Manual Closure Id"
               },
               "pm_id": {
                 "anyOf": [
@@ -34222,6 +34271,18 @@
                 ],
                 "title": "Initiation Id"
               },
+              "manual_closure_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Manual Closure Id"
+              },
               "project_code": {
                 "title": "Project Code",
                 "type": "string"
@@ -45640,6 +45701,7 @@
                   "SUBMITTED",
                   "RETURNED",
                   "SUCCEEDED",
+                  "TERMINATED",
                   "LEGACY"
                 ],
                 "type": "string"
@@ -46837,6 +46899,18 @@
                 ],
                 "default": null,
                 "title": "Initiation Status"
+              },
+              "manual_closure_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Manual Closure Id"
               },
               "pm_id": {
                 "anyOf": [
@@ -57926,7 +58000,8 @@
                   "INITIATION",
                   "ORDINARY",
                   "SUBPROJECT",
-                  "HISTORICAL_IMPORT"
+                  "HISTORICAL_IMPORT",
+                  "SUPPLEMENTARY"
                 ],
                 "title": "Source Type",
                 "type": "string"
@@ -57938,6 +58013,7 @@
                   "SUBMITTED",
                   "RETURNED",
                   "SUCCEEDED",
+                  "TERMINATED",
                   "LEGACY"
                 ],
                 "title": "Stage",
@@ -58071,6 +58147,18 @@
                   }
                 ],
                 "title": "Initiation Status"
+              },
+              "manual_closure_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Manual Closure Id"
               },
               "pm_id": {
                 "title": "Pm Id",
@@ -60967,6 +61055,17 @@
                 "default": null,
                 "title": "Submitted By Id"
               },
+              "submitted_values": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AcceptanceSubmittedValues"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "tax_amount": {
                 "anyOf": [
                   {
@@ -61090,6 +61189,125 @@
             ],
             "title": "AcceptanceStatus",
             "type": "string"
+          },
+          "AcceptanceSubmittedValues": {
+            "description": "最近一次提交时的申请值，取自 SUBMIT 事件；审核调整不会改写它。",
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Amount"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "quantity_description": {
+                "default": "",
+                "title": "Quantity Description",
+                "type": "string"
+              },
+              "submission_number": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submission Number"
+              },
+              "submitted_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted At"
+              },
+              "submitted_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted By Id"
+              },
+              "tax_amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Amount"
+              },
+              "tax_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Basis"
+              }
+            },
+            "title": "AcceptanceSubmittedValues",
+            "type": "object"
           }
         },
         "properties": {
@@ -65072,6 +65290,11 @@
             "title": "Project Status",
             "type": "string"
           },
+          "quotation_timing": {
+            "default": "",
+            "title": "Quotation Timing",
+            "type": "string"
+          },
           "responsibility": {
             "default": "",
             "title": "Responsibility",
@@ -65577,6 +65800,11 @@
             "title": "Project Status",
             "type": "string"
           },
+          "quotation_timing": {
+            "default": "",
+            "title": "Quotation Timing",
+            "type": "string"
+          },
           "responsibility": {
             "default": "",
             "title": "Responsibility",
@@ -66005,6 +66233,11 @@
           },
           "project_status": {
             "title": "Project Status",
+            "type": "string"
+          },
+          "quotation_timing": {
+            "default": "",
+            "title": "Quotation Timing",
             "type": "string"
           },
           "responsibility": {
@@ -66593,6 +66826,125 @@
             ],
             "title": "AcceptanceStatus",
             "type": "string"
+          },
+          "AcceptanceSubmittedValues": {
+            "description": "最近一次提交时的申请值，取自 SUBMIT 事件；审核调整不会改写它。",
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Amount"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "quantity_description": {
+                "default": "",
+                "title": "Quantity Description",
+                "type": "string"
+              },
+              "submission_number": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submission Number"
+              },
+              "submitted_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted At"
+              },
+              "submitted_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted By Id"
+              },
+              "tax_amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Amount"
+              },
+              "tax_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Basis"
+              }
+            },
+            "title": "AcceptanceSubmittedValues",
+            "type": "object"
           }
         },
         "properties": {
@@ -66982,6 +67334,17 @@
             ],
             "default": null,
             "title": "Submitted By Id"
+          },
+          "submitted_values": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AcceptanceSubmittedValues"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "tax_amount": {
             "anyOf": [
@@ -70124,6 +70487,11 @@
             "title": "Project Status",
             "type": "string"
           },
+          "quotation_timing": {
+            "default": "",
+            "title": "Quotation Timing",
+            "type": "string"
+          },
           "responsibility": {
             "default": "",
             "title": "Responsibility",
@@ -71706,6 +72074,125 @@
             ],
             "title": "AcceptanceStatus",
             "type": "string"
+          },
+          "AcceptanceSubmittedValues": {
+            "description": "最近一次提交时的申请值，取自 SUBMIT 事件；审核调整不会改写它。",
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Amount"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "quantity_description": {
+                "default": "",
+                "title": "Quantity Description",
+                "type": "string"
+              },
+              "submission_number": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submission Number"
+              },
+              "submitted_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted At"
+              },
+              "submitted_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted By Id"
+              },
+              "tax_amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Amount"
+              },
+              "tax_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Basis"
+              }
+            },
+            "title": "AcceptanceSubmittedValues",
+            "type": "object"
           }
         },
         "properties": {
@@ -72096,6 +72583,17 @@
             "default": null,
             "title": "Submitted By Id"
           },
+          "submitted_values": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AcceptanceSubmittedValues"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "tax_amount": {
             "anyOf": [
               {
@@ -72212,6 +72710,504 @@
       "risk": "write",
       "scope": "acceptance:tax-correction:create",
       "title_zh": "更正验收税率与税额"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "not_enabled",
+      "cli_path": [
+        "project",
+        "manual-close"
+      ],
+      "command_id": "project.manual-close",
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "project",
+      "http_reference": "POST /api/v1/annotation-projects/projects/{project_id}/manual-close",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0,
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "exclusiveMinimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "version",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "CliManualClose",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "ProjectManualClosureOut": {
+            "properties": {
+              "closed_at": {
+                "format": "date-time",
+                "title": "Closed At",
+                "type": "string"
+              },
+              "closed_by_id": {
+                "title": "Closed By Id",
+                "type": "integer"
+              },
+              "from_status": {
+                "title": "From Status",
+                "type": "string"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from_status",
+              "reason",
+              "closed_at",
+              "closed_by_id"
+            ],
+            "title": "ProjectManualClosureOut",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "closure": {
+            "$ref": "#/$defs/ProjectManualClosureOut"
+          },
+          "project_status": {
+            "title": "Project Status",
+            "type": "string"
+          },
+          "project_version": {
+            "title": "Project Version",
+            "type": "integer"
+          },
+          "terminated": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Terminated",
+            "type": "object"
+          }
+        },
+        "required": [
+          "project_status",
+          "project_version",
+          "closure",
+          "terminated"
+        ],
+        "title": "ProjectManualCloseResult",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": "请在项目详情的更多操作中选择项目结束，核对项目并填写结束原因。",
+      "reason_code": "WEB_ONLY",
+      "risk": "write",
+      "scope": "project:manual-close",
+      "title_zh": "手动结束项目"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "not_enabled",
+      "cli_path": [
+        "acceptance",
+        "batch-approve",
+        "preview"
+      ],
+      "command_id": "acceptance.batch-approve.preview",
+      "confirmation_mode": "none",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "project",
+      "http_reference": "POST /api/v1/annotation-projects/acceptances/batch-approve/preview",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "$defs": {
+          "AcceptanceBatchCandidate": {
+            "additionalProperties": false,
+            "properties": {
+              "acceptance_id": {
+                "exclusiveMinimum": 0,
+                "title": "Acceptance Id",
+                "type": "integer"
+              },
+              "task_id": {
+                "exclusiveMinimum": 0,
+                "title": "Task Id",
+                "type": "integer"
+              },
+              "version": {
+                "exclusiveMinimum": 0,
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "acceptance_id",
+              "task_id"
+            ],
+            "title": "AcceptanceBatchCandidate",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AcceptanceBatchCandidate"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AcceptanceBatchPreview",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AcceptanceBatchProject": {
+            "properties": {
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id",
+              "project_name"
+            ],
+            "title": "AcceptanceBatchProject",
+            "type": "object"
+          },
+          "AcceptanceBatchResult": {
+            "properties": {
+              "acceptance_id": {
+                "title": "Acceptance Id",
+                "type": "integer"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "READY",
+                  "APPROVED",
+                  "ALREADY_HANDLED",
+                  "STALE",
+                  "FORBIDDEN",
+                  "SELF_SUBMITTED",
+                  "CONFLICT"
+                ],
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "acceptance_id",
+              "status",
+              "message"
+            ],
+            "title": "AcceptanceBatchResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AcceptanceBatchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "projects_to_close": {
+            "items": {
+              "$ref": "#/$defs/AcceptanceBatchProject"
+            },
+            "title": "Projects To Close",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "projects_to_close"
+        ],
+        "title": "AcceptanceBatchPreviewOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": "请在验收管理中勾选待审核批次，核对将结束的项目。",
+      "reason_code": "WEB_ONLY",
+      "risk": "read",
+      "scope": "acceptance:read",
+      "title_zh": "预览批量通过验收"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "not_enabled",
+      "cli_path": [
+        "acceptance",
+        "batch-approve"
+      ],
+      "command_id": "acceptance.batch-approve",
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_idempotency_key": null,
+      "group": "project",
+      "http_reference": "POST /api/v1/annotation-projects/acceptances/batch-approve",
+      "idempotency_key_schema": null,
+      "idempotency_mode": "none",
+      "input_schema": {
+        "$defs": {
+          "AcceptanceBatchApprovalItem": {
+            "additionalProperties": false,
+            "properties": {
+              "acceptance_id": {
+                "exclusiveMinimum": 0,
+                "title": "Acceptance Id",
+                "type": "integer"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "reason": {
+                "default": "",
+                "maxLength": 1000,
+                "title": "Reason",
+                "type": "string"
+              },
+              "task_id": {
+                "exclusiveMinimum": 0,
+                "title": "Task Id",
+                "type": "integer"
+              },
+              "tax_amount": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                        "type": "string"
+                      }
+                    ],
+                    "decimal_places": 2,
+                    "ge": 0,
+                    "le": "999999999999.99",
+                    "max_digits": 14
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Amount"
+              },
+              "tax_basis": {
+                "enum": [
+                  "INCLUSIVE",
+                  "EXCLUSIVE"
+                ],
+                "title": "Tax Basis",
+                "type": "string"
+              },
+              "version": {
+                "exclusiveMinimum": 0,
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "tax_basis",
+              "version",
+              "acceptance_id",
+              "task_id"
+            ],
+            "title": "AcceptanceBatchApprovalItem",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AcceptanceBatchApprovalItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "idempotency_key"
+        ],
+        "title": "AcceptanceBatchApprove",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "$defs": {
+          "AcceptanceBatchProject": {
+            "properties": {
+              "project_id": {
+                "title": "Project Id",
+                "type": "integer"
+              },
+              "project_name": {
+                "title": "Project Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_id",
+              "project_name"
+            ],
+            "title": "AcceptanceBatchProject",
+            "type": "object"
+          },
+          "AcceptanceBatchResult": {
+            "properties": {
+              "acceptance_id": {
+                "title": "Acceptance Id",
+                "type": "integer"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "READY",
+                  "APPROVED",
+                  "ALREADY_HANDLED",
+                  "STALE",
+                  "FORBIDDEN",
+                  "SELF_SUBMITTED",
+                  "CONFLICT"
+                ],
+                "title": "Status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "acceptance_id",
+              "status",
+              "message"
+            ],
+            "title": "AcceptanceBatchResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "closed_projects": {
+            "items": {
+              "$ref": "#/$defs/AcceptanceBatchProject"
+            },
+            "title": "Closed Projects",
+            "type": "array"
+          },
+          "failure_count": {
+            "title": "Failure Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/$defs/AcceptanceBatchResult"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "success_count": {
+            "title": "Success Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "success_count",
+          "failure_count",
+          "closed_projects"
+        ],
+        "title": "AcceptanceBatchApproveOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": "请在验收管理中逐行核对周期和税额后批量通过。",
+      "reason_code": "WEB_ONLY",
+      "risk": "write",
+      "scope": "acceptance:batch-approve",
+      "title_zh": "批量通过验收"
     },
     {
       "audit_action": "cli_command",
@@ -72372,10 +73368,43 @@
             "title": "ParentSummary",
             "type": "object"
           },
+          "ProjectManualClosureOut": {
+            "properties": {
+              "closed_at": {
+                "format": "date-time",
+                "title": "Closed At",
+                "type": "string"
+              },
+              "closed_by_id": {
+                "title": "Closed By Id",
+                "type": "integer"
+              },
+              "from_status": {
+                "title": "From Status",
+                "type": "string"
+              },
+              "reason": {
+                "title": "Reason",
+                "type": "string"
+              }
+            },
+            "required": [
+              "from_status",
+              "reason",
+              "closed_at",
+              "closed_by_id"
+            ],
+            "title": "ProjectManualClosureOut",
+            "type": "object"
+          },
           "ProjectQuotationSummary": {
             "properties": {
               "has_newer_quote": {
                 "title": "Has Newer Quote",
+                "type": "boolean"
+              },
+              "is_supplementary": {
+                "title": "Is Supplementary",
                 "type": "boolean"
               },
               "latest_quote_status": {
@@ -72421,6 +73450,18 @@
                   }
                 ],
                 "title": "Quote Round"
+              },
+              "submitted_by_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted By Name"
               },
               "unit_price": {
                 "anyOf": [
@@ -72705,6 +73746,11 @@
             "title": "Can Manage Member Permissions",
             "type": "boolean"
           },
+          "can_manual_close": {
+            "default": false,
+            "title": "Can Manual Close",
+            "type": "boolean"
+          },
           "can_reassign": {
             "title": "Can Reassign",
             "type": "boolean"
@@ -72717,6 +73763,11 @@
           "can_retry_execution_recruitment": {
             "default": false,
             "title": "Can Retry Execution Recruitment",
+            "type": "boolean"
+          },
+          "can_supplement_quote": {
+            "default": false,
+            "title": "Can Supplement Quote",
             "type": "boolean"
           },
           "can_update_progress": {
@@ -72950,6 +74001,17 @@
           "management_document_url": {
             "title": "Management Document Url",
             "type": "string"
+          },
+          "manual_closure": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ProjectManualClosureOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "member_actions": {
             "items": {
@@ -73749,6 +74811,18 @@
                 ],
                 "title": "Initiation Status"
               },
+              "manual_closure_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Manual Closure Id"
+              },
               "pm_id": {
                 "title": "Pm Id",
                 "type": "integer"
@@ -74117,7 +75191,8 @@
               "INITIATION",
               "ORDINARY",
               "SUBPROJECT",
-              "HISTORICAL_IMPORT"
+              "HISTORICAL_IMPORT",
+              "SUPPLEMENTARY"
             ],
             "title": "Source Type",
             "type": "string"
@@ -74129,6 +75204,7 @@
               "SUBMITTED",
               "RETURNED",
               "SUCCEEDED",
+              "TERMINATED",
               "LEGACY"
             ],
             "title": "Stage",
@@ -136570,6 +137646,125 @@
             "title": "AcceptanceStatus",
             "type": "string"
           },
+          "AcceptanceSubmittedValues": {
+            "description": "最近一次提交时的申请值，取自 SUBMIT 事件；审核调整不会改写它。",
+            "properties": {
+              "amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Amount"
+              },
+              "period_end": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period End"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Period Start"
+              },
+              "quantity_description": {
+                "default": "",
+                "title": "Quantity Description",
+                "type": "string"
+              },
+              "submission_number": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submission Number"
+              },
+              "submitted_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted At"
+              },
+              "submitted_by_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Submitted By Id"
+              },
+              "tax_amount": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Amount"
+              },
+              "tax_basis": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tax Basis"
+              }
+            },
+            "title": "AcceptanceSubmittedValues",
+            "type": "object"
+          },
           "BillingApplicationCandidateOut": {
             "properties": {
               "acceptance_file_id": {
@@ -136974,6 +138169,17 @@
                 ],
                 "default": null,
                 "title": "Submitted By Id"
+              },
+              "submitted_values": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AcceptanceSubmittedValues"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "target_amount": {
                 "anyOf": [
@@ -184947,6 +186153,18 @@
                 ],
                 "default": null,
                 "title": "Initiation Status"
+              },
+              "manual_closure_id": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Manual Closure Id"
               },
               "pm_id": {
                 "anyOf": [
@@ -336110,10 +337328,10 @@
   "domains": [
     {
       "available_count": 357,
-      "command_count": 373,
+      "command_count": 376,
       "domain": "annotation",
       "label": "项目经营与财务",
-      "not_enabled_count": 16,
+      "not_enabled_count": 19,
       "order": 10
     },
     {
@@ -336431,6 +337649,7 @@
     {
       "availability": "available",
       "commands": [
+        "acceptance.batch-approve.preview",
         "acceptance.get",
         "acceptance.group.candidates",
         "acceptance.group.get",
@@ -336736,6 +337955,20 @@
     {
       "availability": "not_enabled",
       "commands": [
+        "acceptance.batch-approve"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "批量通过验收",
+      "risk": "write",
+      "scope": "acceptance:batch-approve"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
         "acceptance.group.approve"
       ],
       "confirmation_mode": "session",
@@ -336858,6 +338091,20 @@
       "label": "恢复项目",
       "risk": "write",
       "scope": "project:delivery:resume"
+    },
+    {
+      "availability": "not_enabled",
+      "commands": [
+        "project.manual-close"
+      ],
+      "confirmation_mode": "session",
+      "domain": "annotation",
+      "domain_label": "项目经营与财务",
+      "group": "project",
+      "group_label": "项目经营",
+      "label": "手动结束项目",
+      "risk": "write",
+      "scope": "project:manual-close"
     },
     {
       "availability": "available",

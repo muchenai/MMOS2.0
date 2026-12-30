@@ -158,6 +158,7 @@ def _submit(ctx):
     ctx.batch.acceptance_no = ctx.batch.acceptance_no or f"YSC{ctx.batch.pk:06d}"
     ctx.batch.tax_basis = "EXCLUSIVE"
     ctx.batch.submitted_by = ctx.other
+    ctx.batch.submission_number = 1
     ctx.batch.period_start = timezone.localdate()
     ctx.batch.period_end = timezone.localdate()
     ctx.batch.save(
@@ -167,6 +168,7 @@ def _submit(ctx):
             "acceptance_no",
             "tax_basis",
             "submitted_by",
+            "submission_number",
             "period_start",
             "period_end",
         ]

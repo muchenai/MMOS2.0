@@ -26,6 +26,25 @@ beforeEach(() => {
   patch.mockResolvedValue(ok(quote));
 });
 const mount = (path = "/quotations") => render(<AppProviders><QuotationPage path={path} navigate={vi.fn()} /></AppProviders>);
+it("starts a fresh supplementary quote after termination and submits the closure reference", async () => {
+  current = {
+    ...context, flow_revision: 7,
+    source: { ...source, manual_closure_id: 45, trial_result: "", trial_result_revision_id: null },
+    latest_quote: { ...quote, status: "TERMINATED", stage: "TERMINATED", project_status: "CLOSED" },
+    capabilities: { ...caps, can_create: false, can_requote: true, can_submit_directly: true },
+  };
+  mount("/quotations/12");
+  expect(await screen.findByRole("heading", { name: "补充报价" })).toBeVisible();
+  expect(screen.getByLabelText("项目计划")).toHaveValue("");
+  expect(screen.getByLabelText("理论利润测算表")).toHaveValue("");
+  expect(screen.queryByText(/进入待启动/)).not.toBeInTheDocument();
+  await fillPrice("5.25");
+  fireEvent.click(screen.getByRole("button", { name: "提交补充报价" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/quotations", expect.objectContaining({
+    body: expect.objectContaining({ project_id: 12, manual_closure_id: 45, unit_price: "5.25", submit: true }),
+  })));
+  expect(patch).not.toHaveBeenCalled();
+});
 it("allows quotation submission when project signing remains pending", async () => {
   current = { ...current, flow_revision: 7, requires_signing_confirmation: true, capabilities: { ...caps, can_submit_directly: true } };
   mount("/quotations/12");

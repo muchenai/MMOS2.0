@@ -1,4 +1,4 @@
-import { Table } from "antd";
+import { Descriptions, Table } from "antd";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import type { Acceptance } from "./api";
 
@@ -18,14 +18,36 @@ function formatTax(snapshot: Record<string, unknown>) {
       ? `原单不含税，税额 ${String(tax)} 元`
       : "原单不含税";
   }
-  return snapshot.tax_basis === "INCLUSIVE" ? `原单含税，税额 ${String(snapshot.tax_amount)} 元` : "待确认";
+  return snapshot.tax_basis === "INCLUSIVE" ? `原单含税，税额 ${String(snapshot.tax_amount ?? "—")} 元` : "待确认";
+}
+
+function formatPeriod({ period_start: start, period_end: end }: Record<string, unknown>) {
+  return !start && !end ? "—" : `${start || "—"} 至 ${end || "—"}`;
+}
+
+export function AcceptanceSubmittedValues({ values }: { values: Acceptance["submitted_values"] }) {
+  if (!values) return null;
+  return <section aria-label="提交时">
+    <Descriptions title="提交时" bordered size="small" column={{ xs: 1, sm: 2 }} items={[
+      { key: "period", label: "验收周期", children: formatPeriod(values) },
+      { key: "quantity", label: "数据量", children: values.quantity_description || "—" },
+      { key: "amount", label: "申报金额（元）", children: values.amount ?? "—" },
+      { key: "tax", label: "原单税额", children: formatTax(values) },
+    ]} />
+  </section>;
 }
 
 export function AcceptanceHistory({ revisions }: { revisions: Acceptance["revisions"] }) {
   return <Table aria-label="验收修订记录" rowKey="id" size="small" pagination={false}
     scroll={{ x: 600 }} dataSource={revisions} columns={[
       { title: "动作", dataIndex: "action", render: (value: string) => actionLabels[value] ?? "其他操作" },
-      { title: "说明", dataIndex: "reason", render: (reason: string, event) => event.action === "TAX_CORRECT" || event.action === "TAX_CONFIRM" ? <>{formatTax(event.before)} → {formatTax(event.after)}{reason && <div>{reason}</div>}</> : reason },
+      { title: "说明", dataIndex: "reason", render: (reason: string, event) => {
+        if (event.action === "TAX_CORRECT" || event.action === "TAX_CONFIRM")
+          return <>{formatTax(event.before)} → {formatTax(event.after)}{reason && <div>{reason}</div>}</>;
+        if (event.action === "APPROVE" && formatPeriod(event.before) !== formatPeriod(event.after))
+          return <>{formatPeriod(event.before)} → {formatPeriod(event.after)}{reason && <div>{reason}</div>}</>;
+        return reason;
+      } },
       { title: "操作人", dataIndex: "recorded_by_name", render: (value?: string | null) => {
         const name = value?.trim();
         return name && name !== "姓名未维护" ? name : "未知";

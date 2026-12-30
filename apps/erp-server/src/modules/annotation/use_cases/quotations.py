@@ -48,7 +48,9 @@ def fingerprint(data):
 
 
 # Optional inputs added after release: an empty value must not invalidate pre-upgrade receipts.
-UPGRADE_OPTIONAL_FIELDS = frozenset({*QuotationSigningInput.model_fields, "quoted_efficiency"})
+UPGRADE_OPTIONAL_FIELDS = frozenset(
+    {*QuotationSigningInput.model_fields, "quoted_efficiency", "manual_closure_id"}
+)
 
 
 def quotation_fingerprint(payload):
@@ -66,6 +68,7 @@ def _create_fingerprint(payload, data, previous):
     # Empty pre-upgrade quotes still use the original fingerprint.
     if (
         previous
+        and not payload.get("manual_closure_id")
         and "quoted_efficiency" not in data
         and data.get("pricing_method", previous.pricing_method) == PIECEWORK
     ):
@@ -198,6 +201,8 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
     if quote.status != "DRAFT":
         raise HttpError(409, "只有草稿可以提交")
     source = require_eligible(project)
+    if quote.manual_closure_id != source["manual_closure_id"]:
+        raise HttpError(409, "项目结束记录已变更，请重新创建报价")
     if quote.trial_result_revision_id != source["trial_result_revision_id"]:
         raise HttpError(409, "试标来源已变更，请重新创建报价")
     if not quote.pricing_method or quote.unit_price is None or quote.unit_price <= 0:
@@ -247,7 +252,8 @@ def submit_locked(actor, project, quote, *, signing=None, key=None, request_hash
         establish_quoted_project(actor, project, quote, reason)
         from ..services import sync_project_quotation_work
 
-        sync_project_quotation_work(project)
+        if not quote.manual_closure_id:
+            sync_project_quotation_work(project)
     else:
         task = open_business_task(
             approval_type="PROJECT_QUOTATION",
@@ -285,13 +291,20 @@ def quotation_create(actor, data):
             raise HttpError(409, "幂等键已用于不同报价")
         return replay_response(previous_request, "create_response")
     source = require_eligible(project)
+    closure_id = source["manual_closure_id"]
+    if payload["manual_closure_id"] != closure_id:
+        raise HttpError(409, "报价来源不匹配，请刷新项目后重新报价")
     previous = (
         ProjectQuote.objects.select_for_update()
         .filter(project=project, is_legacy=False)
         .order_by("-round")
         .first()
     )
-    if previous and previous.status != "RETURNED":
+    if (
+        previous
+        and previous.status != "RETURNED"
+        and not (closure_id and previous.status == "TERMINATED")
+    ):
         raise HttpError(409, "项目已有活动或已通过报价")
     validate_material(actor, project, payload)
     fields = {
@@ -306,7 +319,7 @@ def quotation_create(actor, data):
             "profit_url",
         )
     }
-    if previous:
+    if previous and not closure_id:
         for field in fields:
             if field not in data:
                 fields[field] = getattr(previous, field)
@@ -322,13 +335,19 @@ def quotation_create(actor, data):
     )
     from .quotation_timing import needs_trial
 
-    trial_based = needs_trial(project)
+    source_application_id = None
+    if closure_id:
+        source_type = "SUPPLEMENTARY"
+    elif needs_trial(project):
+        source_type = "ORDINARY"
+    else:
+        source_type = "SUBPROJECT" if project.project_type == "SUBPROJECT" else "INITIATION"
+        source_application_id = source["initiation_id"]
     quote = ProjectQuote.objects.create(
         project=project,
-        source="ORDINARY"
-        if trial_based
-        else ("SUBPROJECT" if project.project_type == "SUBPROJECT" else "INITIATION"),
-        source_application_id=None if trial_based else source["initiation_id"],
+        source=source_type,
+        manual_closure_id=closure_id,
+        source_application_id=source_application_id,
         trial_result_revision_id=source["trial_result_revision_id"],
         round=previous.round + 1 if previous else 1,
         previous_quote=previous,

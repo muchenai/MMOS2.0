@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from modules.hr.models import EmploymentAssignment, Person
@@ -179,10 +179,11 @@ def business_task_ids(*, approval_type, object_ids):
     _type(approval_type)
     return dict(
         ApprovalTask.objects.filter(
-            instance__approval_type=approval_type, instance__object_id__in=object_ids
-        )
-        .order_by("round")
-        .values_list("instance__object_id", "pk")
+            instance__approval_type=approval_type,
+            instance__object_id__in=object_ids,
+            status="PENDING",
+            round=F("instance__current_round"),
+        ).values_list("instance__object_id", "pk")
     )
 
 

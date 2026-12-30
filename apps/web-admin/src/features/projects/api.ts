@@ -19,7 +19,7 @@ export type ApplicationStage = "ACTIONABLE" | "PENDING" | "APPROVED";
 export type ApplicationQuery = Query & { stage?: ApplicationStage; pm_id?: number };
 export class ApiError extends Error {
   status: number;
-  validationFields: { name: string; type: string }[];
+  validationFields: { name: string; type: string; row?: number }[];
   constructor(status: number, detail: unknown) {
     super(errorText(detail, status));
     this.status = status;
@@ -27,7 +27,8 @@ export class ApiError extends Error {
     this.validationFields = status === 422 && Array.isArray(detail) ? detail.flatMap(item => {
       if (!item || typeof item !== "object" || !Array.isArray(item.loc)) return [];
       const name: unknown = item.loc.at(-1);
-      return typeof name === "string" ? [{ name, type: typeof item.type === "string" ? item.type : "" }] : [];
+      const index = item.loc.at(-3) === "items" ? item.loc.at(-2) : undefined;
+      return typeof name === "string" ? [{ name, ...(typeof index === "number" ? { row: index } : {}), type: typeof item.type === "string" ? item.type : "" }] : [];
     }) : [];
   }
 }
@@ -150,6 +151,8 @@ export const api = {
     result(erpApi.GET("/api/v1/annotation-projects/projects/{project_id}/children", {
       params: { path: { project_id }, query }, signal,
     })),
+  closeProject: (project_id: number, body: Schema["ProjectManualClose"]) =>
+    result(erpApi.POST("/api/v1/annotation-projects/projects/{project_id}/manual-close", { params: { path: { project_id } }, body })),
   project: (project_id: number, signal: AbortSignal) =>
     result(
       erpApi.GET("/api/v1/annotation-projects/projects/{project_id}", {

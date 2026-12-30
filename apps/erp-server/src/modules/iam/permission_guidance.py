@@ -66,6 +66,8 @@ def permission_guidance(code, definition, catalog, dependencies):
         scope = "本部门按接收授权人员的有效主任职部门确定；指定目标与授权对象分开计算。"
     if "assigned" in definition.supported_scopes:
         conditions.append("待我审批仅匹配当前待处理且分配给本人的对象；不是全部申请查看权。")
+    if code == "annotation.close_project_manually":
+        conditions.append("仅当前项目审批策略指定的 PMO 角色成员可手动结束项目。")
     if code == "annotation.edit_project_basics":
         conditions.append(
             "编辑项目前 8 项 PMO 基础字段仅限全量范围（all）；"

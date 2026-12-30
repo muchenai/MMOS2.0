@@ -35,6 +35,10 @@ export function projectDetailGroups(p: Project, navigate: (path: string) => void
       field("客户", text(p.customer_name)), field("任务类型", <EnumTag domain="businessType" value={p.business_type} />),
       field("密级", p.confidentiality_level ? <EnumTag domain="security" value={p.confidentiality_level} /> : unfilled),
       field("终端", text(p.terminal)), field("项目标签", text(p.project_tag)),
+      ...(p.quotation_summary?.is_supplementary ? [
+        field("补充报价", <Button type="link" onClick={() => navigate(`/quotations/${p.project_id}`)}>{p.quotation_summary.quote_id ? "已生效" : "草稿"}</Button>),
+        ...(p.quotation_summary.submitted_by_name ? [field("报价提交人", p.quotation_summary.submitted_by_name)] : []),
+      ] : []),
       ...(p.can_view_finance ? [field("计价方式 / 单价", <ProjectQuotePrice key={p.project_id} projectId={p.project_id} quote={p.quotation_summary} navigate={navigate} />)] : []),
       // 报价人效 is readable by every project viewer (no finance gate) while the effective quote is 计件.
       ...(p.quoted_efficiency_visible ? [field(QUOTED_EFFICIENCY_LABEL, formatQuotedEfficiency(p.quoted_efficiency) == null ? unfilled : quotedEfficiencyText(p.quoted_efficiency))] : []),
