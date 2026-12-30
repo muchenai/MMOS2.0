@@ -1,6 +1,10 @@
 # MMOS
 
-供公司内部使用的经营管理 ERP。当前采用 React 管理端、Django 模块化单体、PostgreSQL、Redis、Celery 和 Docker Compose，优先保证单人开发时的可理解性、数据正确性、权限和审计。
+供公司内部使用的经营管理 ERP。当前采用 React 管理端、Django 模块化单体、PostgreSQL、Redis、Celery 和 Docker Compose，以清晰的模块职责、数据正确性、权限和审计支撑独立开发与多人协作。
+
+## 开发规范
+
+先按 [变更与交付清单](docs/standards/common/change-delivery.md) 确认工作区、授权和验证范围。从 [开发规范索引](docs/standards/README.md) 查阅 [前端工程](docs/standards/frontend/development.md)、[UI 与交互](docs/standards/frontend/ui-standards.md)、[后端开发](docs/standards/backend/development.md) 和 [数据库开发](docs/standards/database/development.md)。涉及数据变更时先核对 [迁移与恢复](docs/standards/database/migration.md)。提测前使用各端清单和 [跨端验收清单](docs/standards/common/integration-checklist.md)。
 
 ## MMOS CLI
 
@@ -22,7 +26,7 @@ MMOS-12 工作地点初版新增人事维护清单、有效期检查和独立权
 
 站内通知中心在待办旁提供铃铛浮层，统一展示项目动态、历史产出通知及产出同步、经营计算、近期岗位成本和后台运行异常；待办不再单独承载通知。原有已读记录与权限保留，已读和问题恢复独立。异常检测需应用提醒中心迁移并启用独立观察进程；当前开发不代表共享服务已发布。交互与迁移规则见[统一通知设计](docs/superpowers/specs/2026-11-04-unified-notifications.md)，检测范围与部署见[提醒中心设计](docs/superpowers/specs/2026-11-04-reminder-center.md)及[任务服务运行手册](docs/runbooks/project-jobs-docker.md#独立提醒观察进程)。
 
-项目管理 V1 已提供人员/客户维护、飞书通讯录批量关联技术账号与人员、需求登记、PMO 创建项目、普通 PM 有限编辑、改派、受限作废和历史查询。组织与任职维护第一版提供部门树、部门内职位、当前主任职及飞书首次导入预览；操作见[组织与任职维护手册](docs/runbooks/organization-assignment-v1.md)。项目 PM/PMO 数据范围已提供；完整组织数据范围、薪资权限和人事生命周期尚未完成。初始化角色、人员绑定、编号与升级限制见[项目 V1 操作手册](docs/runbooks/project-management-v1.md)。
+项目管理 V1 已提供人员/客户维护、飞书通讯录批量关联技术账号与人员、需求登记、PMO 创建项目、普通 PM 有限编辑、改派、受限作废和历史查询。组织与任职维护第一版提供部门树、部门内职位、当前主任职及飞书首次导入预览；操作见[组织与任职维护手册](docs/runbooks/organization-assignment-v1.md)。项目 PM/PMO、组织和薪资已有分项权限。按具体入口、对象和字段核对实际范围及转换状态。初始化角色、人员绑定、编号与升级限制见[项目 V1 操作手册](docs/runbooks/project-management-v1.md)。
 
 权限独立化新增客户分项操作、独立报价资格、经营来源与日记账分项操作、外部人员身份操作及经营金额查看权限。旧权限需要显式预览转换，不能仅部署新代码；项目本人/全部范围保持原规则，权限发布仍仅限超级管理员。发布与回退步骤见[业务权限独立化运行手册](docs/runbooks/permission-refinements.md)。本次开发不代表已迁移业务库。
 
@@ -68,6 +72,7 @@ mmos/
 ├── tests/                      # E2E 和性能测试
 ├── deploy/                     # Docker Compose 与 Nginx
 └── docs/                       # ADR、领域、权限、数据库与运维资料
+    └── standards/              # 前端、后端、数据库规范与跨端验收清单
 ```
 
 Django 运行时只保留九个模块：
@@ -85,7 +90,7 @@ apps/erp-server/src/modules/
 └── assistant/                  # 受权限约束的Assistant/Agent入口
 ```
 
-每个业务模块使用 `api.py`、`models.py` 或 `models/` 包、公开 `services.py`、`tasks.py`、`migrations/` 和 `tests/`。复杂用例按职责放入 `use_cases/`，不同时创建 `services.py` 和 `services/` 包。跨模块写操作必须调用目标模块 `services.py`，不能导入其他模块内部用例或直接保存其 Model。
+模块结构与调用方向见 [模块入口](apps/erp-server/src/modules/README.md)。领域状态由所属模块维护，其他模块只能通过其公开服务写入。
 
 模型归属纠偏已将 44 个错放于 annotation 的模型迁入 HR、薪资、审批、集成、IAM 和审计。
 物理表名保持不变，annotation 负责项目、合作方、执行及历史经营配套数据，并按 partners、projects、execution、legacy_finance 分文件。
@@ -98,21 +103,7 @@ apps/erp-server/src/modules/
 
 前置条件：Node.js 22.22.2、pnpm 10.27.0、Python 3.13.13（由 uv 管理）、uv 0.11.14 和 Docker。
 
-```bash
-cp .env.example .env
-pnpm install --frozen-lockfile
-pnpm --filter @mmos/e2e exec playwright install chromium
-(cd apps/erp-server && uv sync --locked --dev)
-docker compose -f deploy/compose/compose.yaml up -d --build
-```
-
-分别启动开发进程：
-
-```bash
-cd apps/erp-server && uv run python manage.py runserver 0.0.0.0:8080
-cd apps/erp-server && uv run celery -A erp_server worker -l INFO
-pnpm dev:web
-```
+先看 [本地开发手册](docs/runbooks/local-development.md)。初次准备只在缺失时创建本地环境文件，按 [连接基线](docs/local-dev-db.md) 核对目标和启动方式。宿主开发只启动依赖容器，整栈启动会执行迁移。测试使用独占环境。
 
 健康检查和 API 入口：
 
@@ -122,64 +113,20 @@ pnpm dev:web
 - OpenAPI：`GET /api/v1/openapi.json`
 - Swagger UI：`GET /api/v1/docs`
 
-生成并检查 API 契约：
+### 选择验证入口
 
-```bash
-pnpm api-client:generate
-pnpm contracts:check
-```
-
-执行工程检查：
-
-```bash
-pnpm verify
-```
-
-也可以分别执行：
-
-```bash
-pnpm lint
-pnpm typecheck
-pnpm test:web
-pnpm build:web
-cd apps/erp-server && uv run ruff check .
-cd apps/erp-server && uv run ruff format --check .
-cd apps/erp-server && uv run python manage.py check
-cd apps/erp-server && uv run python manage.py makemigrations --check --dry-run
-cd apps/erp-server && uv run pytest
-pnpm test:e2e
-pnpm test:e2e:project
-pnpm test:e2e:sync
-```
-
-日常前端开发可运行 `pnpm test:web:changed`，只验证未提交改动影响到的测试；
-提交、合并及 CI 仍运行 `pnpm test:web` 全量回归。
-后端全量约 1 万项，串行需数小时（迁移图测试每项 3–10 分钟）；CI 分两次并行执行：
-先 `uv run pytest -n 8 --dist loadfile --db-tests non-transactional -rfE`，
-再 `uv run pytest -n 8 --dist loadfile --db-tests transactional -rfE`。事务型测试结束时会清空整库，
-删掉数据迁移写入的种子数据，所以不能和普通测试混在同一个 worker 里（见 `apps/erp-server/conftest.py`）。
-每个 worker 使用独立的 `test_mmos_*_gwN` 测试库、独立的 Redis 库（8–15）和媒体目录，最多 8 个 worker。
-本地全量回归可使用同样的两条命令；不加 `--db-tests` 的串行运行保持原有顺序。
-8 个 worker 同时清库会超出 PostgreSQL 默认的锁表容量（报 `out of shared memory`），CI 的
-PostgreSQL 以 `max_locks_per_transaction=1024` 启动；本地并行运行的测试库也需要同样的设置。
-`pnpm test:web:profile` 执行全量测试并生成 `scratch/test-results/frontend.json` 耗时报告。
-测试环境固定使用 jsdom 30.1.0，Node 补丁版本同步固定为 22.22.2，详见
-[前端测试与性能说明](docs/runbooks/frontend-testing.md)。
-后端可用 `pnpm test:gate` 规划文件级均衡分片并检查固定版本；工具不执行分片，
-历史耗时仅作估算，详见[后端测试耗时规划](docs/runbooks/test-gate.md)。
-`pnpm test:backend` 使用专用临时 PostgreSQL/Redis 服务执行完整后端回归，默认两个隔离分片；
-`pnpm verify:backend` 和 CI 串行入口也增加相同环境预检。并行入口支持 `--jobs 1..4`、精确 `--file` 专项和
-`--junit-history` 历史耗时均衡；专项结果不会标记为全量通过。需先启动 Docker 并准备
-`postgres:18-alpine`、`redis:8-alpine` 镜像，工具不会启动引擎、拉取镜像或使用业务库。
-pnpm 会按 `pnpm-workspace.yaml` 自动准备并使用该 Node 运行仓库脚本；首次使用需联网。
+- 先查 [本地检查与命令范围](docs/standards/README.md#本地检查)。接口修改按 [契约流程](contracts/openapi/README.md) 同步快照、客户端与 CLI 清单。
+- 前端按 [前端测试与性能说明](docs/runbooks/frontend-testing.md) 区分日常筛选、完整收集、交付构建与实页验收。pnpm 会按工作区配置准备 Node 运行时，首次可能需要联网。
+- 后端测试先读 [隔离与预检](docs/runbooks/test-gate.md#隔离执行与环境预检)。即使只跑单例也不得直接复用开发缓存。CI 分开执行非事务与事务测试，避免事务清库影响其他样例，具体入口和限制见 [CI 手册](docs/runbooks/ci-pipeline.md)。
+- `pnpm verify` 是本地组合检查，含后端和端到端测试，须先具备隔离环境。`Taskfile.yml` 的 `server:test` 未含隔离预检，`verify` 也未组合完整的静态、工具和端到端检查，不能替代 `pnpm verify`。
 
 ## 工程边界
 
 - Django 和 PostgreSQL 是业务事实与状态的唯一权威源。
 - `assistant` 只能通过各领域模块公开服务查询或执行动作，不得绕过权限、数据范围、审批和审计直接修改其他模块数据。
-- `approval` 只拥有固定审批实例、任务、动作和流转记录；领域状态由领域服务更新。
+- 固定步骤的审批分派与业务授权分开，见 [ADR-0008](docs/adr/0008-configurable-project-approval.md)。
 - Redis 只用于缓存、锁、限流和 Celery，不作为业务权威源。
-- 外部副作用在数据库事务提交后投递 Celery；任务必须有幂等键、有限重试和失败记录。
+- 提交触发的异步任务与受控文件的同步保存按 [后端开发规范](docs/standards/backend/development.md) 分别处理。
 - 浏览器使用 Django Session，长期凭据不得写入 `localStorage`。
 - 业务字段未确认前，不创建猜测性的 Model、Migration、状态和审批节点。
 - 本地未启用 TOS 时使用文件系统；业务附件使用私有 TOS Bucket，下载及预览经过实时业务授权。文件记录保留实际存储位置，切换默认后端不会改写已登记文件的读取位置。
@@ -196,10 +143,9 @@ Django 已接入 state/PKCE、工号授权匹配、身份绑定、Session/CSRF �
 
 员工无需注册 ERP 密码。结构化目录流程先预览、明确映射及逐项确认，再经领域服务导入人员；不自动开通账号。账号通过独立人员选择、预览和确认，由 IAM 维护登录授权、飞书身份与人员关联；存在冲突或被停用的账号不会自动恢复。部署默认关闭导入和独立账号；本地环境已完成原库升级、权限切换并开启这两个受控入口，不等于已经确认全量目录导入。
 LoginGrant 仍是登录技术授权记录，不等于人员主库；
-组织/HR 的粒度读取、维护及公司任职资格已部署到本地原库；公司/任职回填及细粒度权限切换已完成。目录首次业务导入和数据权威切换仍需真实差异确认。发布状态、初始化命令及验收边界见[本地飞书入口启用记录](docs/runbooks/feishu-local-activation-2026-10-13.md)。自动离职同步、完整薪资数据权限尚未完成。
+组织/HR 的粒度读取、维护及公司任职资格已部署到本地原库；公司/任职回填及细粒度权限切换已完成。目录首次业务导入和数据权威切换仍需真实差异确认。发布状态、初始化命令及验收边界见[本地飞书入口启用记录](docs/runbooks/feishu-local-activation-2026-10-13.md)。不得据目录缺失自动离职。薪资权限按入口逐项验证。
 
-飞书审批回调当前已在 Nginx 和 Django 双层隔离：统一返回 503，不解析事件、不回显 challenge、不写入收件箱。
-已接通内部 v1 验签/解密、可信 Inbox、持久化去重、有限重试、当前详情读取及 HR 生效服务，并提供显式审批部门/职位选项映射。离职截止为最后工作日次日北京时间零点，Session/SSO 检查不等待 Worker；截止后的反审只进入人工补偿，不自动恢复访问。`FEISHU_APPROVAL_PROCESSING_ENABLED` 仍关闭，真实事件接入未验收。HTTP 接收若将来启用，公网地址和 `FEISHU_EVENT_ENCRYPT_KEY`、`FEISHU_EVENT_VERIFICATION_TOKEN` 必须与平台配置一致；填写密钥或开启 Worker 均不会打开 HTTP 隔离入口。真实读取与未完成事项见[升级说明第 29 节](docs/runbooks/organization-personnel-upgrade.md#29-审批持久化生效与真实读取2026-10-13隔离开发)。
+仓内两份 Nginx 配置均拒绝飞书审批 HTTP 回调并返回 503。Django [接收入口](apps/erp-server/src/modules/integration/api.py) 会调用 [验签与入箱服务](apps/erp-server/src/modules/integration/use_cases/approval_inbox.py)，按验签结果和配置处理挑战、拒绝或持久化。核对网关、应用、可信收件箱与 HR 生效四个阶段。开启 Worker 不改变网关路由，收到事件也不表示人事状态已变更。已接受的离职计划在最后工作日次日北京时间零点截止访问，Session 和 SSO 检查不等待 Worker。已生效后的反审转人工补偿。部署与实际订阅另验，见 [人事审批手册](docs/runbooks/hr-approval-execution.md) 和 [早期升级记录](docs/runbooks/organization-personnel-upgrade.md#29-审批持久化生效与真实读取2026-10-13隔离开发)。
 
 本地审批事件选择官方 SDK 长连接，不需要公网回调，也不改变 SSO OAuth 回调。新增独立 `listen_feishu_approvals` 命令及 `feishu-events` Compose profile；`FEISHU_APPROVAL_WEBSOCKET_ENABLED` 默认关闭。首批事件固定为仅观察的 `OBSERVED`，不会投递人事任务，即使开启处理开关也不自动释放历史观察事件。新增迁移须经备份升级后才能在原库启动，本批代码验证不代表运行环境已升级或真实事件已接入。预检、启停、平台配置与验收边界见[长连接接收手册](docs/runbooks/feishu-approval-websocket.md)。
 2026-09-17 已在保留原数据库和数据卷的前提下应用 7 个模型归属迁移并恢复服务，详见
@@ -210,31 +156,22 @@ LoginGrant 仍是登录技术授权记录，不等于人员主库；
 详见 [飞书 SSO 运维与联调](docs/runbooks/feishu-sso.md) 和
 [MMOS 复用边界 ADR](docs/adr/0005-mmos-reuse-and-feishu-sso.md)。
 
-所有上述命令默认从仓库根目录执行。PowerShell 首次准备环境使用
-`Copy-Item .env.example .env`；依赖同步用 `uv sync --project apps/erp-server --locked --dev`。
-Compose 读取根 `.env`，直接运行 Django 则需要在终端/IDE 注入环境变量。
+环境文件和开发进程的加载方式见 [本地开发手册](docs/runbooks/local-development.md)。部分部署保留 `enterprise_erp` 库名和用户名以兼容历史环境，不能据此推定本机连接。
 局域网 HTTP 开发联调需显式设置 `FEISHU_DEV_HTTP_CALLBACK_HOSTS`、对应的 Django
 访问白名单和飞书回调地址；所有电脑使用相同内网入口发起登录，详见
 [局域网 SSO 配置](docs/runbooks/feishu-sso.md#局域网-http-开发联调)。生产环境不启用此 HTTP 回调例外。
-本地热加载后端使用以下命令启动或更新：
 
-```powershell
-docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml up -d erp-server celery-worker celery-beat
-```
+### 端到端自动化
 
-开发后端启动时先执行 `migrate --noinput`，迁移成功后再启动 HTTP 服务。
-新增模型字段或 Migration 后需重新执行上述命令；代码热加载不会自动应用数据库迁移。
-已有业务数据先备份，迁移失败时检查日志，不得通过清空数据卷解决。
-数据库和用户的 `enterprise_erp` 名称为兼容现有部署而有意保留，不代表当前产品名称。
-运行后端测试前启动 PostgreSQL 18；Pytest 创建 `test_mmos_granular_<连接库名 SHA256 前20位>` 独立测试库，
-不要将测试连接指向生产。Playwright 默认自动启动 Django:18080 与 Vite:4173；
-设置 `E2E_BASE_URL` 时使用已有部署，不另启动进程。
+`pnpm test:e2e` 默认由 [Smoke 启动器](tests/e2e/run-smoke-e2e.py) 分配两个本机端口并通过 Playwright 启动服务。设置 `E2E_BASE_URL` 时复用已获授权的目标，不另起服务。测试配置里的固定端口是回退值。自动化和 [内置浏览器实页验收](AGENTS.md#浏览器验收约定2026-11-12) 分开记录。
 
-`pnpm test:e2e:project` 是独立的本地业务验收：连接本机 PostgreSQL 18 的维护库 `postgres`，创建随机命名的 `erp_e2e_<UUID>` 空库，完整迁移并离线构造合成 SSO 身份、数据库 Session 和角色；启动独立随机端口的 Django/Vite（拒绝占用 4175），通过真实页面表单读写 ERP。不会迁移 `POSTGRES_DB` 指向的原库，也不调用真实飞书/TOS。需要数据库账号具备建库/删库权限；连接参数取 `POSTGRES_USER/PASSWORD/HOST/PORT`，默认与本地开发配置一致。组织重构合并验收已适配公司/主任职夹具及权限目录，分别通过 LEGACY 13 项、GRANULAR 22 项；细粒度模式仍执行真实签名权限转换，不为待实现的同步操作隐式授权。验收记录见[远端合并验收](docs/runbooks/organization-sync-merge-2026-10-13.md)。
+`pnpm test:e2e:project` 是项目专项自动化，在独立临时 PostgreSQL 库上使用合成身份与 Session，需要专用的本机建库和删库权限。实际执行范围取决于 [项目配置](tests/e2e/playwright.project.config.ts) 的分区与模式。
 
-`pnpm test:e2e:sync` 使用 Pytest-owned 随机 PostgreSQL、随机 Django/Vite 端口和 Playwright 验收统一同步中心。差异预览→确认业务导入→ERP 权威切换→独立账号确认通过真实 ERP HTTP；只在外部飞书 HTTP、缓存和队列边界使用测试替身，不代表真实飞书/Redis/Celery Worker 验收。需要本地 PostgreSQL 18 和已安装 Chromium。配置路径可通过 `--env-file <本地路径>` 指定，详情见[同步升级说明](docs/runbooks/organization-personnel-upgrade.md#27-统一飞书同步中心2026-10-12隔离开发)。
+历史记录中，组织重构合并验收已适配公司/主任职夹具及权限目录，分别通过 LEGACY 13 项、GRANULAR 22 项；细粒度模式仍执行真实签名权限转换，不为待实现的同步操作隐式授权。验收记录见[远端合并验收](docs/runbooks/organization-sync-merge-2026-10-13.md)。
 
-专项命令拒绝 `E2E_BASE_URL` 和非本机数据库地址；现网 Smoke 与本地业务验收应分别运行。会话只存放在忽略的 `.tmp/erp_e2e_<UUID>/sessions.json`，不记录 trace；结束后清理本次创建的精确数据库和会话文件。强制结束后的核查、截图位置与清理方法见[操作手册](docs/runbooks/project-management-v1.md#真实浏览器验收)。合成身份验收不代表真实 OAuth 授权或原库已部署。
+`pnpm test:e2e:sync` 在隔离环境用 Playwright 自动化检查统一同步中心。差异预览→确认业务导入→ERP 权威切换→独立账号确认通过真实 ERP HTTP；只在外部飞书 HTTP、缓存和队列边界使用测试替身，不代表真实飞书/Redis/Celery Worker 验收。需要本地 PostgreSQL 18 和已安装 Chromium。配置路径可通过 `--env-file <本地路径>` 指定，详情见[同步升级说明](docs/runbooks/organization-personnel-upgrade.md#27-统一飞书同步中心2026-10-12隔离开发)。
+
+专项命令拒绝 `E2E_BASE_URL` 和非本机数据库地址；Smoke 与本地专项自动化应分别运行。会话只存放在忽略的 `.tmp/erp_e2e_<UUID>/sessions.json`，不记录 trace；结束后清理本次创建的精确数据库和会话文件。强制结束后的核查、截图位置与清理方法见[操作手册](docs/runbooks/project-management-v1.md#真实浏览器验收)。合成身份验收不代表真实 OAuth 授权或原库已部署。
 
 ## 权限管理基础功能
 
@@ -253,9 +190,7 @@ docker compose --env-file .env -f deploy/compose/compose.yaml -f deploy/compose/
 
 ### 提交前静态检查
 
-运行 `pnpm verify:static`，统一检查前端 ESLint、后端及工具/E2E Python 脚本的 Ruff
-lint 和格式；本地与 CI 使用同一检查入口。检查工具改动另运行 `pnpm verify:test-tools`。
-范围及结果报告要求见 [测试门禁说明](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性)。
+[静态检查与 CI 一致性](docs/runbooks/test-gate.md#提交前静态检查与-ci-一致性) 列出统一入口、工具改动的追加检查和报告范围。
 
 ### MMOS CLI
 

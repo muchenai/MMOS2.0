@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="390" viewBox="0 0 1000 390" role="img" aria-labelledby="title description">
+  <title id="title">末项与底栏的正反例</title>
+  <desc id="description">固定操作栏遮住最后一项。推荐给底栏独立留位，正文能滚到底。</desc>
+  <rect x="1" y="1" width="488" height="388" rx="12" fill="#FFFFFF" stroke="#CAD8E9" stroke-width="1.6"/>
+  <rect x="20" y="16" width="80" height="34" rx="7" fill="#FFF0F0"/>
+  <line x1="30" y1="27" x2="42" y2="39" stroke="#B82D3B" stroke-width="2.4"/>
+  <line x1="30" y1="39" x2="42" y2="27" stroke="#B82D3B" stroke-width="2.4"/>
+  <text x="52" y="40" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#B82D3B">反例</text>
+  <text x="116" y="41" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#192A46">底栏盖住最后一项和报错</text>
+  <line x1="20" y1="64" x2="470" y2="64" stroke="#CEDCED" stroke-width="1"/>
+  <rect x="20" y="80" width="450" height="290" rx="7" fill="#FFFFFF" stroke="#CEDCED" stroke-width="1"/>
+  <text x="40" y="111" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">直属主管</text>
+  <rect x="40" y="121" width="397" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.4"/>
+  <text x="52" y="149" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#192A46">示例员工甲</text>
+  <line x1="411" y1="139" x2="417" y2="145" stroke="#526782" stroke-width="2"/>
+  <line x1="417" y1="145" x2="423" y2="139" stroke="#526782" stroke-width="2"/>
+  <text x="40" y="196" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">岗位类型</text>
+  <rect x="40" y="205" width="397" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.4"/>
+  <text x="52" y="233" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#192A46">审核</text>
+  <line x1="411" y1="223" x2="417" y2="229" stroke="#526782" stroke-width="2"/>
+  <line x1="417" y1="229" x2="423" y2="223" stroke="#526782" stroke-width="2"/>
+  <text x="40" y="267" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#B82D3B">*</text>
+  <text x="56" y="267" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">工作地点</text>
+  <rect x="40" y="279" width="397" height="42" rx="6" fill="#FFFFFF" stroke="#D44F59" stroke-width="1.4"/>
+  <text x="52" y="307" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#526782">请选择工作地点</text>
+  <line x1="411" y1="297" x2="417" y2="303" stroke="#526782" stroke-width="2"/>
+  <line x1="417" y1="303" x2="423" y2="297" stroke="#526782" stroke-width="2"/>
+  <rect x="21" y="294" width="448" height="75" rx="6" fill="#F4F8FE"/>
+  <line x1="21" y1="294" x2="469" y2="294" stroke="#DF6672" stroke-width="1.8"/>
+  <rect x="36" y="310" width="102" height="42" rx="6" fill="#2268E8" stroke="#2268E8" stroke-width="1.3"/>
+  <text x="87.0" y="338" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#FFFFFF">保存</text>
+  <rect x="151" y="310" width="90" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.3"/>
+  <text x="196.0" y="338" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#192A46">取消</text>
+  <rect x="511" y="1" width="488" height="388" rx="12" fill="#FFFFFF" stroke="#CAD8E9" stroke-width="1.6"/>
+  <rect x="530" y="16" width="80" height="34" rx="7" fill="#E5F7F0"/>
+  <line x1="540" y1="33" x2="545" y2="38" stroke="#067559" stroke-width="2.6"/>
+  <line x1="545" y1="38" x2="554" y2="28" stroke="#067559" stroke-width="2.6"/>
+  <text x="562" y="40" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#067559">推荐</text>
+  <text x="626" y="41" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#192A46">内容区滚动，底栏独立</text>
+  <line x1="530" y1="64" x2="980" y2="64" stroke="#CEDCED" stroke-width="1"/>
+  <rect x="530" y="80" width="450" height="290" rx="7" fill="#FFFFFF" stroke="#CEDCED" stroke-width="1"/>
+  <text x="550" y="111" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">直属主管</text>
+  <rect x="550" y="121" width="397" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.4"/>
+  <text x="562" y="149" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#192A46">示例员工甲</text>
+  <line x1="921" y1="139" x2="927" y2="145" stroke="#526782" stroke-width="2"/>
+  <line x1="927" y1="145" x2="933" y2="139" stroke="#526782" stroke-width="2"/>
+  <text x="550" y="193" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#B82D3B">*</text>
+  <text x="566" y="193" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">工作地点</text>
+  <rect x="550" y="205" width="397" height="42" rx="6" fill="#FFFFFF" stroke="#D44F59" stroke-width="1.4"/>
+  <text x="562" y="233" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#526782">请选择工作地点</text>
+  <line x1="921" y1="223" x2="927" y2="229" stroke="#526782" stroke-width="2"/>
+  <line x1="927" y1="229" x2="933" y2="223" stroke="#526782" stroke-width="2"/>
+  <text x="551" y="276" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#B82D3B">请选择工作地点</text>
+  <rect x="961" y="94" width="5" height="182" rx="2" fill="#E3EAF4"/>
+  <rect x="961" y="190" width="5" height="86" rx="2" fill="#8C9FB9"/>
+  <rect x="531" y="294" width="448" height="75" rx="6" fill="#F4F8FE"/>
+  <line x1="531" y1="294" x2="979" y2="294" stroke="#CEDCED" stroke-width="1.8"/>
+  <rect x="753" y="310" width="90" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.3"/>
+  <text x="798.0" y="338" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#192A46">取消</text>
+  <rect x="855" y="310" width="102" height="42" rx="6" fill="#2268E8" stroke="#2268E8" stroke-width="1.3"/>
+  <text x="906.0" y="338" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#FFFFFF">保存</text>
+</svg>

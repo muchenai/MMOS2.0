@@ -11,8 +11,8 @@
    - 静态守门：`scripts/static_checks.py`（`check_service_boundaries`）对全部运行时模块执行 AST 边界扫描。
 
 2. **契约先行，生成代码与 OpenAPI 强一致**
-   - Django Ninja 为 REST 契约唯一真相源；API 路由或 DTO 变更必须执行 `pnpm api-client:generate` 同步更新 `contracts/openapi` 与 `packages/api-client`。
-   - 前端生产代码统一通过 `apps/web-admin/src/shared/api` 调用生成的 API Client：ESLint 禁止裸调 `fetch` / `XMLHttpRequest`，CI 中的 `pnpm contracts:check` 强卡 OpenAPI 快照与生成客户端强一致。
+   - Django Ninja 是所挂载业务 API 的契约来源。生成物、独立视图与兼容性按 [契约说明](../contracts/openapi/README.md) 验证。
+   - 前端业务请求经 `apps/web-admin/src/shared/api` 调用生成客户端。ESLint 拦截指定范围的直接请求。受控静态资源例外见 [新功能约束](engineering/2026-12-22-new-feature-guardrails.md#4-前端只用生成的-api-client)。
 
 3. **身份、权限与数据范围全链路校验（拒绝假安全）**
    - 普通角色权限必须贯穿菜单、路由、API、服务、数据范围与字段/附件，分别验证合法可用、无权拒绝与越权不可读写；严禁用超级管理员账号、按钮隐藏或 Mock 接口替代真实权限验证。
@@ -24,7 +24,7 @@
    - 模型归属搬迁保留原 `db_table`，仅以新增 state-only migration 调整归属并保留 `ContentType/Permission` 的 ID 与关联；严禁删表重建、执行 `remove_stale_contenttypes` 或误用 `docker compose down -v` 删除本地数据卷。
 
 5. **外部集成异步解耦、敏感数据零入日志**
-   - 飞书、火山引擎 TOS 等外部系统统一经 `integration` 模块与 Django `default_storage` 访问；外部副作用必须经 `transaction.on_commit` 投递具备幂等键、有限重试和失败可观测性的 Celery 任务，且外部通知失败不得反向回滚 ERP 事务。
+   - 外部适配归 `integration`。提交触发的异步投递按 [异步任务规则](standards/backend/development.md#8-异步任务与外部集成) 执行，通知失败不能改判 ERP 事务。文件通过 Django Storage 访问，受控上传按 [ADR-0006](adr/0006-controlled-commercial-files.md) 在短事务外保存并复核。
    - 日志严禁记录 Session、Token、密码、工资明细、身份证件或完整简历正文。
 
 6. **优先复用与防重复建模**
@@ -34,8 +34,8 @@
 
 | 维度 | 量化成功标尺（Target） | 当前检测抓手 / 落地位置 |
 |---|---|---|
-| **1. 工程基线 CI 全绿** | `pnpm verify:static`、`pnpm verify:test-tools`、`pnpm contracts:check`、`pnpm typecheck`、`pnpm test:web`、前端构建（`pnpm build:web` / `vite build`）、Django 检查与迁移漂移检查、双阶段 `pytest -n 8`（`non-transactional` + `transactional`）、Docker Compose 校验与镜像构建、Playwright smoke 与真 PG 项目 E2E（普通 PR 跑 `GRANULAR`，定时/手动触发通过 `pnpm test:e2e:project` 额外覆盖 `LEGACY`）100% 通过 | `.github/workflows/baseline.yml`、[CI 运行手册](runbooks/ci-pipeline.md) |
-| **2. PR 一次通过率与返工控制** | 合并 PR 一次通过率稳定保持 **≥85%**，单 PR 同卡点最大返工 **≤2 轮**（超过即熔断升级） | 周期质量度量基线持续观测 |
+| **1. 工程基线 CI 全绿** | 当前事件和路径要求的检查 100% 通过，按全范围运行另核系统回归。汇总成功不表示所有作业都执行 | [工作流](../.github/workflows/baseline.yml)、[CI 运行手册](runbooks/ci-pipeline.md) |
+| **2. PR 一次通过率与返工控制** | 保留一次通过率 ≥85%、同一问题返工 ≤2 轮的治理目标。超出时升级分析根因 | 团队周期复盘。统计口径、周期和数据待核，工作流未将其设为单个 PR 的审批门槛 |
 | **3. 规则文件防膨胀** | 根 `AGENTS.md` 目标控制在 **≤10 KB**（警戒线 ≤14 KB，CI 硬红线 **≤16384 B / 16 KB**），且其引用的仓内 `docs/*.md` 单行 Markdown/行内/纯文本指针全部真实存在 | `scripts/static_checks.py`（`check_agents_doc`），已接入 `baseline.yml` 的 `changes`（全 PR 必跑）与 `frontend-static` |
-| **4. 静态防削弱与依赖洁净** | 仅允许 `pnpm-lock.yaml` 与 `apps/erp-server/uv.lock`，严禁出现其他路径或竞争锁文件（如 `package-lock.json` / `yarn.lock` / `pdm.lock` 等）；严禁放宽 Ruff 历史迁移豁免、缩减 `scripts/static_checks.py` 扫描范围或调高 LEGACY 退役基线 | `scripts/static_checks.py`（`check_competing_lockfiles` / `check_legacy_retirement_ratchet`），已接入 `baseline.yml` 的 `changes` 与 `frontend-static` |
+| **4. 静态防削弱与依赖洁净** | 仅允许 `pnpm-lock.yaml` 与 `apps/erp-server/uv.lock`，严禁出现其他路径或竞争锁文件（如 `package-lock.json` / `yarn.lock` / `pdm.lock` 等）；严禁放宽 Ruff 历史迁移豁免、缩减 `scripts/static_checks.py` 扫描范围或调高 LEGACY 退役基线 | 锁文件由 `changes` 基础检查覆盖。旧权限计数由完整静态检查执行，CI 在 `frontend-static` 运行。审查还需检查基线文件及逐处新增，净计数不能证明没有新增 |
 | **5. 后端测试耗时治理（长期）** | 持续治理慢测与低质测试，压缩 `.github/workflows/baseline.yml` 中 `backend` job（当前 `timeout-minutes: 120`）的双阶段 `pytest -n 8` 墙钟耗时 | `Backend test timings` 榜单、[CI 运行手册](runbooks/ci-pipeline.md)、[测试耗时规划](runbooks/test-gate.md) |

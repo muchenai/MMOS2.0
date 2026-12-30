@@ -4,7 +4,12 @@
 
 ## 隔离执行与环境预检
 
-本地推荐使用独立执行入口。先启动 Docker，并准备 `postgres:18-alpine`、`redis:8-alpine`
+【必须 MUST】先核对测试资源归属，定向 Pytest 同样适用。串行测试从环境读取 Redis，部分测试会执行 [cache.clear()](../../apps/erp-server/tests/test_cli_auth.py)。[测试配置](../../apps/erp-server/src/erp_server/settings/test.py) 派生测试库名，只有 xdist worker 另分配缓存库。不能只靠数据库名判定隔离。另开干净终端，核对测试用媒体目录、禁用真实外部写入，勿继承开发或共享服务配置。
+
+- 已提交且 `apps/erp-server` 整个目录干净时，推荐以下临时容器入口。已暂存、未跟踪文件或仅后端 README 变化也可能阻止收集。不要为运行测试擅自提交或清理现场。
+- 有未提交后端改动时，按下方预检要求显式配置独占服务。直接调用 Pytest 前从根目录执行 `pnpm test:backend:preflight`，失败先排除连接与隔离问题。完整串行 `pnpm verify:backend` 已包括预检。
+
+**临时容器**　先启动 Docker，并准备 `postgres:18-alpine`、`redis:8-alpine`
 镜像及锁定 Python 依赖；工具不自动启动 Docker、不拉取镜像、不连接业务服务，不读取 `.env`。
 
 Windows 深层工作区应使用短路径虚拟环境。飞书 SDK 的生成模块文件名较长，即使文件
@@ -133,37 +138,25 @@ pnpm test:gate check scratch/test-gate/plan.json --collection scratch/test-gate/
 
 人工复用既有通过证据至少核对固定 SHA、命令、环境、完整用例集合与原始报告；这里没有缓存命中后跳过测试的机制。日常选择性验证不能标作完整回归。
 
-CI 命中后端范围时，各用 8 个 worker 执行非事务轮和事务轮。两轮各自生成 JUnit，任何一轮失败都会使后端检查失败。Actions 的运行摘要显示两轮耗时和慢用例，原始 JUnit 另行上传。触发条件和报告位置见[CI 运行手册](ci-pipeline.md)。
+CI 命中后端范围时，各用 8 个 worker 执行非事务轮和事务轮。两轮各自生成 JUnit，任何一轮失败都会使后端检查失败。Actions 的运行摘要显示两轮耗时和慢用例，失败时工作流尝试上传原始 JUnit，是否成功以该步骤结果为准。触发条件和报告位置见[CI 运行手册](ci-pipeline.md)。
 
-工具自测不连接数据库：
-
-```powershell
-uv run --project apps/erp-server python -m unittest discover -s scripts/tests -v
-uv run --project apps/erp-server ruff check --config apps/erp-server/pyproject.toml scripts/test-gate.py scripts/test_gate scripts/tests
-uv run --project apps/erp-server ruff format --check --config apps/erp-server/pyproject.toml scripts/test-gate.py scripts/test_gate scripts/tests
-```
-
+工具自测用 `pnpm verify:test-tools`，执行 Python 工具测试。若当前版本附加 UI 示例检查器测试，另核对 Node 测试输出。工具自测不代表业务回归。
 
 ## 提交前静态检查与 CI 一致性
 
-本地与 GitHub Actions 统一执行 `pnpm verify:static`，包含前端 ESLint 和 Python
-Ruff lint/format 检查。Python 入口 `pnpm verify:python-static` 使用 `uv run --locked`，
+本地与 GitHub Actions 共用 `pnpm verify:static`，包含前端 ESLint、Python Ruff、服务调用边界、旧权限调用计数和仓库基础检查。
+仅核对仓库基础规则时运行 `uv run --no-project python scripts/static_checks.py --repo-hygiene-only`。规范文档另按 [本地检查](../standards/README.md#本地检查) 复核。CI 按 [触发范围](ci-pipeline.md#哪些检查会运行) 执行。Python 入口 `pnpm verify:python-static` 使用 `uv run --locked`，
 读取 `apps/erp-server/uv.lock` 中的工具版本和同一份 `pyproject.toml` 配置，检查范围为：
 
 - `apps/erp-server`：后端源码、测试、管理脚本；保留既有历史迁移格式豁免。
-- `scripts/static_checks.py`、`scripts/test-gate.py`、`scripts/test-backend.py`、`scripts/test_gate`、`scripts/tests`。
+- `scripts/static_checks.py`、`scripts/test-gate.py`、`scripts/test-backend.py`、`scripts/test_gate`、`scripts/tests`、`deploy/project-jobs`。
 - `tests/e2e`：递归包含 Python 测试入口和 `project-settings` 等子目录。
 
 使用参数数组和目录发现，不依赖 Bash 通配符展开；Windows 和 Linux 调用同一个脚本。
 检查命令只读、不自动修复、不跳过失败；任何 lint 或 format 失败都会返回非零退出码。
 新增 Python 工具目录时，须同步扩展共享入口及覆盖测试，不能只改 workflow。
 
-提交前执行：
-
-```powershell
-pnpm verify:static
-pnpm verify:test-tools
-```
+提交前执行 `pnpm verify:static`。修改检查工具时，额外执行 `pnpm verify:test-tools`。
 
 `pnpm verify:backend` 也先运行完整 Python 静态检查。`pnpm verify` 会先运行统一静态检查
 和工具单测，再运行原有验证流程。CI 的 `frontend-static` Job 安装依赖后执行同一套静态检查和工具单测。Runner 容量充足时，后端与 E2E 可同时执行。

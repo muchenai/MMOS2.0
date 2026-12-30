@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="390" viewBox="0 0 1000 390" role="img" aria-labelledby="title description">
+  <title id="title">未保存的修改的正反例</title>
+  <desc id="description">误点遮罩丢失输入。推荐保留表单，用户主动退出且有修改时再询问。</desc>
+  <rect x="1" y="1" width="488" height="388" rx="12" fill="#FFFFFF" stroke="#CAD8E9" stroke-width="1.6"/>
+  <rect x="20" y="16" width="80" height="34" rx="7" fill="#FFF0F0"/>
+  <line x1="30" y1="27" x2="42" y2="39" stroke="#B82D3B" stroke-width="2.4"/>
+  <line x1="30" y1="39" x2="42" y2="27" stroke="#B82D3B" stroke-width="2.4"/>
+  <text x="52" y="40" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#B82D3B">反例</text>
+  <text x="116" y="41" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#192A46">误点遮罩，录入内容丢失</text>
+  <line x1="20" y1="64" x2="470" y2="64" stroke="#CEDCED" stroke-width="1"/>
+  <rect x="20" y="82" width="450" height="117" rx="7" fill="#E3EAF4"/>
+  <circle cx="48" cy="140" r="12" fill="#FFFFFF" stroke="#B82D3B" stroke-width="2"/>
+  <circle cx="48" cy="140" r="5" fill="#B82D3B"/>
+  <rect x="78" y="90" width="380" height="101" rx="7" fill="#FFFFFF" stroke="#CEDCED" stroke-width="1"/>
+  <text x="97" y="121" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" fill="#192A46">修改岗位</text>
+  <rect x="358" y="99" width="86" height="32" rx="5" fill="#FFF4DA"/>
+  <text x="401.0" y="121" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400" text-anchor="middle" fill="#935108">未保存</text>
+  <rect x="96" y="133" width="346" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.4"/>
+  <text x="108" y="161" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#192A46">数据审核专员</text>
+  <text x="29" y="233" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#526782">点击遮罩</text>
+  <text x="148" y="233" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#B82D3B">直接关闭表单</text>
+  <rect x="20" y="256" width="450" height="114" rx="7" fill="#F4F8FE" stroke="#CEDCED" stroke-width="1"/>
+  <text x="36" y="289" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">重新打开</text>
+  <rect x="36" y="309" width="416" height="42" rx="6" fill="#FFFFFF" stroke="#D87D89" stroke-width="1.4"/>
+  <text x="48" y="337" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#526782">请输入岗位名称</text>
+  <rect x="511" y="1" width="488" height="388" rx="12" fill="#FFFFFF" stroke="#CAD8E9" stroke-width="1.6"/>
+  <rect x="530" y="16" width="80" height="34" rx="7" fill="#E5F7F0"/>
+  <line x1="540" y1="33" x2="545" y2="38" stroke="#067559" stroke-width="2.6"/>
+  <line x1="545" y1="38" x2="554" y2="28" stroke="#067559" stroke-width="2.6"/>
+  <text x="562" y="40" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#067559">推荐</text>
+  <text x="626" y="41" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#192A46">遮罩不误关，放弃需确认</text>
+  <line x1="530" y1="64" x2="980" y2="64" stroke="#CEDCED" stroke-width="1"/>
+  <rect x="530" y="82" width="450" height="117" rx="7" fill="#E3EAF4"/>
+  <circle cx="558" cy="140" r="12" fill="#FFFFFF" stroke="#165CCF" stroke-width="2"/>
+  <circle cx="558" cy="140" r="5" fill="#165CCF"/>
+  <rect x="588" y="90" width="380" height="101" rx="7" fill="#FFFFFF" stroke="#CEDCED" stroke-width="1"/>
+  <text x="607" y="121" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" fill="#192A46">修改岗位</text>
+  <rect x="868" y="99" width="86" height="32" rx="5" fill="#FFF4DA"/>
+  <text x="911.0" y="121" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400" text-anchor="middle" fill="#935108">未保存</text>
+  <rect x="606" y="133" width="346" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.4"/>
+  <text x="618" y="161" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#192A46">数据审核专员</text>
+  <text x="539" y="233" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#526782">点击遮罩</text>
+  <text x="658" y="233" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#067559">保留表单与输入</text>
+  <rect x="530" y="256" width="450" height="114" rx="7" fill="#F4F8FE" stroke="#CEDCED" stroke-width="1"/>
+  <text x="546" y="289" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">放弃未保存的修改？</text>
+  <rect x="707" y="310" width="119" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.3"/>
+  <text x="766.5" y="338" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#192A46">继续编辑</text>
+  <rect x="841" y="310" width="121" height="42" rx="6" fill="#FFFFFF" stroke="#CB6474" stroke-width="1.3"/>
+  <text x="901.5" y="338" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="middle" fill="#B82D3B">放弃修改</text>
+</svg>

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="390" viewBox="0 0 1000 390" role="img" aria-labelledby="title description">
+  <title id="title">条件字段与报错的正反例</title>
+  <desc id="description">无关字段仍展开，底页和浮层重复报错。推荐只校验适用字段，在当前容器反馈。</desc>
+  <rect x="1" y="1" width="488" height="388" rx="12" fill="#FFFFFF" stroke="#CAD8E9" stroke-width="1.6"/>
+  <rect x="20" y="16" width="80" height="34" rx="7" fill="#FFF0F0"/>
+  <line x1="30" y1="27" x2="42" y2="39" stroke="#B82D3B" stroke-width="2.4"/>
+  <line x1="30" y1="39" x2="42" y2="27" stroke="#B82D3B" stroke-width="2.4"/>
+  <text x="52" y="40" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#B82D3B">反例</text>
+  <text x="116" y="41" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#192A46">无关项展开，错误重复提示</text>
+  <line x1="20" y1="64" x2="470" y2="64" stroke="#CEDCED" stroke-width="1"/>
+  <rect x="20" y="82" width="450" height="288" rx="8" fill="#FFFFFF" stroke="#CEDCED" stroke-width="1"/>
+  <rect x="21" y="83" width="448" height="48" rx="6" fill="#FFF0F0"/>
+  <text x="38" y="115" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#B82D3B">主页面提示　请填写审批依据</text>
+  <text x="38" y="163" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" fill="#192A46">薪资调整</text>
+  <text x="38" y="200" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">离职赔偿金（元）</text>
+  <rect x="38" y="212" width="193" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.4"/>
+  <text x="50" y="240" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#192A46">200.00</text>
+  <text x="249" y="200" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">补发计算过程</text>
+  <rect x="249" y="212" width="202" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.4"/>
+  <text x="38" y="291" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">审批依据或单号</text>
+  <text x="450" y="291" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400" text-anchor="end" fill="#B82D3B">请填写审批依据</text>
+  <rect x="38" y="305" width="414" height="42" rx="6" fill="#FFFFFF" stroke="#D44F59" stroke-width="1.4"/>
+  <rect x="511" y="1" width="488" height="388" rx="12" fill="#FFFFFF" stroke="#CAD8E9" stroke-width="1.6"/>
+  <rect x="530" y="16" width="80" height="34" rx="7" fill="#E5F7F0"/>
+  <line x1="540" y1="33" x2="545" y2="38" stroke="#067559" stroke-width="2.6"/>
+  <line x1="545" y1="38" x2="554" y2="28" stroke="#067559" stroke-width="2.6"/>
+  <text x="562" y="40" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" fill="#067559">推荐</text>
+  <text x="626" y="41" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#192A46">只校验相关项，就近报错</text>
+  <line x1="530" y1="64" x2="980" y2="64" stroke="#CEDCED" stroke-width="1"/>
+  <rect x="530" y="82" width="450" height="288" rx="8" fill="#FFFFFF" stroke="#CEDCED" stroke-width="1"/>
+  <rect x="531" y="83" width="448" height="48" rx="6" fill="#F4F8FE"/>
+  <text x="548" y="115" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" fill="#192A46">薪资调整</text>
+  <rect x="865" y="91" width="97" height="32" rx="5" fill="#EDF4FF"/>
+  <text x="913.5" y="113" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400" text-anchor="middle" fill="#165CCF">编辑中</text>
+  <text x="548" y="165" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">离职赔偿金（元）</text>
+  <rect x="548" y="176" width="414" height="42" rx="6" fill="#FFFFFF" stroke="#96AAC4" stroke-width="1.4"/>
+  <text x="560" y="204" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#192A46">200.00</text>
+  <text x="548" y="254" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#B82D3B">*</text>
+  <text x="564" y="254" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#192A46">审批依据或单号</text>
+  <rect x="548" y="266" width="414" height="42" rx="6" fill="#FFFFFF" stroke="#D44F59" stroke-width="1.4"/>
+  <text x="560" y="294" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" fill="#526782">请输入审批依据或单号</text>
+  <text x="549" y="340" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400" text-anchor="start" fill="#B82D3B">离职赔偿金不为零，请填写审批依据</text>
+</svg>
