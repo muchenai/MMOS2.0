@@ -65,8 +65,11 @@ async function intercept(page: Page) {
 }
 async function openIdentityTab(page: Page) {
   await page.goto('/people/12');
-  await page.getByRole('tab', { name: '身份与登录', exact: true }).click();
-  await expect(page.getByText('人事审批身份', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: '来源与身份', exact: true }).click();
+  const source = page.getByRole('tabpanel', { name: '来源与身份', exact: true });
+  await source.getByRole('tab', { name: '身份与登录', exact: true }).click();
+  const identity = source.getByRole('region', { name: '飞书身份关联' });
+  await expect(identity.getByText('人事审批身份', { exact: true })).toBeVisible();
 }
 async function openSingle(page: Page) {
   await openIdentityTab(page);
