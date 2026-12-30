@@ -180,7 +180,7 @@ export function ContractSigningEntitiesTab({ canManage }: { canManage: boolean }
           rowClassName={row => (row.is_enabled ? 'signing-entity-row--enabled' : 'signing-entity-row--disabled')}
           loading={state.loading}
           dataSource={data?.items ?? []}
-          scroll={{ x: 1420 }}
+          scroll={{ x: canManage ? 1690 : 1480 }}
           pagination={false}
           locale={{
             emptyText: (

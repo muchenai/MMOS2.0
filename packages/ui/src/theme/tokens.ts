@@ -63,7 +63,7 @@ export const enterpriseTheme: ThemeConfig = {
     Tag: { defaultBg: status.neutral.bg, defaultColor: status.neutral.text, borderRadiusSM: 6 },
     Card: { borderRadiusLG: radius.card, boxShadowTertiary: shadow.card, headerFontSize: 16 },
     Modal: { contentBg: color.surface, headerBg: color.surface, titleColor: color.heading, borderRadiusLG: radius.card },
-    Drawer: { colorBgElevated: color.surface, colorText: color.text, zIndexPopup: 1050 },
+    Drawer: { colorBgElevated: color.surface, colorText: color.text },
     Alert: {
       colorInfoBg: status.blue.bg, colorInfoBorder: status.blue.border,
       colorSuccessBg: status.green.bg, colorSuccessBorder: status.green.border,

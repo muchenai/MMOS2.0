@@ -725,15 +725,17 @@ export function LocalOnboardingPage({
     if (disabled || !anomalyIds.length) return;
     setAnomalyPendingIds(new Set(anomalyIds));
     setError("");
+    let succeededCount = 0;
     try {
       for (const anomalyId of anomalyIds) {
         if (action === "resolve") await hrApi.resolveOnboardingAnomaly(anomalyId);
         else await hrApi.recheckOnboardingAnomaly(anomalyId);
+        succeededCount += 1;
       }
-      reloadList();
     } catch (failure) {
       setError(failure instanceof ApiError ? failure.message : "异常提醒处理失败，请重试。");
     } finally {
+      if (succeededCount > 0) reloadList();
       setAnomalyPendingIds(new Set());
     }
   }

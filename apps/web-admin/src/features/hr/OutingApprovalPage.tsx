@@ -377,7 +377,7 @@ export function OutingApprovalPage() {
           />
         )}
         {!showProgressBanner && state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
-        <Table<Schema["OutingRecord"]> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1160 }}
+        <Table<Schema["OutingRecord"]> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1180 }}
           locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
           pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
           columns={[
@@ -423,7 +423,7 @@ export function OutingApprovalPage() {
             {
               title: "操作",
               key: "actions",
-              width: 168,
+              width: 188,
               fixed: "right",
               onCell: () => ({ style: { whiteSpace: "nowrap" } }),
               render: (_, row) => (

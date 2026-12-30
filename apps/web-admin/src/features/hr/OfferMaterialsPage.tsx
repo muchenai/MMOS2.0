@@ -345,7 +345,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
         { title: "Offer 来源", dataIndex: "source_key", width: 112, ellipsis: true, render: formatOfferSource },
         { title: "招聘编号", dataIndex: "recruitment_number", width: 126, ellipsis: true, render: value => value || "待核对" },
         { title: "员工编号", dataIndex: "employee_no", width: 128, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待关联" },
-        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 96, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value === true ? "已关联" : "待核验" },
+        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 108, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value === true ? "已关联" : "待核验" },
         { title: "提交时间", dataIndex: "submitted_at", width: 136, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
         {
           title: "本人资料",

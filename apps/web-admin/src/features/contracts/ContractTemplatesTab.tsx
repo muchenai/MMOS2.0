@@ -731,7 +731,7 @@ export function ContractTemplatesTab({
               title: '操作',
               key: 'actions',
               fixed: 'right',
-              width: canManage && canDispatch ? 196 : canManage ? 148 : canDispatch ? 156 : 104,
+              width: canManage && canDispatch ? 220 : canManage ? 148 : canDispatch ? 156 : 104,
               render: (_, row) => {
                 const showBatchDispatch =
                   canDispatch &&

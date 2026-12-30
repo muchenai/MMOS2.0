@@ -947,7 +947,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           {
             title: '操作',
             key: 'actions',
-            width: 156,
+            width: 184,
             fixed: 'right' as const,
             render: (_: unknown, r: CommissionImportRowOut) => (
               <Space size={4}>

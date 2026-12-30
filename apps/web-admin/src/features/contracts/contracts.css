@@ -80,10 +80,12 @@
 
 .signing-entities-table .signing-entity-row--enabled > td {
   color: var(--mmos-text, #192a46);
-  opacity: 1;
 }
 
-.signing-entities-table .signing-entity-row--disabled > td:not(.ant-table-cell-fix-right) {
+.signing-entities-table .signing-entity-row--disabled > td:not(.ant-table-cell-fix-start):not(.ant-table-cell-fix-end) {
   color: var(--mmos-muted, #596d8b);
-  opacity: 0.72;
+}
+
+.signing-entities-table .signing-entity-row--disabled > td:not(.ant-table-cell-fix-start):not(.ant-table-cell-fix-end) > * {
+  opacity: 0.78;
 }

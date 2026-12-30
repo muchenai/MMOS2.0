@@ -1047,63 +1047,63 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
         actions={headerControls}
         filters={
           <Row gutter={[12, 12]} align="stretch">
-            <Col xs={12} sm={8} md={4} style={{ display: 'flex' }}>
-              <Card size="small" style={{ width: '100%', height: '100%' }}>
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="专项补贴有效"
                   value={overview?.special_active_count ?? 0}
                   suffix={`条 / ¥${overview?.special_active_amount ?? '0.00'}`}
-                  styles={{ content: { fontSize: 15, whiteSpace: 'nowrap' } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4} style={{ display: 'flex' }}>
-              <Card size="small" style={{ width: '100%', height: '100%' }}>
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="内推奖励(独立)"
                   value={overview?.referral_count ?? 0}
                   suffix={`条 / ¥${overview?.referral_amount ?? '0.00'}`}
-                  styles={{ content: { fontSize: 15, whiteSpace: 'nowrap' } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4} style={{ display: 'flex' }}>
-              <Card size="small" style={{ width: '100%', height: '100%' }}>
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="见习补贴有效"
                   value={overview?.internship_active_count ?? 0}
                   suffix={`人 · 标准 ¥${String(overview?.internship_monthly_standard ?? '200').replace(/\.00$/, '')}/月`}
-                  styles={{ content: { fontSize: 15, whiteSpace: 'nowrap' } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4} style={{ display: 'flex' }}>
-              <Card size="small" style={{ width: '100%', height: '100%' }}>
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="小语种通勤资格"
                   value={overview?.commute_eligible_count ?? 0}
                   suffix={`人 · 异常 ${overview?.open_anomaly_count ?? 0}`}
-                  styles={{ content: { fontSize: 15, whiteSpace: 'nowrap' } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4} style={{ display: 'flex' }}>
-              <Card size="small" style={{ width: '100%', height: '100%' }}>
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="稳岗当月生效"
                   value={overview?.retention_active_for_month_count ?? 0}
                   suffix={`人 · 待入档 ${overview?.retention_qualified_pending_count ?? 0}`}
-                  styles={{ content: { fontSize: 15, whiteSpace: 'nowrap' } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>
-            <Col xs={12} sm={8} md={4} style={{ display: 'flex' }}>
-              <Card size="small" style={{ width: '100%', height: '100%' }}>
+            <Col xs={12} sm={8} lg={8} xl={4} style={{ display: 'flex', minWidth: 0 }}>
+              <Card size="small" style={{ width: '100%', height: '100%', minWidth: 0 }}>
                 <Statistic
                   title="培训补贴"
                   value={overview?.training_payable_count ?? 0}
                   suffix={`条 / ¥${overview?.training_payable_amount ?? '0.00'}`}
-                  styles={{ content: { fontSize: 15, whiteSpace: 'nowrap' } }}
+                  styles={{ content: { fontSize: 15, overflowWrap: 'anywhere' } }}
                 />
               </Card>
             </Col>

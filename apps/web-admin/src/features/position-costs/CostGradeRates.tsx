@@ -215,7 +215,7 @@ export function CostGradeRates({
     {
       title: '日成本（元/人天）',
       dataIndex: 'daily_rate',
-      width: 126,
+      width: 138,
       align: 'right',
       onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: showDailyRate,
@@ -223,7 +223,7 @@ export function CostGradeRates({
     {
       title: '小时成本（元/小时）',
       dataIndex: 'hourly_rate',
-      width: 136,
+      width: 148,
       align: 'right',
       onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
@@ -341,7 +341,7 @@ export function CostGradeRates({
           dataSource={page.items}
           columns={columns}
           pagination={false}
-          scroll={{ x: 1380 }}
+          scroll={{ x: 1404 }}
           locale={{ emptyText: '暂无标准' }}
           expandable={{
             rowExpandable: row => Boolean(row.persona || row.positioning),

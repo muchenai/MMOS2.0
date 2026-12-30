@@ -1190,7 +1190,7 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   rowKey="id"
                   loading={profilesLoading}
                   dataSource={profilesData?.items ?? []}
-                  scroll={{ x: 1520 }}
+                  scroll={{ x: 1580 }}
                   pagination={{ pageSize: 20, showSizeChanger: false }}
                     columns={[
                       { title: '工号', dataIndex: 'employee_no', width: 136, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
