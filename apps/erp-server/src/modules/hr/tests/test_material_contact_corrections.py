@@ -865,3 +865,37 @@ def test_failed_education_correction_can_be_retried_without_duplicate_history(
     result = services.correct_material_education(actor, intake.pk, body)
     assert services.correct_material_education(actor, intake.pk, body) == result
     assert intake.contact_corrections.count() == 1
+
+
+@pytest.mark.django_db
+def test_personal_correction_enforces_field_clean_when_identity_type_missing(staff, case_file):
+    actor, person = staff
+    intake, _, _ = case_file
+    grant_operation(person, PERSONAL, "department")
+    client = login(actor)
+    endpoint = url(intake) + "profile-corrections/personal"
+
+    # Missing identity_type + empty identity_number -> needs_review=True and save rejected (422)
+    intake.materials.pop("identity_type", None)
+    intake.materials["identity_number"] = ""
+    intake.save(update_fields=["materials"])
+
+    access_empty = client.get(url(intake)).json()["personal_correction"]
+    id_field_empty = next(f for f in access_empty["fields"] if f["key"] == "identity_number")
+    assert id_field_empty["needs_review"] is True
+
+    # Missing identity_type + overlong (>64 chars) identity_number -> needs_review=True
+    intake.materials["identity_number"] = "A" * 65
+    intake.save(update_fields=["materials"])
+
+    access_long = client.get(url(intake)).json()["personal_correction"]
+    id_field_long = next(f for f in access_long["fields"] if f["key"] == "identity_number")
+    assert id_field_long["needs_review"] is True
+
+    for invalid_id in ("", "   ", "A" * 65):
+        resp = client.post(
+            endpoint,
+            request_data(changes={"identity_number": invalid_id}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 422, (invalid_id, resp.content)

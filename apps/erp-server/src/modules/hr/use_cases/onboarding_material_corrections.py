@@ -240,12 +240,9 @@ def correction_access(actor, intake, *, category=CONTACT):
                 item["required"] = field.required
                 item["input_type"] = "date" if key in {"entered_on", "leaves_on"} else "text"
                 try:
+                    cleaned = field.clean(item["value"])
                     if key == "identity_number":
-                        normalize_and_validate_identity_number(
-                            item["value"], fields.get("identity_type")
-                        )
-                    else:
-                        field.clean(item["value"])
+                        normalize_and_validate_identity_number(cleaned, fields.get("identity_type"))
                     item["needs_review"] = False
                 except ValidationError:
                     item["needs_review"] = True
@@ -304,16 +301,10 @@ def _clean_changes(changes, category, existing_fields=None):
     merged.update(changes)
     for key, raw in changes.items():
         field = MaterialIntakeForm.base_fields[key]
-        if key == "identity_number":
-            try:
-                value = normalize_and_validate_identity_number(raw, merged.get("identity_type"))
-            except ValidationError as exc:
-                message = next(iter(exc.messages), "") if exc.messages else ""
-                raise HttpError(422, f"请核对{field.label}（{message or '格式不正确'}）") from exc
-            result[key] = value
-            continue
         try:
             value = field.clean(raw)
+            if key == "identity_number":
+                value = normalize_and_validate_identity_number(value, merged.get("identity_type"))
             result[key] = value.isoformat() if isinstance(value, date) else value
         except ValidationError as exc:
             limit = getattr(field, "max_length", None)
