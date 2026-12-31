@@ -20,6 +20,7 @@ from ..material_intake_form import (
     MaterialIntakeForm,
     contact_text,
     effective_material_fields,
+    normalize_and_validate_identity_number,
     saved_material_check,
 )
 from ..models import (
@@ -239,7 +240,9 @@ def correction_access(actor, intake, *, category=CONTACT):
                 item["required"] = field.required
                 item["input_type"] = "date" if key in {"entered_on", "leaves_on"} else "text"
                 try:
-                    field.clean(item["value"])
+                    cleaned = field.clean(item["value"])
+                    if key == "identity_number":
+                        normalize_and_validate_identity_number(cleaned, fields.get("identity_type"))
                     item["needs_review"] = False
                 except ValidationError:
                     item["needs_review"] = True
@@ -290,19 +293,34 @@ def correction_history(actor, intake_id, *, offset, category=CONTACT):
 
 
 @sensitive_variables()
-def _clean_changes(changes, category):
+def _clean_changes(changes, category, existing_fields=None):
     if not changes or not changes.keys() <= set(OVERRIDE_FIELDS[category]):
         raise HttpError(422, f"请至少选择一项可更正的{LABELS[category]}")
     result = {}
+    merged = dict(existing_fields or {})
+    merged.update(changes)
     for key, raw in changes.items():
         field = MaterialIntakeForm.base_fields[key]
         try:
             value = field.clean(raw)
+            if key == "identity_number":
+                value = normalize_and_validate_identity_number(value, merged.get("identity_type"))
             result[key] = value.isoformat() if isinstance(value, date) else value
         except ValidationError as exc:
             limit = getattr(field, "max_length", None)
-            message = f"必填，最多 {limit} 字" if limit else "请选择表单中的有效选项"
-            raise HttpError(422, f"请核对{field.label}（{message}）") from exc
+            default_msg = f"必填，最多 {limit} 字" if limit else "请选择表单中的有效选项"
+            custom = next(
+                (
+                    msg
+                    for msg in exc.messages
+                    if msg
+                    and not msg.startswith("This field")
+                    and not msg.startswith("Ensure this")
+                    and not msg.startswith("Select a valid")
+                ),
+                None,
+            )
+            raise HttpError(422, f"请核对{field.label}（{custom or default_msg}）") from exc
     return result
 
 
@@ -327,7 +345,8 @@ def correct_material(actor, intake_id, payload, *, category=CONTACT):
     blocked = _block_reason(intake, candidate, category=category, lock=True)
     if blocked:
         raise HttpError(409, blocked)
-    changes = _clean_changes(payload.changes, category)
+    fields = effective_material_fields(intake)
+    changes = _clean_changes(payload.changes, category, existing_fields=fields)
     reason = payload.reason.strip()
     if not reason:
         raise HttpError(422, "请填写更正原因")
@@ -347,7 +366,6 @@ def correct_material(actor, intake_id, payload, *, category=CONTACT):
         return _receipt(previous)
     if intake.contact_version != payload.expected_version:
         raise HttpError(409, "入职资料已被更正，请重新读取最新资料")
-    fields = effective_material_fields(intake)
     after = {key: value for key, value in changes.items() if fields.get(key) != value}
     if not after:
         raise HttpError(422, f"本次填写与当前{LABELS[category]}相同")

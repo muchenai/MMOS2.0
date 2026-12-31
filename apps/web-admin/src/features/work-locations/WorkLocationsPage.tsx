@@ -7,7 +7,6 @@ import { ApiError, result, type Capabilities, type Schema } from '../projects/ap
 import { hasBusinessAccess } from '../projects/permissions';
 import { ResourceState } from '../projects/ResourceState';
 import { useMutation, useResource } from '../projects/useResource';
-import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
 import { useClampPage, usePersistedState } from '../../shared/navigation/usePersistedState';
 
 type WorkLocationsFilters = {
@@ -133,12 +132,13 @@ function WorkLocationsContent({
   return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
       <Space wrap>
-        <ControlledSearchInput
+        <Input
           aria-label="搜索工作地点"
           placeholder="地点名称或编号"
+          allowClear
+          style={{ width: 220 }}
           value={search}
-          submitOnEmptyChange
-          onSearch={nextSearch => setFilters(prev => ({ ...prev, search: nextSearch, page: 1 }))}
+          onChange={event => setFilters(prev => ({ ...prev, search: event.target.value, page: 1 }))}
         />
         <Select
           aria-label="筛选工作地点状态"

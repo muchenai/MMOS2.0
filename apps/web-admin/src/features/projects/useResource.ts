@@ -6,11 +6,13 @@ export function useResource<T>(
   loader: (signal: AbortSignal) => Promise<T>,
   {
     preserveDataOnReload = false,
+    preserveDataOnPermissionRefresh = false,
     preserveDataOnError = false,
     refreshOnPermissionsChanged = false,
     resetKey,
   }: {
     preserveDataOnReload?: boolean;
+    preserveDataOnPermissionRefresh?: boolean;
     preserveDataOnError?: boolean;
     refreshOnPermissionsChanged?: boolean;
     resetKey?: unknown;
@@ -58,14 +60,25 @@ export function useResource<T>(
     const refresh = () => {
       if (denied.current) return;
       generation.current++;
-      setState({ loading: true });
+      setState((current) =>
+        preserveDataOnPermissionRefresh
+          ? {
+              query: current.query,
+              loading: true,
+              denied: false,
+              resetKey,
+              data: current.data,
+              loadedAt: current.loadedAt,
+            }
+          : { loading: true },
+      );
       setRevision((n) => n + 1);
     };
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
     return () => {
       window.removeEventListener(PERMISSIONS_CHANGED_EVENT, refresh);
     };
-  }, [refreshOnPermissionsChanged]);
+  }, [refreshOnPermissionsChanged, preserveDataOnPermissionRefresh, resetKey]);
   useEffect(() => {
     activeQuery.current = query;
     if (!Object.is(lastResetKey.current, resetKey)) {

@@ -10,6 +10,8 @@ const LEGACY_EXACT_KEYS = [
 const LEGACY_PREFIXES = [
   "mmos.todo-view.",
   "mmos.todo-page.",
+  "mmos.hr-approval-directory.v1.",
+  "mmos.capabilities.v1.",
 ] as const;
 
 type LruEnvelope = {
@@ -53,7 +55,13 @@ function pruneOtherAccounts(accountKey: string): void {
     const toRemove: string[] = [];
     for (let i = 0; i < storage.length; i += 1) {
       const key = storage.key(i);
-      if (key && key.startsWith(PAGE_STATE_PREFIX) && !key.startsWith(ownPrefix)) {
+      if (!key) continue;
+      if (
+        (key.startsWith(PAGE_STATE_PREFIX) && !key.startsWith(ownPrefix)) ||
+        (key.startsWith("mmos.hr-approval-directory.v1.") &&
+          key !== `mmos.hr-approval-directory.v1.${accountKey}`) ||
+        (key.startsWith("mmos.capabilities.v1.") && key !== `mmos.capabilities.v1.${accountKey}`)
+      ) {
         toRemove.push(key);
       }
     }
