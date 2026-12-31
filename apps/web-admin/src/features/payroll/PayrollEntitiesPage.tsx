@@ -333,7 +333,7 @@ export function PayrollEntitiesPage() {
       <Drawer
         open={Boolean(historyEntity)}
         title={`发薪主体变更快照 · ${historyEntity?.name ?? ''}`}
-        size="large"
+        size="min(100vw, 1024px)"
         onClose={() => setHistoryEntity(null)}
       >
         <Table<PayrollEntityChangeRow>
@@ -343,6 +343,7 @@ export function PayrollEntitiesPage() {
           loading={historyLoading}
           dataSource={historyRows}
           pagination={false}
+          scroll={{ x: 950 }}
           columns={[
             {
               title: '动作',
@@ -353,6 +354,7 @@ export function PayrollEntitiesPage() {
             {
               title: '变更前名称/税号',
               key: 'before',
+              width: 210,
               render: (_, row) => {
                 const name = String(row.before_snapshot?.name ?? '');
                 const tax = String(row.before_snapshot?.taxpayer_id ?? '');
@@ -362,13 +364,14 @@ export function PayrollEntitiesPage() {
             {
               title: '变更后名称/税号',
               key: 'after',
+              width: 210,
               render: (_, row) => {
                 const name = String(row.after_snapshot?.name ?? '');
                 const tax = String(row.after_snapshot?.taxpayer_id ?? '');
                 return name ? `${name}${tax ? ` (${tax})` : ''}` : '—';
               },
             },
-            { title: '变更说明', dataIndex: 'reason', render: (v: string) => <ClampedCellText text={v} emptyText="—" /> },
+            { title: '变更说明', dataIndex: 'reason', width: 180, render: (v: string) => <ClampedCellText text={v} emptyText="—" /> },
             { title: '操作人', dataIndex: 'actor_name', width: 100, render: (v: string | null) => v || '系统' },
             { title: '时间', dataIndex: 'created_at', width: 150, render: formatDateTime },
           ]}

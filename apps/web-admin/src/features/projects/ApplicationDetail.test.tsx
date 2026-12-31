@@ -11,6 +11,7 @@ const application = {
   ...applicationFixture,
   id: 9,
   requirement_id: 3,
+  requirement_code: "REQ-2026-0031",
   responsible_pm_id: 4,
   status: "EDITING",
   version: 1,
@@ -91,6 +92,8 @@ it("offers only direct confirmation when the shared-entry draft has current PMO 
 it("shows copied fields and saves an incomplete draft without changing system fields", async () => {
   render(<ApplicationDetail id={9} navigate={vi.fn()} />);
   expect(await screen.findByDisplayValue("来源需求")).toBeInTheDocument();
+  expect(screen.getByText("申请 #9 · 来源需求 REQ-2026-0031")).toBeVisible();
+  expect(screen.getByText("REQ-2026-0031")).toBeVisible();
   expect(screen.queryByLabelText("风险等级")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("创建用途")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("主项目名称")).not.toBeInTheDocument();
@@ -114,6 +117,13 @@ it("shows copied fields and saves an incomplete draft without changing system fi
   expect(post).not.toHaveBeenCalled();
   expect(patch.mock.calls[0][1].body).not.toHaveProperty("risk_level");
   expect(patch.mock.calls[0][1].body).not.toHaveProperty("main_project_name");
+});
+
+it("does not substitute an internal reference for a missing requirement code", async () => {
+  get.mockResolvedValue({ data: { ...application, can_edit: false, requirement_code: null }, response: new Response() });
+  render(<ApplicationDetail id={9} navigate={vi.fn()} />);
+  expect(await screen.findByText("申请 #9 · 来源需求 —")).toBeVisible();
+  expect(screen.getByText("来源需求编号").closest("th")?.nextElementSibling).toHaveTextContent(/^—$/);
 });
 
 it("returns from the application detail to the three-stage application page", async () => {

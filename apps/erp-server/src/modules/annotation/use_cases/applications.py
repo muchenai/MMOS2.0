@@ -893,12 +893,26 @@ def _application_for_actor(
 
 
 def application_detail(actor, application_id, *, authorization=None):
+    from .catalog import _visible_requirements
+
     authorization = ProjectReadAuthorization(actor, snapshot=authorization)
-    return _application_result(
-        _application_for_actor(actor, application_id, authorization=authorization),
-        actor,
-        authorization=authorization,
-    )
+    application = _application_for_actor(actor, application_id, authorization=authorization)
+    result = _application_result(application, actor, authorization=authorization)
+    # Older ordinary applications have no source snapshot. Viewing the application
+    # alone does not grant access to the requirement.
+    if application.requirement_id and not application.initiation_source:
+        try:
+            sources = _visible_requirements(actor, authorization=authorization)
+        except PermissionDenied:
+            return result
+        code = (
+            sources.filter(pk=application.requirement_id)
+            .values_list("requirement_code", flat=True)
+            .first()
+        )
+        if code:
+            result["requirement_code"] = code
+    return result
 
 
 def visible_applications(actor, *, search="", stage=None, pm_id=None, authorization=None):

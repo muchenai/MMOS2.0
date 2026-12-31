@@ -133,7 +133,7 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
             {
               id: 10,
               person_id: 101,
-              employee_no: 'MCE00901',
+              employee_no: '0000123456789012',
               person_name: '陈实',
               employment_status: 'EMPLOYED',
               employment_type: 'INTERN',
@@ -172,6 +172,7 @@ describe('Payroll Phase 1 Loop 1 Frontend', () => {
 
     render(<PayrollProfilesPage />);
     expect(await screen.findByText('陈实')).toBeInTheDocument();
+    expect(screen.getByText('0000123456789012')).toHaveStyle({ whiteSpace: 'nowrap' });
     expect(screen.getByText('底薪 100.00 元/天 + 管理 500.00 元/月')).toBeInTheDocument();
     expect(screen.getByText('魔鬼训练营第1月')).toBeInTheDocument();
     expect(screen.getByText('招商银行 尾号5678')).toBeInTheDocument();

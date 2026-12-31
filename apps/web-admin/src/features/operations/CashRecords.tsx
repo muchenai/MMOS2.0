@@ -96,13 +96,19 @@ export function CashRecords({ query, page: controlledPage, onPageChange, canMana
       ...amountColumns,
       { title: "变动前余额（元）", dataIndex: "balance_before", align: "right", render: (value: string | null, entry: CashEntry) => value == null ? balanceFallback(entry) : formatCashDisplay(value) },
       { title: "余额（元）", dataIndex: "balance", align: "right", render: (value: string | null, entry: CashEntry) => value == null ? balanceFallback(entry) : formatCashDisplay(value) },
-      { title: "记账状态", dataIndex: "inclusion_state", render: (value: string | null) => inclusionLabels[value ?? ""] ?? "待核对" },
+      { title: "记账状态", dataIndex: "inclusion_state", render: (value: string | null, entry: CashEntry) => {
+        if (value === "POSTED" && !canReadField(entry.field_access, "status")) return "无权限";
+        return entry.status === "VOIDED" ? "已冲销" : inclusionLabels[value ?? ""] ?? "待核对";
+      } },
       { title: "操作人", dataIndex: "recorded_actor_name", render: (value: string | null) => value || "未知" },
       { title: "已关联（元）", dataIndex: "allocated_amount", align: "right", render: formatCashDisplay },
       { title: "未关联（元）", dataIndex: "unallocated_amount", align: "right", render: formatCashDisplay },
       ...(query.category ? [{ title: "所选分类分配金额", dataIndex: "selected_category_amount", align: "right" as const, render: formatCashDisplay }] : []),
-      { title: "关联情况", dataIndex: "allocation_status", render: (value: string) => <Tag color={statusColors[value]}>{statusLabels[value] ?? value}</Tag> },
-      { title: "状态", width: 84, render: (_: unknown, entry: CashEntry) => entry.status === "VOIDED" ? "已作废" : entry.is_opening ? "期初" : "有效" },
+      { title: "关联情况", dataIndex: "allocation_status", render: (value: string, entry: CashEntry) => {
+        if (entry.status === "VOIDED") return entry.allocations.length ? <Tag>历史关联</Tag> : "—";
+        return <Tag color={statusColors[value]}>{statusLabels[value] ?? value}</Tag>;
+      } },
+      { title: "状态", dataIndex: "status", width: 84, render: (_: unknown, entry: CashEntry) => entry.status === "VOIDED" ? "已作废" : entry.is_opening ? "期初" : "有效" },
       { title: "登记时间", dataIndex: "created_at", render: formatDateTime, width: 170 },
       { title: "操作", width: 100, fixed: screens.md ? "right" : undefined, render: (_: unknown, entry: CashEntry) => <Button type="link" onClick={() => openDetail(entry.id)}>查看明细</Button> },
       ]} locale={{ emptyText: "没有符合条件的记录" }} />;
@@ -138,6 +144,7 @@ export function CashDetail({ approvalContext, entryId, canManage, readOnly = fal
   const [sourceBatch, setSourceBatch] = useState<number>();
   const [correction, setCorrection] = useState<{ allocation: CashEntry["allocations"][number]; unlink: boolean }>();
   const entry = state.data;
+  const voided = entry?.status === "VOIDED" && canReadField(entry.field_access, "status");
   const changed = () => { state.reload(); onChanged(); };
   return <Modal
     title="收支详情"
@@ -155,8 +162,8 @@ export function CashDetail({ approvalContext, entryId, canManage, readOnly = fal
       <Space wrap style={{ marginBottom: 16 }}>
         <Typography.Title level={3} style={{ margin: 0 }}>{canReadField(entry.field_access, "income") && canReadField(entry.field_access, "expense") ? (cashCents(entry.expense) ?? 0n) > 0n ? `支出 ¥${formatCashDisplay(entry.expense)}` : `收入 ¥${formatCashDisplay(entry.income)}` : "金额不可查看"}</Typography.Title>
         {canReadField(entry.field_access, "business_date") && <Typography.Text type="secondary">{entry.business_date}</Typography.Text>}
-        {canReadField(entry.field_access, "status") && entry.status === "VOIDED" && <Tag>已作废</Tag>}
-        {canReadField(entry.field_access, "inclusion_state") && entry.inclusion_state && entry.inclusion_state !== "POSTED" && <Tag>{inclusionLabels[entry.inclusion_state] ?? "待核对"}</Tag>}
+        {voided && <Tag>已作废</Tag>}
+        {!voided && canReadField(entry.field_access, "inclusion_state") && entry.inclusion_state && entry.inclusion_state !== "POSTED" && <Tag>{inclusionLabels[entry.inclusion_state] ?? "待核对"}</Tag>}
         {canReadField(entry.field_access, "is_opening") && entry.is_opening && <Tag>期初余额</Tag>}
         {canReadField(entry.field_access, "transfer_status") && entry.transfer_status && <Tag>{entry.transfer_status === "IN_TRANSIT" ? "待配对" : ["PAIRED", "ACTIVE"].includes(entry.transfer_status) ? "内部转账" : "转账待核对"}</Tag>}
       </Space>
@@ -164,7 +171,7 @@ export function CashDetail({ approvalContext, entryId, canManage, readOnly = fal
       {!readOnly && <CashTransferAction entry={entry} onChanged={changed} onDenied={state.deny} />}
       {!readOnly && <CashEntryActions entry={entry} onChanged={changed} onDenied={state.deny} />}</div>
       {readOnly && (entry.can_refund || entry.can_repay || entry.can_correct || entry.can_review_history || entry.can_manage_transfer) && <Alert type="info" showIcon style={{ marginBottom: 16 }} title="此处仅供查看；如需退款、更正、核对或关联转账，请到“日记账”处理。" />}
-      {entry.source_kind === "LEGACY" && !entry.inclusion_state && <Tag>待核对</Tag>}
+      {!voided && entry.source_kind === "LEGACY" && !entry.inclusion_state && <Tag>待核对</Tag>}
       <Descriptions column={{ xs: 1, sm: 2 }} bordered size="small" items={financeItems(entry.field_access, { account: "account_label", accountBalance: "account_balance", purpose: "purpose", payer: "payer", summary: "summary" }, [
         { key: "payer", label: "收付款方", children: entry.payer || "未填写" },
         { key: "purpose", label: "资金用途", children: cashPurposeLabel(entry.purpose) },
@@ -173,10 +180,10 @@ export function CashDetail({ approvalContext, entryId, canManage, readOnly = fal
         { key: "accountBalance", label: "本笔后余额（元）", children: entry.account_balance == null ? balanceFallback(entry) : formatCashDisplay(entry.account_balance) },
       ])} />
       <Typography.Title level={5}>关联业务</Typography.Title>
-      {entry.allocations.length ? <CashAllocationTable rows={entry.allocations} label="关联业务" actions={canManage && entry.bank_account_id != null && entry.status === "ACTIVE" && entry.inclusion_state === "POSTED" && !entry.is_opening && !entry.original_entry_id && !entry.transfer_status && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && (cashCents(entry.expense) ?? 0n) > 0n && ["allocation_amount", "finance_approval_id", "reason"].every(key => canEditField(entry.field_access, key)) ? allocation => allocation.finance_approval_id ? <Space><Button onClick={() => setCorrection({ allocation, unlink: false })}>修改关联</Button><Button onClick={() => setCorrection({ allocation, unlink: true })}>解除关联</Button></Space> : null : undefined} /> : <Typography.Text type="secondary">暂无关联</Typography.Text>}
+      {entry.allocations.length ? <CashAllocationTable rows={entry.allocations} label="关联业务" reversed={voided} actions={canManage && entry.bank_account_id != null && entry.status === "ACTIVE" && entry.inclusion_state === "POSTED" && !entry.is_opening && !entry.original_entry_id && !entry.transfer_status && ["MANUAL", "INVOICE_LEDGER", "BANK_IMPORT"].includes(entry.source_kind ?? "") && (cashCents(entry.expense) ?? 0n) > 0n && ["allocation_amount", "finance_approval_id", "reason"].every(key => canEditField(entry.field_access, key)) ? allocation => allocation.finance_approval_id ? <Space><Button onClick={() => setCorrection({ allocation, unlink: false })}>修改关联</Button><Button onClick={() => setCorrection({ allocation, unlink: true })}>解除关联</Button></Space> : null : undefined} /> : <Typography.Text type="secondary">暂无关联</Typography.Text>}
       {entry.allocations.length > 0 && <Descriptions column={{ xs: 1, sm: 2 }} items={financeItems(entry.field_access, { allocated: "allocated_amount", unallocated: "unallocated_amount" }, [
-        { key: "allocated", label: "已关联（元）", children: formatCashDisplay(entry.allocated_amount) },
-        { key: "unallocated", label: "未关联（元）", children: formatCashDisplay(entry.unallocated_amount) },
+        { key: "allocated", label: voided ? "原已关联（元）" : "已关联（元）", children: formatCashDisplay(entry.allocated_amount) },
+        { key: "unallocated", label: voided ? "原未关联（元）" : "未关联（元）", children: formatCashDisplay(entry.unallocated_amount) },
       ])} />}
       <Descriptions column={{ xs: 1, sm: 2 }} style={{ marginTop: 16 }} items={[
         ...(entry.evidence_reference && canReadField(entry.field_access, "evidence_reference") ? [{ key: "evidence", label: "收付凭证", children: entry.evidence_reference }] : []),

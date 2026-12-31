@@ -1193,16 +1193,16 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   rowKey="id"
                   loading={profilesLoading}
                   dataSource={profilesData?.items ?? []}
-                  scroll={{ x: 1580 }}
+                  scroll={{ x: 1660 }}
                   pagination={{ pageSize: 20, showSizeChanger: false }}
                     columns={[
-                      { title: '工号', dataIndex: 'employee_no', width: 136, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
+                      { title: '工号', dataIndex: 'employee_no', width: 160, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
                       {
                         title: '姓名',
                         dataIndex: 'person_name',
-                        width: 128,
+                        width: 184,
                         render: (name: string, row) => (
-                          <Space size={4}>
+                          <Space size={4} wrap>
                             <span>{name}</span>
                             {row.manual_enrolled && <Tag color="purple">手动纳管</Tag>}
                           </Space>

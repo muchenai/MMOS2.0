@@ -52817,6 +52817,17 @@
             ],
             "title": "Quotation Policy Mode"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Code"
+          },
           "requirement_id": {
             "anyOf": [
               {

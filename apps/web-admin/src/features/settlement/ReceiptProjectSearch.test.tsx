@@ -9,6 +9,14 @@ beforeEach(() => {
   vi.clearAllMocks(); window.history.replaceState(null, '', '/receipts');
   get.mockResolvedValue({ data: { items: [], count: 45 }, response: new Response() });
 });
+it.each([undefined, 42])('groups both receipt amounts for project scope %s', async projectId => {
+  const receipt = { id: 1, amount: '17280.00', unallocated_amount: '1234.50', field_access: fullFinanceAccess('receipt') };
+  get.mockResolvedValue({ data: { items: [receipt], count: 1 }, response: new Response() });
+  render(<ReceiptList canRecord={false} projectId={projectId} />);
+  expect(await screen.findByText('17,280.00')).toBeVisible();
+  expect(screen.getByText('1,234.50')).toBeVisible();
+});
+
 it('keeps one page focus target and pins the active receipt tab and filters', async () => {
   const { container } = render(<ReceiptLedger canRecord={false} canViewReceipts canViewReceivables />);
   const page = screen.getByRole('region', { name: '回款' });

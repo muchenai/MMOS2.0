@@ -16,6 +16,21 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { vi.clearAllMocks(); window.sessionStorage.clear(); get.mockImplementation(async (path: string) => ok(path.endsWith('/banks') ? { items: [{ id: 1, name: '测试银行', is_active: true, version: 1 }], count: 1 } : path.endsWith('/bank-balances') ? { items: [{ ...account, current_balance: null, readiness: 'OPENING_UNCONFIRMED' }, { ...account, id: 2, name: '零余额户', opening_amount: '0.00', current_balance: '0.00', readiness: 'READY' }], total_balance: null, account_mode_active: false, version: 1, can_activate: true, field_access: access } : path.endsWith('/bank-accounts') ? { items: [account, { ...account, id: 2, name: '零余额户' }], count: 2, account_mode_active: false, field_access: access } : { items: [], count: 0 })); post.mockResolvedValue(ok(account)); });
 const openPage = (capabilities = caps) => render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}><BankingPage capabilities={capabilities} /></ConfigProvider></AppProviders>);
 
+it('marks only explicitly disabled banks with visible status in the summary', async () => {
+  const banks = [
+    { id: 1, name: '启用银行', is_active: true, field_access: access },
+    { id: 2, name: '历史银行', is_active: false, field_access: access },
+    { id: 3, name: '受限银行', is_active: false, field_access: { ...access, status: { read: 'hidden' } } },
+  ];
+  const summaries = banks.toReversed().map(({ id, name }) => ({ id, bank_id: id, bank_name: name, field_access: { ...access, bank_id: access.name } }));
+  get.mockImplementation(async (path: string) => ok(path.endsWith('/banks') ? { items: banks, count: banks.length }
+    : path.endsWith('/bank-balances') ? { items: [], banks: summaries, field_access: access } : { items: [], count: 0 }));
+  openPage();
+  expect(await screen.findByRole('row', { name: /历史银行.*已停用/ })).toBeVisible();
+  expect(screen.getAllByText('已停用')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: '历史银行' })).toBeEnabled();
+});
+
 it('keeps tabs, actions and filters in the fixed chrome and each tab table in the scrolling body', async () => {
   openPage();
   const tablist = screen.getByRole('tablist');

@@ -357,6 +357,7 @@ class InitiationApplicationOut(RoutingAssignmentOut):
     review_history: list[dict]
     id: int
     requirement_id: int | None
+    requirement_code: str | None = None
     responsible_pm_id: int
     status: str
     version: int

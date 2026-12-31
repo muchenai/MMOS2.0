@@ -265,6 +265,13 @@ def test_atomic_linked_correction_and_replacement(finance, debts):
     assert services.cash_overview(finance)["income"] == "150.00"
     assert services.cash_correct_entry(finance, row["id"], correction)["status"] == "VOIDED"
     assert CashJournalEntry.objects.count() == 2
+    history = services.cash_entries(finance)
+    assert history["total"] == 2
+    original = next(item for item in history["items"] if item["id"] == row["id"])
+    assert original["status"] == "VOIDED" and original["allocated_amount"] == "200.00"
+    posted = services.cash_entries(finance, inclusion_state="POSTED", limit=1)
+    assert posted["total"] == 1
+    assert posted["items"][0]["income"] == "150.00"
 
 
 def test_failed_replacement_rolls_back_every_projection(finance, debts):
@@ -869,6 +876,25 @@ def test_pending_filter_and_actor_name(finance):
     rows = services.cash_entries(finance, inclusion_state="PENDING_REVIEW")
     assert [row["id"] for row in rows["items"]] == [old.pk]
     assert rows["items"][0]["recorded_actor_name"] == "财务姓名"
+
+
+def test_posted_filter_requires_readable_entry_status(settings):
+    from django.core.exceptions import PermissionDenied
+
+    from finance_test_helpers import grant_finance
+    from granular_helpers import activate_granular_permissions, create_ready_actor, grant_operation
+    from modules.iam.models import PermissionScope
+
+    activate_granular_permissions()
+    reader, person = create_ready_actor(settings, suffix="posted-status")
+    grant_finance(person, "cash")
+    grant_operation(person, "annotation.view_cash_journal", "all")
+    PermissionScope.objects.filter(
+        person=person, permission__codename="fin_cash_status_view"
+    ).delete()
+    with pytest.raises(PermissionDenied):
+        services.cash_entries(reader, inclusion_state="POSTED")
+    assert services.cash_entries(reader, inclusion_state="PENDING_REVIEW")["total"] == 0
 
 
 def test_correction_reuses_external_identity_but_not_existing_cash(finance):

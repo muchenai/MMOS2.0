@@ -33457,6 +33457,8 @@ export interface components {
             quotation_policy_kind?: ("ORDINARY_QUOTATION" | "SUBPROJECT_INITIAL" | "QUOTATION_AMENDMENT") | null;
             /** Quotation Policy Mode */
             quotation_policy_mode?: ("REQUIRED" | "AUTHORIZED_BYPASS") | null;
+            /** Requirement Code */
+            requirement_code?: string | null;
             /** Requirement Id */
             requirement_id: number | null;
             /** Requirement Input */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Form, Grid, Input, Modal, Pagination, Select, Space, Switch, Table, Tabs, Tooltip, Typography } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Form, Grid, Input, Modal, Pagination, Select, Space, Switch, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { ledgerSlot } from '../../shared/finance/ledgerSlot';
 import { ScrollListNotices, SlottedScrollList } from '../../shared/finance/scrollListSlots';
 import { ControlledSearchInput } from '../../shared/navigation/ControlledSearchInput';
@@ -110,6 +110,7 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
     {balanceSummary}
   </div>;
   const bankRows = balances.data?.banks ?? [];
+  const banksById = new Map(banks.data?.items.map(bank => [bank.id, bank]));
   return <>
     <SlottedScrollList title="银行账户" showTitle={false} activeKey={tab} onTabChange={nextTab => setView(prev => ({ ...prev, tab: nextTab }))} tabs={tabs}
       actions={<Space>
@@ -121,10 +122,13 @@ export default function BankingPage({ capabilities }: { capabilities: Capabiliti
         <ScrollListNotices>{balanceError}{tab === 'accounts' && accounts.error && <Alert key="accounts" type="error" title={accounts.error.message} action={<Button onClick={accounts.reload}>重试</Button>} />}</ScrollListNotices>
         {tab === 'banks' && <>
           <Table<Schema['BankSummaryOut']> rowKey="id" dataSource={bankRows} loading={balances.loading} scroll={{ x: 1000 }} locale={{ emptyText: '暂无银行' }} pagination={false} columns={[
-            { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <Button type="link" disabled={row.bank_id == null} onClick={() => setView(prev => ({ ...prev, bankId: row.bank_id!, page: 1, tab: 'accounts' }))}>{value ?? '无权限'}</Button> },
+            { title: '银行名称', dataIndex: 'bank_name', render: (value, row) => <>
+              <Button type="link" disabled={row.bank_id == null} onClick={() => setView(prev => ({ ...prev, bankId: row.bank_id!, page: 1, tab: 'accounts' }))}>{value ?? '无权限'}</Button>
+              {banksById.get(row.id)?.is_active === false && <Tag>已停用</Tag>}
+            </> },
             { title: '账户数', dataIndex: 'account_count', align: 'right', render: value => value ?? '无权限' },
             ...(['period_opening', 'period_income', 'period_expense', 'period_closing'] as const).map((key, index) => ({ title: ['期初', '收入', '支出', '期末余额'][index], align: 'right' as const, render: (_: unknown, row: Schema['BankSummaryOut']) => !canReadField(row.field_access, key) ? '无权限' : row[key] == null ? '待完善' : formatCashDisplay(row[key]) })),
-            { title: '操作', width: 100, render: (_, row) => can('manage_banks') && <Button disabled={!banks.data?.items.some(bank => bank.id === row.id)} onClick={() => { setSelectedBank(banks.data?.items.find(bank => bank.id === row.id)); setEditor('bank'); }}>编辑</Button> },
+            { title: '操作', width: 100, render: (_, row) => can('manage_banks') && <Button disabled={!banksById.has(row.id)} onClick={() => { setSelectedBank(banksById.get(row.id)); setEditor('bank'); }}>编辑</Button> },
           ]} />
           {balances.data && ledgerSlot(slots.pager, <span className="erp-scroll-list-total">共 {bankRows.length} 条</span>)}
         </>}

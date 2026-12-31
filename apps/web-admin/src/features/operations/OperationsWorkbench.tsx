@@ -1,6 +1,6 @@
 import { financeAllowed } from "../../shared/finance/fieldAccess";
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, DatePicker, Select, Tabs, Tooltip, TreeSelect } from 'antd';
+import { Alert, Button, DatePicker, Modal, Select, Tabs, Tooltip, TreeSelect } from 'antd';
 import dayjs from 'dayjs';
 import { PageState, useStickyStack } from '@mmos/ui';
 import { PilotNavigationContext } from '../../shared/navigation/pilotNavigation';
@@ -15,6 +15,8 @@ import WeeklyReportList from './WeeklyReportList';
 import WeeklyReportDetail from './WeeklyReportDetail';
 import WeeklyReportPreview from './WeeklyReportPreview';
 import WeeklySupplementDrawer from './WeeklySupplementDrawer';
+import { previewApi } from './previewApi';
+import { useWeeklyResource } from './useWeeklyResource';
 import { CashJournalPage } from './CashJournalPage';
 import { OperationsWorkbenchLoadingState } from './OperationsWorkbenchLoadingState';
 import type { Capabilities, Schema } from '../projects/api';
@@ -324,6 +326,29 @@ function BusinessWorkbench({ caps, navigate, canViewPeopleDashboard, financeTab 
       { key: 'reports', label: '详细周报', children: <>{filters}<WeeklyReportList navigate={navigate} groupId={group} projectId={project} pmId={pm} start={range.start} end={range.end} /></> },
       ...(canViewPeopleDashboard ? [peopleTab] : []),
     ]} />
-    {creating && selected && <WeeklySupplementDrawer projectId={selected.id} projectName={selected.name} weekStart={caps.current_week_start} amountPermissions={selected.amount_permissions} onClose={() => setCreating(false)} onSaved={report => { setCreating(false); navigate(`/workbench/reports/${report.id}`); }} />}
+    {creating && selected?.can_submit && <CurrentWeekReport
+      key={`${selected.id}:${caps.current_week_start}`}
+      projectId={selected.id} weekStart={caps.current_week_start}
+      onClose={() => setCreating(false)}
+      onSaved={id => { setCreating(false); navigate(`/workbench/reports/${id}`); }}
+    />}
   </div>;
+}
+
+function CurrentWeekReport({ projectId, weekStart, onClose, onSaved }: {
+  projectId: number; weekStart: string; onClose: () => void; onSaved: (id: number) => void;
+}) {
+  const { data, error, reload } = useWeeklyResource(
+    useCallback((signal: AbortSignal) => previewApi.detail(projectId, weekStart, signal), [projectId, weekStart]),
+  );
+  if (data?.can_create && data.confirmation_status === 'UNSUBMITTED') {
+    return <WeeklySupplementDrawer projectId={projectId} projectName={data.project_name} preview={data}
+      onClose={onClose} onSaved={report => onSaved(report.id)} />;
+  }
+  return <Modal open centered title="填写周报" onCancel={onClose} footer={<Button onClick={onClose}>关闭</Button>}>
+    {!data ? <ResourceState error={error} reload={reload} /> : <Alert type="info" showIcon title={
+      data.confirmation_status === 'RECONCILIATION_REQUIRED' ? '请先核对产出来源'
+        : data.confirmation_status === 'NOT_REQUIRED' ? '本周无需填报' : '当前无填报权限'
+    } />}
+  </Modal>;
 }

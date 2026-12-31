@@ -265,6 +265,41 @@ it('avoids operating URL pollution on finance/people tabs and restores tab & ope
   expect(new URLSearchParams(window.location.search).get('pm')).toBe('9');
 });
 
+function mockCurrentWeek(week: { quantity_unit: string | null; can_create: boolean }) {
+  window.history.replaceState({}, '', '/workbench?kind=custom&start=2026-10-01&end=2026-10-12&project=7');
+  get.mockImplementation(async (path: string) => {
+    if (path.endsWith('capabilities')) return ok({ can_view: true, scope: 'self', can_submit: true, current_week_start: '2026-10-30' });
+    if (path.endsWith('/projects')) return ok({ total: 1, items: [{ id: 7, name: '甲项目', code: 'P07', can_submit: true }] });
+    return ok({
+      project_id: 7, project_name: '甲项目', week_start: '2026-10-30', week_end: '2026-11-05',
+      confirmation_status: week.can_create ? 'UNSUBMITTED' : 'NOT_REQUIRED',
+      reference_unit: '小时', issues: [], warnings: [], metrics: [], automatic_quantity: '8', ...week,
+    });
+  });
+}
+
+it.each(['小时', '人月', '件'])('uses the current week checked unit %s even when browsing an older period', async unit => {
+  mockCurrentWeek({ quantity_unit: unit, can_create: true });
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  const create = await screen.findByRole('button', { name: '填写本周周报' });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
+  const quantity = await screen.findByLabelText('核对有效量（选填）');
+  expect(quantity.parentElement).toHaveTextContent(unit);
+  expect(get).toHaveBeenCalledWith('/api/v1/annotation-projects/operations/projects/{project_id}/weeks/{week_start}',
+    expect.objectContaining({ params: { path: { project_id: 7, week_start: '2026-10-30' } } }));
+});
+
+it('does not submit when the project week no longer requires a report', async () => {
+  mockCurrentWeek({ quantity_unit: null, can_create: false });
+  render(<OperationsWorkbench path="/workbench" navigate={vi.fn()} />);
+  const create = await screen.findByRole('button', { name: '填写本周周报' });
+  await waitFor(() => expect(create).toBeEnabled());
+  fireEvent.click(create);
+  expect(await screen.findByText('本周无需填报')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '提交周报' })).not.toBeInTheDocument();
+});
+
 it('calibrates reversed custom URL dates without firing invalid requests and explains disabled submit button', async () => {
   window.history.replaceState({}, '', '/workbench?kind=custom&start=2026-10-31&end=2026-10-01');
   get.mockImplementation(async (path: string) => ok(path.endsWith('capabilities')
