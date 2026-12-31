@@ -7148,6 +7148,23 @@ export interface paths {
         patch: operations["updateCertificateTemplate"];
         trace?: never;
     };
+    "/api/v1/hr/certificate-templates/{template_id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Certificate Template Draft */
+        post: operations["deleteCertificateTemplateDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/certificate-templates/{template_id}/versions": {
         parameters: {
             query?: never;
@@ -8004,6 +8021,23 @@ export interface paths {
         patch: operations["updateContractTemplate"];
         trace?: never;
     };
+    "/api/v1/hr/contract-templates/{template_id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Contract Template Draft */
+        post: operations["deleteContractTemplateDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/hr/contract-templates/{template_id}/versions": {
         parameters: {
             query?: never;
@@ -8066,6 +8100,23 @@ export interface paths {
         put?: never;
         /** Claim External Fadada Contract */
         post: operations["claimExternalFadadaContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/contracts/{contract_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Contract Signing Task */
+        post: operations["cancelContractSigningTask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8753,6 +8804,23 @@ export interface paths {
         put?: never;
         /** Material Contact Correction */
         post: operations["correctOnboardingMaterialContacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hr/onboarding-materials/{intake_id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Unlinked Onboarding Material */
+        post: operations["deleteUnlinkedOnboardingMaterial"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23821,6 +23889,25 @@ export interface components {
             /** Verified Receive Id Masked */
             verified_receive_id_masked: string;
         };
+        /** CertificateTemplateDeleteIn */
+        CertificateTemplateDeleteIn: {
+            /** Reason */
+            reason: string;
+        };
+        /** CertificateTemplateDeleteOut */
+        CertificateTemplateDeleteOut: {
+            /** Code */
+            code: string;
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
+            /** Name */
+            name: string;
+            /** Template Id */
+            template_id: number;
+        };
         /** CertificateTemplateDetailOut */
         CertificateTemplateDetailOut: {
             template: components["schemas"]["CertificateTemplateOut"];
@@ -23848,6 +23935,11 @@ export interface components {
             baseplate_name: string;
             /** Baseplate Status */
             baseplate_status: string;
+            /**
+             * Can Delete
+             * @default false
+             */
+            can_delete: boolean;
             /** Certificate Type */
             certificate_type: string;
             /** Code */
@@ -26016,6 +26108,11 @@ export interface components {
         /** ContractDispatchBatchItemOut */
         ContractDispatchBatchItemOut: {
             /**
+             * Can Cancel Signing
+             * @default false
+             */
+            can_cancel_signing: boolean;
+            /**
              * Can Get Signing Url
              * @default false
              */
@@ -27259,6 +27356,27 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** ContractSigningCancelIn */
+        ContractSigningCancelIn: {
+            /** Reason */
+            reason: string;
+        };
+        /** ContractSigningCancelOut */
+        ContractSigningCancelOut: {
+            /**
+             * Already Revoked Remotely
+             * @default false
+             */
+            already_revoked_remotely: boolean;
+            /** Contract Id */
+            contract_id: number;
+            /** Provider Status */
+            provider_status: string;
+            /** State */
+            state: string;
+            /** Task Id */
+            task_id: string;
+        };
         /** ContractSigningEntityCreateIn */
         ContractSigningEntityCreateIn: {
             /** Company Id */
@@ -27559,12 +27677,36 @@ export interface components {
             /** Idempotency Key */
             idempotency_key: string;
         };
+        /** ContractTemplateDeleteIn */
+        ContractTemplateDeleteIn: {
+            /** Reason */
+            reason: string;
+        };
+        /** ContractTemplateDeleteOut */
+        ContractTemplateDeleteOut: {
+            /** Code */
+            code: string;
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
+            /** Name */
+            name: string;
+            /** Template Id */
+            template_id: number;
+        };
         /** ContractTemplateDetailOut */
         ContractTemplateDetailOut: {
             /** Active Rule Count */
             active_rule_count: number;
             /** Allow Manual Select */
             allow_manual_select: boolean;
+            /**
+             * Can Delete
+             * @default false
+             */
+            can_delete: boolean;
             /** Code */
             code: string;
             /** Contract Type */
@@ -27621,6 +27763,11 @@ export interface components {
             active_rule_count: number;
             /** Allow Manual Select */
             allow_manual_select: boolean;
+            /**
+             * Can Delete
+             * @default false
+             */
+            can_delete: boolean;
             /** Code */
             code: string;
             /** Contract Type */
@@ -34194,6 +34341,11 @@ export interface components {
         LocalOnboardingContractRow: {
             /** Archive Status */
             archive_status?: ("pending" | "archived" | "needs_review") | null;
+            /**
+             * Can Cancel Signing
+             * @default false
+             */
+            can_cancel_signing: boolean;
             /** Can Export Original */
             can_export_original?: boolean | null;
             /** Can Record Terms */
@@ -34225,6 +34377,11 @@ export interface components {
             execution?: components["schemas"]["LocalContractExecution"] | null;
             /** Id */
             id: number | null;
+            /**
+             * Is Revoked
+             * @default false
+             */
+            is_revoked: boolean;
             /**
              * Launch Status
              * @enum {string}
@@ -34700,6 +34857,11 @@ export interface components {
         };
         /** MaterialReviewRow */
         MaterialReviewRow: {
+            /**
+             * Can Delete
+             * @default false
+             */
+            can_delete: boolean;
             /** Employee No */
             employee_no?: string | null;
             /** Enterprise Account Linked */
@@ -35325,6 +35487,31 @@ export interface components {
              * @enum {string}
              */
             state: "UNLINKED" | "REVIEW" | "SUBMITTED" | "INCOMPLETE" | "COMPLETE";
+        };
+        /** OnboardingMaterialDeleteIn */
+        OnboardingMaterialDeleteIn: {
+            /** Reason */
+            reason: string;
+        };
+        /** OnboardingMaterialDeleteOut */
+        OnboardingMaterialDeleteOut: {
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted: boolean;
+            /** Intake Id */
+            intake_id: number;
+            /**
+             * Offer Source Deleted
+             * @default false
+             */
+            offer_source_deleted: boolean;
+            /**
+             * Receipt Deleted
+             * @default false
+             */
+            receipt_deleted: boolean;
         };
         /** OnboardingMaterialSensitiveRevealOut */
         OnboardingMaterialSensitiveRevealOut: {
@@ -87020,6 +87207,77 @@ export interface operations {
             };
         };
     };
+    deleteCertificateTemplateDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateTemplateDeleteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateTemplateDeleteOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     uploadCertificateTemplateVersion: {
         parameters: {
             query?: never;
@@ -90977,6 +91235,77 @@ export interface operations {
             };
         };
     };
+    deleteContractTemplateDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractTemplateDeleteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractTemplateDeleteOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     uploadContractTemplateVersion: {
         parameters: {
             query?: never;
@@ -91236,6 +91565,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExternalFadadaClaimOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelContractSigningTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contract_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractSigningCancelIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractSigningCancelOut"];
                 };
             };
             /** @description Unauthorized */
@@ -94387,6 +94787,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContactCorrectionReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteUnlinkedOnboardingMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intake_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingMaterialDeleteIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingMaterialDeleteOut"];
                 };
             };
             /** @description Unauthorized */

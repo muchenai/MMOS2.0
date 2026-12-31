@@ -7,6 +7,7 @@ import json
 import logging
 import re
 import secrets
+from contextlib import suppress
 from typing import Any
 
 from django.core.exceptions import PermissionDenied
@@ -19,8 +20,11 @@ from ninja.errors import HttpError
 
 from modules.audit import services as audit_services
 from modules.iam import services as iam
+from modules.integration import services as integration_services
 
 from ..models import (
+    ContractDispatchBatch,
+    ContractDispatchBatchItem,
     ContractDispatchRule,
     ContractSigningEntityConfig,
     ContractTemplate,
@@ -171,6 +175,7 @@ def _serialize_template(
     active_rule_count: int = 0,
     total_rule_count: int = 0,
     version_count: int = 0,
+    can_delete: bool = False,
 ) -> dict[str, Any]:
     return {
         "id": template.pk,
@@ -193,6 +198,7 @@ def _serialize_template(
         "active_rule_count": active_rule_count,
         "total_rule_count": total_rule_count,
         "version_count": version_count,
+        "can_delete": bool(can_delete),
         "updated_by_name": (
             names.get(template.updated_by_id or template.created_by_id, "—")
             if (template.updated_by_id or template.created_by_id)
@@ -201,6 +207,58 @@ def _serialize_template(
         "created_at": template.created_at,
         "updated_at": template.updated_at,
     }
+
+
+def _contract_template_blocked_delete_ids(templates: list[ContractTemplate]) -> set[int]:
+    """Return template IDs blocked from delete (non-DRAFT, historical, or referenced)."""
+    blocked: set[int] = set()
+    draft_ids: list[int] = []
+    for tpl in templates:
+        if tpl.status != ContractTemplate.Status.DRAFT:
+            blocked.add(tpl.pk)
+        else:
+            draft_ids.append(tpl.pk)
+    if not draft_ids:
+        return blocked
+
+    blocked.update(
+        ContractDispatchRule.objects.filter(template_id__in=draft_ids).values_list(
+            "template_id", flat=True
+        )
+    )
+    blocked.update(
+        ContractDispatchBatch.objects.filter(default_template_id__in=draft_ids).values_list(
+            "default_template_id", flat=True
+        )
+    )
+    version_rows = list(
+        ContractTemplateVersion.objects.filter(template_id__in=draft_ids).values_list(
+            "pk", "template_id"
+        )
+    )
+    if version_rows:
+        ver_to_tpl = {vid: tid for vid, tid in version_rows}
+        ver_ids = list(ver_to_tpl.keys())
+        for vid in EmploymentContract.objects.filter(template_version_id__in=ver_ids).values_list(
+            "template_version_id", flat=True
+        ):
+            if vid in ver_to_tpl:
+                blocked.add(ver_to_tpl[vid])
+        for vid in ContractDispatchBatchItem.objects.filter(
+            template_version_id__in=ver_ids
+        ).values_list("template_version_id", flat=True):
+            if vid in ver_to_tpl:
+                blocked.add(ver_to_tpl[vid])
+
+    historical_ids = audit_services.objects_with_business_actions(
+        object_type="contract_template",
+        object_ids=[str(tid) for tid in draft_ids],
+        actions=("contract_template.published", "contract_template.disabled"),
+    )
+    for raw_id in historical_ids:
+        with suppress(ValueError, TypeError):
+            blocked.add(int(raw_id))
+    return blocked
 
 
 def _storage_path_for_version(template_id: int, version_no: int, file_sha256: str) -> str:
@@ -309,6 +367,10 @@ def list_contract_templates(
         uid for row in rows for uid in (row.updated_by_id, row.created_by_id) if uid is not None
     }
     names = iam.user_display_names(user_ids)
+    can_manage_templates = permits_contract_template_action(actor, "hr.manage_contract_templates")
+    blocked_delete_ids = (
+        _contract_template_blocked_delete_ids(rows) if can_manage_templates else set()
+    )
     items = [
         _serialize_template(
             row,
@@ -316,6 +378,7 @@ def list_contract_templates(
             active_rule_count=row.active_rule_count,
             total_rule_count=row.total_rule_count,
             version_count=row.version_count,
+            can_delete=can_manage_templates and row.pk not in blocked_delete_ids,
         )
         for row in rows
     ]
@@ -356,12 +419,17 @@ def get_contract_template_detail(actor, template_id: int) -> dict[str, Any]:
         if uid is not None
     }
     names = iam.user_display_names(user_ids)
+    can_manage_templates = permits_contract_template_action(actor, "hr.manage_contract_templates")
+    blocked_delete_ids = (
+        _contract_template_blocked_delete_ids([template]) if can_manage_templates else set()
+    )
     base = _serialize_template(
         template,
         names=names,
         active_rule_count=active_rule_count,
         total_rule_count=total_rule_count,
         version_count=len(versions),
+        can_delete=can_manage_templates and template.pk not in blocked_delete_ids,
     )
     serialized_versions = [_serialize_version(v, names) for v in versions]
     current_v = next(
@@ -862,6 +930,91 @@ def update_contract_template(
         )
 
     return get_contract_template_detail(actor, template_id)
+
+
+def delete_contract_template_draft(
+    actor,
+    template_id: int,
+    *,
+    reason: str,
+) -> dict[str, Any]:
+    """Delete a never-published, unreferenced DRAFT contract template with audit."""
+    _require_manage_templates(actor)
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise HttpError(422, "请填写删除原因")
+    if len(clean_reason) > 500:
+        raise HttpError(422, "删除原因不能超过 500 字")
+
+    paths_to_cleanup: list[str] = []
+    with transaction.atomic():
+        locked = (
+            ContractTemplate.objects.select_for_update(of=("self",)).filter(pk=template_id).first()
+        )
+        if locked is None:
+            raise HttpError(404, "合同模板不存在")
+        if locked.pk in _contract_template_blocked_delete_ids([locked]):
+            raise HttpError(409, "已发布或已被引用的模板禁止删除，请改用停用")
+
+        version_paths = list(
+            ContractTemplateVersion.objects.filter(template_id=locked.pk).values_list(
+                "source_file_path", flat=True
+            )
+        )
+        tpl_id = locked.pk
+        tpl_code = locked.code
+        tpl_name = locked.name
+        tpl_type = locked.contract_type
+
+        if locked.current_version_id is not None:
+            locked.current_version = None
+            locked.save(update_fields=["current_version"])
+        ContractTemplateVersion.objects.filter(template_id=tpl_id).delete()
+        locked.delete()
+
+        # Only delete storage files that are not shared with any remaining template version.
+        candidate_paths = [p for p in version_paths if isinstance(p, str) and p.strip()]
+        if candidate_paths:
+            still_referenced = set(
+                ContractTemplateVersion.objects.filter(
+                    source_file_path__in=candidate_paths
+                ).values_list("source_file_path", flat=True)
+            )
+            paths_to_cleanup = [
+                p for p in dict.fromkeys(candidate_paths) if p not in still_referenced
+            ]
+
+        audit_services.record_business_operation(
+            actor=actor,
+            action="contract_template.deleted",
+            object_type="contract_template",
+            object_id=str(tpl_id),
+            before={
+                "code": tpl_code,
+                "name": tpl_name,
+                "contract_type": tpl_type,
+                "status": ContractTemplate.Status.DRAFT,
+            },
+            after={"deleted": True},
+            reason=clean_reason,
+        )
+
+        if paths_to_cleanup:
+            unique_paths = list(paths_to_cleanup)
+
+            def _cleanup_storage_paths() -> None:
+                for path in unique_paths:
+                    with suppress(*integration_services.STORAGE_IO_ERRORS):
+                        default_storage.delete(path)
+
+            transaction.on_commit(_cleanup_storage_paths)
+
+    return {
+        "deleted": True,
+        "template_id": tpl_id,
+        "code": tpl_code,
+        "name": tpl_name,
+    }
 
 
 def download_contract_template_version(

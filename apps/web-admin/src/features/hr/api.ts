@@ -304,6 +304,12 @@ export const hrApi = {
       params: { path: { intake_id } }, signal,
     }),
   ),
+  deleteOnboardingMaterial: (intake_id: number, reason: string) => result(
+    erpApi.POST('/api/v1/hr/onboarding-materials/{intake_id}/delete', {
+      params: { path: { intake_id } },
+      body: { reason },
+    }),
+  ),
   materialOfferSources: (search: string, signal: AbortSignal) => result(
     erpApi.GET('/api/v1/hr/onboarding-materials/offer-sources', {
       params: { query: { search } }, signal,

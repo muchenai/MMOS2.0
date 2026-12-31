@@ -263251,6 +263251,11 @@
         "$defs": {
           "MaterialReviewRow": {
             "properties": {
+              "can_delete": {
+                "default": false,
+                "title": "Can Delete",
+                "type": "boolean"
+              },
               "employee_no": {
                 "anyOf": [
                   {
@@ -264837,6 +264842,11 @@
                 "default": null,
                 "title": "Archive Status"
               },
+              "can_cancel_signing": {
+                "default": false,
+                "title": "Can Cancel Signing",
+                "type": "boolean"
+              },
               "can_export_original": {
                 "anyOf": [
                   {
@@ -264930,6 +264940,11 @@
                   }
                 ],
                 "title": "Id"
+              },
+              "is_revoked": {
+                "default": false,
+                "title": "Is Revoked",
+                "type": "boolean"
               },
               "launch_status": {
                 "enum": [
@@ -265292,6 +265307,11 @@
                 "default": null,
                 "title": "Archive Status"
               },
+              "can_cancel_signing": {
+                "default": false,
+                "title": "Can Cancel Signing",
+                "type": "boolean"
+              },
               "can_export_original": {
                 "anyOf": [
                   {
@@ -265385,6 +265405,11 @@
                   }
                 ],
                 "title": "Id"
+              },
+              "is_revoked": {
+                "default": false,
+                "title": "Is Revoked",
+                "type": "boolean"
               },
               "launch_status": {
                 "enum": [
@@ -270169,6 +270194,86 @@
       "risk": "write",
       "scope": "hr:onboarding-material:write",
       "title_zh": "重试入职材料匹配并返回详细结果"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "onboarding-material",
+        "delete"
+      ],
+      "command_id": "hr.onboarding-material.delete",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/onboarding-materials/{intake_id}/delete",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "intake_id": {
+            "exclusiveMinimum": 0,
+            "title": "Intake Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intake_id",
+          "reason"
+        ],
+        "title": "OnboardingMaterialDeleteCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "deleted": {
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "intake_id": {
+            "title": "Intake Id",
+            "type": "integer"
+          },
+          "offer_source_deleted": {
+            "default": false,
+            "title": "Offer Source Deleted",
+            "type": "boolean"
+          },
+          "receipt_deleted": {
+            "default": false,
+            "title": "Receipt Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "intake_id"
+        ],
+        "title": "OnboardingMaterialDeleteOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "hr:onboarding-material:write",
+      "title_zh": "删除未关联入职清单和人员档案的孤立入职资料"
     },
     {
       "audit_action": "cli_command",
@@ -289539,6 +289644,11 @@
                 "title": "Allow Manual Select",
                 "type": "boolean"
               },
+              "can_delete": {
+                "default": false,
+                "title": "Can Delete",
+                "type": "boolean"
+              },
               "code": {
                 "title": "Code",
                 "type": "string"
@@ -289935,6 +290045,11 @@
             "title": "Allow Manual Select",
             "type": "boolean"
           },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
+            "type": "boolean"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -290244,6 +290359,11 @@
           },
           "allow_manual_select": {
             "title": "Allow Manual Select",
+            "type": "boolean"
+          },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
             "type": "boolean"
           },
           "code": {
@@ -290717,6 +290837,11 @@
             "title": "Allow Manual Select",
             "type": "boolean"
           },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
+            "type": "boolean"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -290854,6 +290979,86 @@
       "risk": "write",
       "scope": "hr:contract-template:manage",
       "title_zh": "更新、发布或停用合同模板配置"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "contract-templates",
+        "delete"
+      ],
+      "command_id": "hr.contract-templates.delete",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/contract-templates/{template_id}/delete",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template_id",
+          "reason"
+        ],
+        "title": "ContractTemplateDeleteCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "deleted": {
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template_id",
+          "code",
+          "name"
+        ],
+        "title": "ContractTemplateDeleteOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "hr:contract-template:manage",
+      "title_zh": "删除从未发布且无引用的合同模板草稿"
     },
     {
       "audit_action": "cli_command",
@@ -291051,6 +291256,11 @@
           },
           "allow_manual_select": {
             "title": "Allow Manual Select",
+            "type": "boolean"
+          },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
             "type": "boolean"
           },
           "code": {
@@ -295498,6 +295708,11 @@
         "$defs": {
           "ContractDispatchBatchItemOut": {
             "properties": {
+              "can_cancel_signing": {
+                "default": false,
+                "title": "Can Cancel Signing",
+                "type": "boolean"
+              },
               "can_get_signing_url": {
                 "default": false,
                 "title": "Can Get Signing Url",
@@ -296128,6 +296343,11 @@
         "$defs": {
           "ContractDispatchBatchItemOut": {
             "properties": {
+              "can_cancel_signing": {
+                "default": false,
+                "title": "Can Cancel Signing",
+                "type": "boolean"
+              },
               "can_get_signing_url": {
                 "default": false,
                 "title": "Can Get Signing Url",
@@ -296535,6 +296755,11 @@
         "$defs": {
           "ContractDispatchBatchItemOut": {
             "properties": {
+              "can_cancel_signing": {
+                "default": false,
+                "title": "Can Cancel Signing",
+                "type": "boolean"
+              },
               "can_get_signing_url": {
                 "default": false,
                 "title": "Can Get Signing Url",
@@ -296942,6 +297167,11 @@
         "$defs": {
           "ContractDispatchBatchItemOut": {
             "properties": {
+              "can_cancel_signing": {
+                "default": false,
+                "title": "Can Cancel Signing",
+                "type": "boolean"
+              },
               "can_get_signing_url": {
                 "default": false,
                 "title": "Can Get Signing Url",
@@ -297535,6 +297765,91 @@
       "risk": "write",
       "scope": "hr:contract-batch:dispatch",
       "title_zh": "获取在途法大大合同员工 H5 催签链接"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "contracts",
+        "cancel"
+      ],
+      "command_id": "hr.contracts.cancel",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/contracts/{contract_id}/cancel",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_id": {
+            "exclusiveMinimum": 0,
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id",
+          "reason"
+        ],
+        "title": "ContractSigningCancelCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "already_revoked_remotely": {
+            "default": false,
+            "title": "Already Revoked Remotely",
+            "type": "boolean"
+          },
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "provider_status": {
+            "title": "Provider Status",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id",
+          "task_id",
+          "state",
+          "provider_status"
+        ],
+        "title": "ContractSigningCancelOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "hr:contract-batch:dispatch",
+      "title_zh": "一键撤销在途法大大合同签署任务"
     },
     {
       "audit_action": "cli_command",
@@ -303610,6 +303925,11 @@
                 "title": "Baseplate Status",
                 "type": "string"
               },
+              "can_delete": {
+                "default": false,
+                "title": "Can Delete",
+                "type": "boolean"
+              },
               "certificate_type": {
                 "title": "Certificate Type",
                 "type": "string"
@@ -303854,6 +304174,11 @@
               "baseplate_status": {
                 "title": "Baseplate Status",
                 "type": "string"
+              },
+              "can_delete": {
+                "default": false,
+                "title": "Can Delete",
+                "type": "boolean"
               },
               "certificate_type": {
                 "title": "Certificate Type",
@@ -304137,6 +304462,11 @@
               "baseplate_status": {
                 "title": "Baseplate Status",
                 "type": "string"
+              },
+              "can_delete": {
+                "default": false,
+                "title": "Can Delete",
+                "type": "boolean"
               },
               "certificate_type": {
                 "title": "Certificate Type",
@@ -304527,6 +304857,11 @@
                 "title": "Baseplate Status",
                 "type": "string"
               },
+              "can_delete": {
+                "default": false,
+                "title": "Can Delete",
+                "type": "boolean"
+              },
               "certificate_type": {
                 "title": "Certificate Type",
                 "type": "string"
@@ -304752,6 +305087,86 @@
     {
       "audit_action": "cli_command",
       "availability": "available",
+      "cli_path": [
+        "hr",
+        "certificate-templates",
+        "delete"
+      ],
+      "command_id": "hr.certificate-templates.delete",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/certificate-templates/{template_id}/delete",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "template_id": {
+            "exclusiveMinimum": 0,
+            "title": "Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template_id",
+          "reason"
+        ],
+        "title": "CertificateTemplateDeleteCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "deleted": {
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template_id",
+          "code",
+          "name"
+        ],
+        "title": "CertificateTemplateDeleteOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "hr:certificate-template:manage",
+      "title_zh": "删除从未发布且无引用的证明模板草稿"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
       "binary_spec": {
         "file_field": "file",
         "file_optional": false,
@@ -304847,6 +305262,11 @@
               "baseplate_status": {
                 "title": "Baseplate Status",
                 "type": "string"
+              },
+              "can_delete": {
+                "default": false,
+                "title": "Can Delete",
+                "type": "boolean"
               },
               "certificate_type": {
                 "title": "Certificate Type",
@@ -337514,8 +337934,8 @@
       "order": 40
     },
     {
-      "available_count": 205,
-      "command_count": 210,
+      "available_count": 209,
+      "command_count": 214,
       "domain": "hr",
       "label": "人事管理",
       "not_enabled_count": 5,
@@ -341811,6 +342231,7 @@
         "hr.certificate-baseplates.create",
         "hr.certificate-baseplates.update",
         "hr.certificate-templates.create",
+        "hr.certificate-templates.delete",
         "hr.certificate-templates.update",
         "hr.certificate-templates.versions.upload"
       ],
@@ -341829,6 +342250,7 @@
         "hr.contract-batches.dispatch",
         "hr.contract-batches.items.retry",
         "hr.contract-batches.items.rollback-source",
+        "hr.contracts.cancel",
         "hr.contracts.claim-external-fadada",
         "hr.contracts.signing-url"
       ],
@@ -341873,6 +342295,7 @@
         "hr.contract-signing-entities.update",
         "hr.contract-signing-entities.verify",
         "hr.contract-templates.create",
+        "hr.contract-templates.delete",
         "hr.contract-templates.update",
         "hr.contract-templates.versions.upload"
       ],
@@ -341989,6 +342412,7 @@
         "hr.candidate.training.materials-link",
         "hr.onboarding-material.attachment-corrections.create",
         "hr.onboarding-material.contact-corrections.create",
+        "hr.onboarding-material.delete",
         "hr.onboarding-material.education-corrections.create",
         "hr.onboarding-material.manual-link",
         "hr.onboarding-material.offer-sources.link",

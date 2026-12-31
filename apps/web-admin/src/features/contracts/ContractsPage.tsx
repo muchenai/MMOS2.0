@@ -145,7 +145,10 @@ export function OnboardingContracts({
   const [historyOpen, setHistoryOpen] = useState(false);
   const exporting = useMutation();
   const signingUrlMut = useMutation();
+  const cancelSigningMut = useMutation();
   const [copyingUrlId, setCopyingUrlId] = useState<number | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<LocalOnboardingContractRow | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
   const [recoveryAction, setRecoveryAction] = useState<"existing" | "retry" | "relaunch">();
   const [termAction, setTermAction] = useState<"terms" | "termination">();
   const rows = state.data?.items ?? [];
@@ -172,6 +175,33 @@ export function OnboardingContracts({
     } finally {
       setCopyingUrlId(null);
     }
+  }
+  function openCancelSigning(row: LocalOnboardingContractRow) {
+    cancelSigningMut.reset();
+    setCancelReason("");
+    setCancelTarget(row);
+  }
+  function closeCancelSigning() {
+    if (cancelSigningMut.pending) return;
+    cancelSigningMut.reset();
+    setCancelReason("");
+    setCancelTarget(null);
+  }
+  async function confirmCancelSigning() {
+    if (!cancelTarget?.id || !cancelReason.trim()) return;
+    await cancelSigningMut.run(
+      () => contractDispatchApi.cancelSigningTask(cancelTarget.id!, cancelReason.trim()),
+      res => {
+        message.success(
+          res.already_revoked_remotely
+            ? "法大大侧已撤销/终止，已同步最新终态"
+            : "已撤销法大大签署任务",
+        );
+        setCancelReason("");
+        setCancelTarget(null);
+        state.reload();
+      },
+    );
   }
   function downloadExport(blob: Blob) {
     const url = URL.createObjectURL(blob);
@@ -247,13 +277,13 @@ export function OnboardingContracts({
           { title: "招聘编号", dataIndex: "recruitment_number", width: 160, render: value => value || "—" },
           { title: "合同类型", dataIndex: "contract_type", width: 120, render: value => value || "—" },
           { title: "发起状态", width: 120, render: (_, row) => launchLabels[row.launch_status] },
-          { title: "签署状态", width: 110, render: (_, row) => signingLabels[row.contract_status] },
+          { title: "签署状态", width: 110, render: (_, row) => row.is_revoked ? "已撤销" : signingLabels[row.contract_status] },
           { title: "执行状态", width: 120, render: (_, row) => row.execution ? executionLabels[row.execution.state] : "—" },
           { title: "原件归档", width: 120, render: (_, row) => archiveLabel(row) },
-          { title: "操作", width: canDispatchContracts ? 196 : 112, fixed: "right", render: (_, row) => (
+          { title: "操作", width: canDispatchContracts ? 256 : 112, fixed: "right", render: (_, row) => (
             <div style={{ display: "inline-flex", gap: 4, whiteSpace: "nowrap" }}>
               <Button type="link" size="small" onClick={() => setDetailId(row.onboarding_id)}>查看详情</Button>
-              {canDispatchContracts && row.id && row.task_id && row.contract_status !== "signed" && (
+              {canDispatchContracts && row.id && row.task_id && row.contract_status !== "signed" && !row.is_revoked && (
                 <Button
                   type="link"
                   size="small"
@@ -263,18 +293,33 @@ export function OnboardingContracts({
                   复制催签链接
                 </Button>
               )}
+              {canDispatchContracts && row.can_cancel_signing && row.id && row.task_id && row.contract_status !== "signed" && !row.is_revoked && (
+                <Button
+                  type="link"
+                  size="small"
+                  danger
+                  onClick={() => openCancelSigning(row)}
+                >
+                  撤销签署
+                </Button>
+              )}
             </div>
           ) },
         ]} />}
     {detail && <Modal open title="入职合同详情" onCancel={() => { setTermAction(undefined); setRecoveryAction(undefined); setDetailId(undefined); }}
       footer={<Space wrap>
         <Button onClick={() => navigate(`/hr/onboarding/${detail.onboarding_id}`)}>查看入职办理</Button>
-        {canDispatchContracts && detail.id && detail.task_id && detail.contract_status !== "signed" && (
+        {canDispatchContracts && detail.id && detail.task_id && detail.contract_status !== "signed" && !detail.is_revoked && (
           <Button
             loading={copyingUrlId === detail.id}
             onClick={() => void copySigningUrl(detail.id!)}
           >
             复制催签链接
+          </Button>
+        )}
+        {canDispatchContracts && detail.can_cancel_signing && detail.id && detail.task_id && detail.contract_status !== "signed" && !detail.is_revoked && (
+          <Button danger onClick={() => openCancelSigning(detail)}>
+            撤销签署
           </Button>
         )}
         {detail.recovery_reference && <Button disabled={state.loading} onClick={() => setRecoveryAction("existing")}>核对已有签署任务</Button>}
@@ -294,7 +339,7 @@ export function OnboardingContracts({
         { key: "onboarding", label: "入职清单编号", children: detail.onboarding_id },
         { key: "task", label: "签署任务编号", children: detail.task_id || "—" },
         { key: "launch", label: "发起状态", children: launchLabels[detail.launch_status] },
-        { key: "signing", label: "签署状态", children: signingLabels[detail.contract_status] },
+        { key: "signing", label: "签署状态", children: detail.is_revoked ? "已撤销" : signingLabels[detail.contract_status] },
         ...(detail.contract_number ? [{
           key: "contractNumber", label: "电子合同编号", children: detail.contract_number,
         }] : []),
@@ -332,6 +377,36 @@ export function OnboardingContracts({
         termination={termAction === "termination"}
         close={() => setTermAction(undefined)}
         saved={() => { setTermAction(undefined); state.reload(); }} />}
+    <Modal
+      open={Boolean(cancelTarget)}
+      destroyOnHidden
+      title="撤销法大大签署任务"
+      okText="确认撤销签署"
+      cancelText="取消"
+      okButtonProps={{ danger: true, disabled: !cancelReason.trim() }}
+      confirmLoading={cancelSigningMut.pending}
+      onCancel={closeCancelSigning}
+      onOk={() => void confirmCancelSigning()}
+    >
+      <Space orientation="vertical" style={{ width: "100%" }}>
+        <Alert
+          type="warning"
+          showIcon
+          title="撤销后将同步终止法大大侧签署任务且不可恢复"
+          description={cancelTarget ? `签署人：${cancelTarget.person_name || "—"} ｜ 任务编号：${cancelTarget.task_id || "—"}` : undefined}
+        />
+        {cancelSigningMut.error && <Alert type="error" showIcon title={cancelSigningMut.error.message} />}
+        <label htmlFor="contract-cancel-signing-reason">撤销原因（必填）</label>
+        <Input.TextArea
+          id="contract-cancel-signing-reason"
+          rows={3}
+          maxLength={200}
+          placeholder="请填写撤销原因（如模板选错、信息有误、暂缓入职等）"
+          value={cancelReason}
+          onChange={e => setCancelReason(e.target.value)}
+        />
+      </Space>
+    </Modal>
   </EntityListPage>;
 }
 

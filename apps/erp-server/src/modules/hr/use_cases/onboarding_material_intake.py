@@ -18,6 +18,7 @@ from ninja.errors import HttpError
 
 from modules.audit.services import record_business_operation
 from modules.iam import services as iam
+from modules.integration import services as integration_services
 
 from ..material_intake_form import (
     BANK_FIELDS,
@@ -26,7 +27,15 @@ from ..material_intake_form import (
     effective_material_fields,
     saved_material_check,
 )
-from ..models import Candidate, OnboardingMaterialIntake, OnboardingMaterialOfferSource
+from ..models import (
+    Candidate,
+    OnboardingMaterialAttachmentVersion,
+    OnboardingMaterialCorrection,
+    OnboardingMaterialIntake,
+    OnboardingMaterialOfferSource,
+    OnboardingMaterialReceipt,
+    PendingOnboarding,
+)
 from .candidate_sample_supplement import _authorize, lock_local_candidate_updates
 from .candidate_training import (
     _is_formal,
@@ -37,6 +46,7 @@ from .candidate_training import (
 from .formal_candidate_intake import formal_training_scope_confirmed
 from .onboarding_access import (
     can_access_submitted_bank_field,
+    permits_material_delete,
     permits_material_review,
     permits_offer_material_issuance,
     readable_material_attachments,
@@ -360,6 +370,21 @@ def list_submitted_materials(actor, *, status, search, offset):
     linked_people = verified_hr_account_person_ids(
         {row.receipt.bound_person_id for row in selected if row.receipt.bound_person_id}
     )
+    user_can_delete = permits_material_delete(actor)
+    candidate_receipt_ids = [
+        row.receipt_id
+        for row in selected
+        if row.receipt_id is not None
+        and row.candidate_id is None
+        and row.receipt.candidate_id is None
+        and row.receipt.onboarding_id is None
+        and row.receipt.bound_person_id is None
+    ]
+    referenced_receipt_ids = (
+        _receipt_ids_referenced_by_onboarding_cases(candidate_receipt_ids)
+        if user_can_delete and candidate_receipt_ids
+        else set()
+    )
     return {
         "count": rows.count(),
         "offer_sync_available": bool(settings.FEISHU_ONBOARDING_OFFER_SOURCE),
@@ -372,6 +397,15 @@ def list_submitted_materials(actor, *, status, search, offset):
                 "match_status": intake.receipt.match_status,
                 "match_issue": intake.receipt.match_issue,
                 "has_registered_binding": intake.receipt.bound_person_id is not None,
+                "can_delete": bool(
+                    user_can_delete
+                    and intake.candidate_id is None
+                    and intake.receipt_id is not None
+                    and intake.receipt.candidate_id is None
+                    and intake.receipt.onboarding_id is None
+                    and intake.receipt.bound_person_id is None
+                    and intake.receipt_id not in referenced_receipt_ids
+                ),
                 "material_check": saved_material_check(intake),
                 "name": effective_material_fields(intake).get("name"),
                 "phone": effective_material_fields(intake).get("phone"),
@@ -580,4 +614,143 @@ def retry_material_match_result(actor, intake_id):
             else pending_reason or "needs_review"
         ),
         "changed": previous != _match_facts(receipt),
+    }
+
+
+def _receipt_ids_referenced_by_onboarding_cases(receipt_ids: list[int]) -> set[int]:
+    if not receipt_ids:
+        return set()
+    query = Q()
+    for rid in receipt_ids:
+        query |= Q(details__formal_registration__receipt_id=rid)
+        query |= Q(details__formal_registration_receipt__receipt_id=rid)
+    referenced: set[int] = set()
+    for details in PendingOnboarding.objects.filter(query).values_list("details", flat=True):
+        if not isinstance(details, dict):
+            continue
+        for key in ("formal_registration", "formal_registration_receipt"):
+            nested = details.get(key)
+            if isinstance(nested, dict):
+                rid = nested.get("receipt_id")
+                if isinstance(rid, int) and rid in receipt_ids:
+                    referenced.add(rid)
+    return referenced
+
+
+def _is_manual_offer_source_key(source_key: str | None) -> bool:
+    key = str(source_key or "").strip()
+    return key == "manual" or key.startswith("manual:")
+
+
+@sensitive_variables()
+def delete_unlinked_onboarding_material(actor, intake_id: int, *, reason: str) -> dict[str, object]:
+    """Delete an unlinked submitted onboarding material intake safely with full audit trail."""
+    if not permits_material_delete(actor):
+        raise PermissionDenied
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise HttpError(422, "请填写删除原因")
+    if len(clean_reason) > 500:
+        raise HttpError(422, "删除原因不能超过 500 字")
+
+    paths_to_cleanup: list[str] = []
+    with transaction.atomic():
+        lock_local_candidate_updates()
+        intake = (
+            OnboardingMaterialIntake.objects.select_for_update(of=("self",))
+            .select_related("receipt", "offer_source")
+            .filter(pk=intake_id, submitted_at__isnull=False)
+            .first()
+        )
+        if intake is None:
+            raise HttpError(404, "未找到已提交的入职资料")
+
+        receipt = (
+            OnboardingMaterialReceipt.objects.select_for_update(of=("self",))
+            .filter(pk=intake.receipt_id)
+            .first()
+            if intake.receipt_id is not None
+            else None
+        )
+        if intake.candidate_id is not None or (
+            receipt is not None
+            and (
+                receipt.candidate_id is not None
+                or receipt.onboarding_id is not None
+                or receipt.bound_person_id is not None
+                or receipt.pk in _receipt_ids_referenced_by_onboarding_cases([receipt.pk])
+            )
+        ):
+            raise HttpError(409, "该入职资料已关联候选人、入职清单或人员档案，禁止删除")
+
+        if isinstance(intake.attachment_paths, dict):
+            for raw_path in intake.attachment_paths.values():
+                if isinstance(raw_path, str) and raw_path.strip():
+                    paths_to_cleanup.append(raw_path.strip())
+        for ver_path in OnboardingMaterialAttachmentVersion.objects.filter(
+            intake_id=intake.pk
+        ).values_list("storage_path", flat=True):
+            if isinstance(ver_path, str) and ver_path.strip():
+                paths_to_cleanup.append(ver_path.strip())
+
+        intake_pk = intake.pk
+        receipt_id = intake.receipt_id
+        offer_source_id = intake.offer_source_id
+
+        OnboardingMaterialAttachmentVersion.objects.filter(intake_id=intake_pk).delete()
+        OnboardingMaterialCorrection.objects.filter(intake_id=intake_pk).delete()
+        intake.delete()
+
+        receipt_deleted = False
+        if (
+            receipt_id is not None
+            and not OnboardingMaterialIntake.objects.filter(receipt_id=receipt_id).exists()
+        ):
+            OnboardingMaterialReceipt.objects.filter(pk=receipt_id).delete()
+            receipt_deleted = True
+
+        offer_source_deleted = False
+        if offer_source_id is not None:
+            locked_source = (
+                OnboardingMaterialOfferSource.objects.select_for_update(of=("self",))
+                .filter(pk=offer_source_id)
+                .first()
+            )
+            if (
+                locked_source is not None
+                and _is_manual_offer_source_key(locked_source.source_key)
+                and not OnboardingMaterialIntake.objects.filter(
+                    offer_source_id=offer_source_id
+                ).exists()
+            ):
+                locked_source.delete()
+                offer_source_deleted = True
+
+        record_business_operation(
+            actor=actor,
+            action="onboarding.material_deleted",
+            object_type="onboarding_material_intake",
+            object_id=intake_pk,
+            after={
+                "intake_id": intake_pk,
+                "offer_source_id": offer_source_id,
+            },
+            reason=clean_reason,
+        )
+
+        if paths_to_cleanup:
+            unique_paths = list(dict.fromkeys(paths_to_cleanup))
+
+            def _cleanup_storage_paths() -> None:
+                for path in unique_paths:
+                    with suppress(*integration_services.STORAGE_IO_ERRORS):
+                        default_storage.delete(path)
+
+            transaction.on_commit(_cleanup_storage_paths)
+
+    return {
+        "deleted": True,
+        "intake_id": intake_pk,
+        "receipt_deleted": receipt_deleted,
+        "offer_source_deleted": offer_source_deleted,
     }

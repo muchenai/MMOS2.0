@@ -2278,6 +2278,19 @@ def get_contract_batch_detail(
             and task_id
             and it.item_status == ContractDispatchBatchItem.ItemStatus.SENT_TO_FADADA
             and c_state in {"launched", "signing"}
+            and not _is_terminal_unsigned_contract(c_details)
+        )
+        can_cancel_signing = bool(
+            can_dispatch
+            and it.contract_id
+            and it.contract.status == "ACTIVE"
+            and task_id
+            and c_details.get("source") != "local_onboarding_simulation"
+            and not c_details.get("signed_at")
+            and not c_details.get("terminal_result_conflict")
+            and not _is_terminal_unsigned_contract(c_details)
+            and it.item_status == ContractDispatchBatchItem.ItemStatus.SENT_TO_FADADA
+            and c_state in {"launched", "signing", "launch_pending"}
         )
         can_retry = bool(
             can_dispatch
@@ -2339,6 +2352,7 @@ def get_contract_batch_detail(
                 "error_message": it.error_message,
                 "template_switch_reason": it.template_switch_reason,
                 "can_get_signing_url": can_url,
+                "can_cancel_signing": can_cancel_signing,
                 "can_retry": can_retry,
                 "can_rollback_source": can_rollback_source,
                 "created_at": it.created_at,
@@ -4787,7 +4801,16 @@ def get_contract_signing_url(
     state = str(details.get("state") or "")
     if not task_id:
         raise HttpError(409, "该合同尚未生成法大大签署任务，无法获取催签链接")
-    if state in {"archived", "signed", "failed"}:
+    if state in {
+        "archived",
+        "signed",
+        "failed",
+        "revoked",
+        "cancelled",
+        "terminated",
+        "expired",
+        "abolished",
+    } or _is_terminal_unsigned_contract(details):
         raise HttpError(409, "该合同已归档或已终止，无需获取催签链接")
 
     employee_actor_id = str(details.get("employee_actor_id") or "").strip()
@@ -4815,6 +4838,230 @@ def get_contract_signing_url(
         "contract_id": contract.pk,
         "task_id": task_id,
         "signing_url": signing_url,
+    }
+
+
+REMOTE_TERMINAL_UNSIGNED_STATUSES = frozenset(
+    {"revoked", "task_terminated", "terminated", "cancelled", "expired", "abolished"}
+)
+_PROVIDER_TERMINAL_STATUS_LABELS: dict[str, str] = {
+    "revoked": "已撤销",
+    "expired": "已过期",
+    "terminated": "已终止",
+    "task_terminated": "已终止",
+    "abolished": "已作废",
+    "cancelled": "已取消",
+}
+
+
+@sensitive_variables()
+def cancel_fadada_contract(
+    actor,
+    contract_id: int,
+    *,
+    reason: str,
+    fadada_client=None,
+) -> dict[str, Any]:
+    """Cancel an in-progress Fadada signing task safely (zero external HTTP inside DB locks)."""
+
+    _require_dispatch(actor)
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise HttpError(422, "请填写撤销原因")
+    if len(clean_reason) > 500:
+        raise HttpError(422, "撤销原因不能超过 500 字")
+
+    visible_people_qs, people_scope = _visible_people_scope_and_qs(actor)
+    contract = EmploymentContract.objects.filter(pk=contract_id).first()
+    if contract is None:
+        raise HttpError(404, "合同记录不存在")
+
+    details = contract.details if isinstance(contract.details, dict) else {}
+    target_pid = details.get("person_id")
+    if isinstance(target_pid, int):
+        if not visible_people_qs.filter(pk=target_pid).exists():
+            raise PermissionDenied
+    elif not _is_global_people_scope(people_scope):
+        batch_item_creator = (
+            ContractDispatchBatchItem.objects.filter(contract_id=contract.pk)
+            .values_list("batch__created_by_id", flat=True)
+            .first()
+        )
+        if batch_item_creator != getattr(actor, "pk", None):
+            raise PermissionDenied
+
+    if contract.status != "ACTIVE":
+        raise HttpError(409, "该合同已失效或已终止，无法撤销")
+
+    task_id = str(details.get("task_id") or "").strip()
+    if not task_id or details.get("source") == "local_onboarding_simulation":
+        raise HttpError(409, "该合同尚未生成真实法大大签署任务，无法发起撤销")
+
+    state = str(details.get("state") or "").strip().lower()
+    if (
+        details.get("signed_at")
+        or state in {"signed", "archived"}
+        or str(details.get("signing_status") or "").strip().lower() == "signed"
+    ):
+        raise HttpError(409, "该合同已完成签署或归档，无法撤销")
+    if details.get("terminal_result_conflict"):
+        raise HttpError(409, "该合同存在签署状态冲突，请人工核对后再处理")
+    if _is_terminal_unsigned_contract(details) or state in {
+        "failed",
+        "revoked",
+        "cancelled",
+        "terminated",
+        "expired",
+        "abolished",
+    }:
+        raise HttpError(409, "该合同已撤销或已终止，无需重复撤销")
+
+    linked_item_status = (
+        ContractDispatchBatchItem.objects.filter(contract_id=contract.pk)
+        .values_list("item_status", flat=True)
+        .first()
+    )
+    if linked_item_status == ContractDispatchBatchItem.ItemStatus.SIGNED:
+        raise HttpError(409, "该合同已完成签署或归档，无法撤销")
+    if linked_item_status in {
+        ContractDispatchBatchItem.ItemStatus.FAILED,
+        ContractDispatchBatchItem.ItemStatus.SKIPPED,
+    }:
+        raise HttpError(409, "该合同当前不在可撤销的待签署或签署中状态")
+
+    # Step (b): Strictly OUTSIDE any DB transaction/row lock, verify live Fadada status first.
+    try:
+        remote_detail = integration_services.fadada_get_task_detail(
+            task_id,
+            client=fadada_client,
+        )
+    except integration_services.FadadaWordPdfError as exc:
+        raise HttpError(502, exc.message) from None
+
+    remote_status = _extract_task_status(remote_detail)
+    if remote_status in SIGNED_TASK_STATUSES:
+        raise HttpError(409, "法大大侧已完成签署，无法撤销，请刷新同步")
+
+    already_revoked_remotely = remote_status in REMOTE_TERMINAL_UNSIGNED_STATUSES
+    if already_revoked_remotely:
+        final_provider_status = remote_status
+    else:
+        try:
+            cancel_res = integration_services.fadada_cancel_sign_task(
+                sign_task_id=task_id,
+                reason=clean_reason[:200],
+                client=fadada_client,
+            )
+        except integration_services.FadadaWordPdfError as exc:
+            raise HttpError(502, exc.message) from None
+        raw_cancelled = str(cancel_res.get("raw_status") or "revoked").strip().lower()
+        final_provider_status = (
+            raw_cancelled if raw_cancelled in REMOTE_TERMINAL_UNSIGNED_STATUSES else "revoked"
+        )
+
+    # Step (c): Remote cancellation succeeded (or already terminal); lock and update local state.
+    now_iso = timezone.now().isoformat()
+    with transaction.atomic():
+        locked = (
+            EmploymentContract.objects.select_for_update(of=("self",))
+            .filter(pk=contract_id)
+            .first()
+        )
+        if locked is None:
+            raise HttpError(404, "合同记录不存在")
+        if locked.status != "ACTIVE":
+            raise HttpError(409, "该合同已失效或已终止，无法撤销")
+        locked_details = dict(locked.details or {})
+        locked_state = str(locked_details.get("state") or "").strip().lower()
+        if (
+            locked_details.get("signed_at")
+            or locked_state in {"signed", "archived"}
+            or str(locked_details.get("signing_status") or "").strip().lower() == "signed"
+        ):
+            raise HttpError(409, "法大大侧已完成签署，无法撤销，请刷新同步")
+        if _is_terminal_unsigned_contract(locked_details) or locked_state in {
+            "failed",
+            "revoked",
+            "cancelled",
+            "terminated",
+            "expired",
+            "abolished",
+        }:
+            raise HttpError(409, "该合同已撤销或已终止，无需重复撤销")
+
+        prev_state = locked_state or "unknown"
+        prev_provider_status = str(locked_details.get("provider_status") or "")
+
+        locked_details["state"] = "revoked"
+        locked_details["provider_status"] = final_provider_status
+        locked_details["provider_terminal"] = True
+        locked_details["revoked_at"] = now_iso
+        locked_details["revoked_reason"] = clean_reason
+        locked_details["revoked_by_id"] = getattr(actor, "pk", None)
+        locked.details = locked_details
+        locked.next_followup_at = None
+        locked.save(update_fields=["details", "next_followup_at", "updated_at"])
+
+        item = (
+            ContractDispatchBatchItem.objects.select_for_update(of=("self",))
+            .filter(contract_id=locked.pk)
+            .first()
+        )
+        batch_id: int | None = None
+        if item is not None:
+            batch_id = item.batch_id
+            status_label = _PROVIDER_TERMINAL_STATUS_LABELS.get(final_provider_status, "已终止")
+            item.item_status = ContractDispatchBatchItem.ItemStatus.FAILED
+            item.error_code = (
+                f"FADADA_{final_provider_status.upper()}"[:64]
+                if final_provider_status
+                else "FADADA_REVOKED"
+            )
+            item.error_message = (
+                f"法大大侧{status_label}，已同步终态"
+                if already_revoked_remotely
+                else f"已撤销签署：{clean_reason}"
+            )
+            item.save(update_fields=["item_status", "error_code", "error_message", "updated_at"])
+            _refresh_batch_counts(item.batch_id)
+
+        renewal_id = locked_details.get("renewal_id")
+        if isinstance(renewal_id, int):
+            renewal = (
+                ContractRenewal.objects.select_for_update(of=("self",))
+                .filter(pk=renewal_id, status="ACTIVE")
+                .first()
+            )
+            if renewal is not None and isinstance(renewal.details, dict):
+                r_det = dict(renewal.details)
+                if r_det.get("new_contract_id") == locked.pk and r_det.get("stage") == "签署中":
+                    r_det["signing_task_status"] = final_provider_status
+                    renewal.details = r_det
+                    renewal.save(update_fields=["details", "updated_at"])
+
+        audit_services.record_business_operation(
+            actor=actor,
+            action="employment_contract.signing_task_cancelled",
+            object_type="employment_contract",
+            object_id=str(locked.pk),
+            before={"state": prev_state, "provider_status": prev_provider_status},
+            after={
+                "state": "revoked",
+                "provider_status": final_provider_status,
+                "provider_task_id": task_id,
+                "person_id": locked_details.get("person_id"),
+                "batch_id": batch_id,
+                "already_revoked_remotely": already_revoked_remotely,
+            },
+            reason=clean_reason,
+        )
+
+    return {
+        "contract_id": contract_id,
+        "task_id": task_id,
+        "state": "revoked",
+        "provider_status": final_provider_status,
+        "already_revoked_remotely": already_revoked_remotely,
     }
 
 

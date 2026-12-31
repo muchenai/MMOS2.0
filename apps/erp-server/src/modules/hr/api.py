@@ -61,6 +61,8 @@ from .candidate_sample_schemas import (
     MaterialReviewPage,
     OnboardingAnomalyView,
     OnboardingHandoffView,
+    OnboardingMaterialDeleteIn,
+    OnboardingMaterialDeleteOut,
     OnboardingMaterialSensitiveRevealOut,
     OnboardingPreparation,
     OnboardingPreparationInput,
@@ -84,6 +86,8 @@ from .certificate_schemas import (
     CertificateDispatchTemplateOptionsOut,
     CertificateRecordListOut,
     CertificateRecordOut,
+    CertificateTemplateDeleteIn,
+    CertificateTemplateDeleteOut,
     CertificateTemplateDetailOut,
     CertificateTemplateListOut,
     CertificateTemplatePreviewIn,
@@ -102,6 +106,8 @@ from .contract_dispatch_schemas import (
     ContractBatchTemplateOptionsOut,
     ContractDispatchBatchDetailOut,
     ContractDispatchBatchListOut,
+    ContractSigningCancelIn,
+    ContractSigningCancelOut,
     ContractSigningUrlOut,
     ExternalFadadaClaimIn,
     ExternalFadadaClaimOut,
@@ -152,6 +158,8 @@ from .contract_template_schemas import (
     ContractSigningEntityOut,
     ContractSigningEntityUpdateIn,
     ContractSigningEntityVerifyOut,
+    ContractTemplateDeleteIn,
+    ContractTemplateDeleteOut,
     ContractTemplateDetailOut,
     ContractTemplatePageOut,
     ContractTemplatePreviewIn,
@@ -1507,6 +1515,21 @@ def reveal_onboarding_material_sensitive(request, intake_id: int, response: Http
     return services.reveal_submitted_material_sensitive(request.auth, intake_id)
 
 
+@router.post(
+    "onboarding-materials/{intake_id}/delete",
+    response={200: OnboardingMaterialDeleteOut, **ERRORS},
+    operation_id="deleteUnlinkedOnboardingMaterial",
+)
+@sensitive_variables()
+def delete_unlinked_onboarding_material(
+    request, intake_id: int, payload: OnboardingMaterialDeleteIn, response: HttpResponse
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.delete_unlinked_onboarding_material(
+        request.auth, intake_id, reason=payload.reason
+    )
+
+
 @router.get(
     "onboarding-materials/{intake_id}/corrections",
     response={200: ContactCorrectionHistory, **ERRORS},
@@ -1824,6 +1847,19 @@ def update_contract_template(
     return services.update_contract_template(
         request.auth, template_id, payload.model_dump(exclude_unset=True)
     )
+
+
+@router.post(
+    "contract-templates/{int:template_id}/delete",
+    response={200: ContractTemplateDeleteOut, **ERRORS},
+    operation_id="deleteContractTemplateDraft",
+)
+def delete_contract_template_draft(
+    request,
+    template_id: int,
+    payload: ContractTemplateDeleteIn,
+):
+    return services.delete_contract_template_draft(request.auth, template_id, reason=payload.reason)
 
 
 @router.post(
@@ -2170,6 +2206,22 @@ def claim_external_fadada_contract(request, payload: ExternalFadadaClaimIn):
 @sensitive_variables()
 def get_contract_signing_url(request, contract_id: int):
     return services.get_contract_signing_url(request.auth, contract_id)
+
+
+@router.post(
+    "contracts/{int:contract_id}/cancel",
+    response={200: ContractSigningCancelOut, **ERRORS},
+    operation_id="cancelContractSigningTask",
+)
+@sensitive_variables()
+def cancel_contract_signing_task(
+    request,
+    contract_id: int,
+    payload: ContractSigningCancelIn,
+    response: HttpResponse,
+):
+    response["Cache-Control"] = "private, no-store"
+    return services.cancel_fadada_contract(request.auth, contract_id, reason=payload.reason)
 
 
 # ---------------------------------------------------------------------------
@@ -2558,6 +2610,23 @@ def update_certificate_template(
         request.auth,
         template_id,
         payload.model_dump(exclude_unset=True),
+    )
+
+
+@router.post(
+    "certificate-templates/{int:template_id}/delete",
+    response={200: CertificateTemplateDeleteOut, **ERRORS},
+    operation_id="deleteCertificateTemplateDraft",
+)
+def delete_certificate_template_draft(
+    request,
+    template_id: int,
+    payload: CertificateTemplateDeleteIn,
+):
+    return services.delete_certificate_template_draft(
+        request.auth,
+        template_id,
+        reason=payload.reason,
     )
 
 

@@ -46,6 +46,7 @@ export type ContractDispatchBatchItem = Schema['ContractDispatchBatchItemOut'];
 export type ExternalFadadaClaimBody = Schema['ExternalFadadaClaimIn'];
 export type ExternalFadadaClaimOut = Schema['ExternalFadadaClaimOut'];
 export type ContractSigningUrlOut = Schema['ContractSigningUrlOut'];
+export type ContractSigningCancelOut = Schema['ContractSigningCancelOut'];
 export type ResolveBatchPeopleBody = Schema['ResolveBatchPeopleIn'];
 export type ResolveBatchPeopleOut = Schema['ResolveBatchPeopleOut'];
 export type ResolvedBatchPerson = Schema['ResolvedBatchPersonOut'];
@@ -131,6 +132,15 @@ export const contractDispatchApi = {
     result(
       erpApi.POST('/api/v1/hr/contracts/{contract_id}/signing-url', {
         params: { path: { contract_id } },
+        signal,
+      }),
+    ),
+
+  cancelSigningTask: (contract_id: number, reason: string, signal?: AbortSignal) =>
+    result(
+      erpApi.POST('/api/v1/hr/contracts/{contract_id}/cancel', {
+        params: { path: { contract_id } },
+        body: { reason },
         signal,
       }),
     ),
