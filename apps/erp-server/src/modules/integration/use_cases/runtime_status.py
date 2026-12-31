@@ -30,7 +30,7 @@ def _heartbeat(role, payload, now):
     key = "project_" + role
     label = "项目 Worker" if role == "worker" else "项目 Beat"
     if payload is None:
-        return _component(key, label, "unavailable", reason_code="heartbeat_missing")
+        return _component(key, label, "unknown", reason_code="heartbeat_missing")
     if not isinstance(payload, dict):
         return _component(key, label, "unknown", reason_code="heartbeat_malformed")
     try:
@@ -66,6 +66,9 @@ def _consistency(components):
     reasons = []
     runtime = [row for row in components if row["key"] in {"web", "project_worker", "project_beat"}]
     for row in runtime:
+        if row["state"] == "unknown":
+            reasons.append(row["key"] + "_unknown")
+            continue
         if row["state"] != "ready":
             reasons.append(row["key"] + "_unavailable")
         if row["revision"] is None or row["config_version"] is None:

@@ -1,0 +1,85 @@
+# Overlay for the existing general-purpose Celery pair. Keep its queues and Beat state.
+configs:
+  project_app_settings:
+    file: ${PROJECT_JOBS_SETTINGS_DIR:?Set the private project configuration directory}/project-settings.json
+  project_runtime_checks:
+    file: ${PROJECT_JOBS_RUNTIME_CHECKS:-../project-jobs/runtime_checks.py}
+
+x-project-settings: &project-settings
+  source: project_app_settings
+  target: /runtime/project-settings.json
+
+x-supervised: &supervised
+  init: true
+  configs:
+    - *project-settings
+    - source: project_runtime_checks
+      target: /ops/runtime_checks.py
+  environment: &project-environment
+    FEISHU_PROJECT_APP_CONFIG_FILE: /runtime/project-settings.json
+
+services:
+  erp-server:
+    configs: [*project-settings]
+    environment: *project-environment
+
+  celery-worker:
+    <<: *supervised
+    command:
+      - python
+      - /ops/runtime_checks.py
+      - run
+      - --role
+      - worker
+      - --node
+      - ${PROJECT_JOBS_WORKER_NODE:-celery@mmos-worker}
+      - --queues
+      - ${PROJECT_JOBS_QUEUES:-celery}
+      - --
+      - celery
+      - -A
+      - erp_server
+      - worker
+      - --loglevel=INFO
+      - --concurrency=2
+      - -n
+      - ${PROJECT_JOBS_WORKER_NODE:-celery@mmos-worker}
+      - -Q
+      - ${PROJECT_JOBS_QUEUES:-celery}
+    healthcheck:
+      test: [CMD, python, /ops/runtime_checks.py, heartbeat, --role, worker]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
+
+  celery-beat:
+    <<: *supervised
+    # The supervisor checks local storage before launching Beat.
+    volumes:
+      - django-media:/app/media
+    depends_on:
+      celery-worker: {condition: service_healthy}
+    command:
+      - python
+      - /ops/runtime_checks.py
+      - run
+      - --role
+      - beat
+      - --node
+      - project-beat
+      - --queues
+      - ${PROJECT_JOBS_QUEUES:-celery}
+      - --
+      - celery
+      - -A
+      - erp_server
+      - beat
+      - --loglevel=INFO
+      - --schedule=${PROJECT_JOBS_BEAT_SCHEDULE:-/tmp/celerybeat-schedule}
+    healthcheck:
+      test: [CMD, python, /ops/runtime_checks.py, heartbeat, --role, beat]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s

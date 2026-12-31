@@ -207,6 +207,39 @@ def test_mismatch(runtime, extra):
     assert service(actor)["consistency"] == "mismatch"
 
 
+def test_unobserved_process_is_not_a_confirmed_outage(runtime, settings):
+    actor, _ = runtime
+    User.objects.filter(pk=actor.pk).update(is_superuser=True)
+    settings.FEISHU_PROJECT_APP_CONFIG_VERSION = ""
+    result = service(actor)
+    assert result["consistency"] == "unknown"
+    rows = {row["key"]: row for row in result["components"]}
+    for key in ("project_worker", "project_beat"):
+        assert rows[key]["state"] == "unknown"
+        assert rows[key]["reason_code"] == "heartbeat_missing"
+        assert key + "_unavailable" not in result["consistency_reasons"]
+    assert rows["hr_tasks"]["state"] == rows["finance_tasks"]["state"] == "not_integrated"
+
+
+@pytest.mark.parametrize(
+    ("extra", "reason"),
+    [
+        ({"age": 121}, "heartbeat_expired"),
+        ({"ready": False}, "heartbeat_not_ready"),
+        ({"queues": ["hr-approval-execution"]}, "worker_queue_missing"),
+    ],
+)
+def test_worker_faults_still_report_unavailable(runtime, extra, reason):
+    actor, _ = runtime
+    User.objects.filter(pk=actor.pk).update(is_superuser=True)
+    heartbeat("worker", **extra)
+    heartbeat("beat")
+    result = service(actor)
+    worker = next(row for row in result["components"] if row["key"] == "project_worker")
+    assert (worker["state"], worker["reason_code"]) == ("unavailable", reason)
+    assert result["consistency"] == "unknown"
+
+
 @pytest.mark.parametrize("payload", [None, {}, "bad", {"ready": True, "timestamp": 1}])
 def test_missing_malformed_heartbeat_unknown(runtime, payload):
     actor, _ = runtime

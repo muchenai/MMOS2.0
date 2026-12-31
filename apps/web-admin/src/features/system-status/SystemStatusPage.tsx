@@ -6,7 +6,7 @@ import { outputAttendanceAccess } from "../output-attendance/access";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { spaLinkProps } from "../../shared/navigation/spaLink";
 import { runtimeStatus } from "./api";
-import { componentSources, reasonLabel, stateLabels, versionVerdict } from "./presentation";
+import { componentSources, consistencyMessages, reasonLabel, stateLabels, versionVerdict } from "./presentation";
 import "./system-status.css";
 import { AttendanceTestClockPanel } from "../attendance-test-clock/AttendanceTestClock";
 
@@ -83,7 +83,7 @@ export function SystemStatusPage({ capabilities, navigate }: { capabilities: Cap
             type={verdict === "mismatch" ? "warning" : "info"}
             title={verdictLabels[verdict]}
           />
-          {data.consistency_reasons.length > 0 && <p>{data.consistency_reasons.map(reasonLabel).join("、")}</p>}
+          {data.consistency_reasons.length > 0 && <p>{consistencyMessages(data).join("、")}</p>}
           <section aria-labelledby="runtime-versions">
             <h2 id="runtime-versions">版本观测</h2>
             <div className="system-status-table" role="region" aria-label="版本观测表" tabIndex={0}>

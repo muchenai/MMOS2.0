@@ -11,11 +11,21 @@
 ## 怎样理解状态
 
 - 就绪：本次观察满足该组件的就绪条件；不代表所有业务任务都成功。
-- 不可用：已观察到失败或明确未就绪信号。
-- 未知：缺少可靠信号，或者观察失败。不能当作正常或零任务。
+- 不可用：已观察到心跳过期、进程明确未就绪、Worker 未订阅项目队列或依赖探测失败。
+- 未知：未收到心跳、心跳格式或时间异常、版本信息不足，或者无法读取可靠信号。缓存键到期后无法仅凭缺失区分服务停止和上报中断。
 - 未接入：当前版本没有该组件的观测契约。人事、财务独立后台首批明确显示未接入，即使它们可能正在正常运行。
 
 Worker、Beat 使用已有 `project-jobs:heartbeat:worker` / `project-jobs:heartbeat:beat`。超过 120 秒的心跳、超过允许 5 秒时钟偏差的未来时间，以及不符合格式的心跳，都不能用于证明当前就绪。页面显示观测时间；页面刷新时间不等于后台最新心跳时间。
+
+## 通用 Celery 服务接入心跳
+
+使用 `celery-worker` 和 `celery-beat` 的 Compose 部署，在现有配置之后合并 `deploy/compose/compose.runtime.yaml`。它复用 [项目任务监督器](project-jobs-docker.md)，保持通用 Worker 的两个执行进程。只运行一套 Beat。使用独立项目任务容器的环境继续沿用原有配置。
+
+1. 将 `PROJECT_JOBS_SETTINGS_DIR` 指向仓库外受限目录。在该目录放置控制版本的 `project-settings.json`，包含 `FEISHU_PROJECT_APP_ID`、`FEISHU_PROJECT_APP_SECRET` 和非敏感 `version`。确认三项与目标环境匹配，允许容器运行用户只读。版本使用可公开的发布编号，凭据轮换时同步更新版本并重建三个服务。该文件优先于项目应用的环境变量。
+2. 核对 `PROJECT_JOBS_QUEUES`、`PROJECT_JOBS_WORKER_NODE` 和 `PROJECT_JOBS_BEAT_SCHEDULE`。默认值分别为 `celery`、`celery@mmos-worker` 和 `/tmp/celerybeat-schedule`。已有持久化调度文件的环境必须指定原容器内路径并保留原卷。首个 Compose 文件位置不同时，设置 `PROJECT_JOBS_RUNTIME_CHECKS` 指向同版监督脚本的宿主机路径。
+3. 用合并后的 `docker compose config --quiet` 验证配置。另核对租户名单、登录应用 ID、项目配置文件的读取权限及发布版本。使用本地存储时，确保三个服务共用可写的 `/app/media` 挂载。Worker 和 Beat 启动前均会检查存储。
+4. 切换时停旧 Beat，备份现有调度文件及其配套文件，确认能从原路径恢复。默认的 `/tmp` 路径不保证容器重建后保留数据。等运行任务完成，按原部署流程更新 Web、Worker 和 Beat。Worker 启动握手完成后才启动 Beat。
+5. 在相隔至少 30 秒的两次观测中确认两个时间戳均推进、三端配置版本一致、前后端与两个后台版本一致。核实只有一个调度器且任务有投递和消费。回滚先停新 Beat，沿用原调度卷、配置和镜像恢复。
 
 页面前台每 30 秒低频刷新，离开或隐藏后停止轮询。短暂网络失败如保留旧结果，必须标记未刷新/已过期；登录失效或权限撤销时清除旧结果。
 

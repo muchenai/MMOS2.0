@@ -57,6 +57,24 @@ it("shows scoped observations and never promotes a missing signal to ready or nu
   expect(screen.queryByRole("link", { name: "查看产出收集" })).not.toBeInTheDocument();
   expect(within(screen.getByText("产出同步").closest("tr")!).queryByText("0")).not.toBeInTheDocument();
 });
+it("explains missing heartbeat and release evidence once per component", async () => {
+  const worker = data.components[1];
+  load.mockResolvedValue({
+    ...data, config_version: null, consistency: "unknown",
+    consistency_reasons: ["web_metadata_missing", "project_worker_unavailable", "project_worker_metadata_missing",
+      "project_beat_unknown", "project_beat_metadata_missing"],
+    components: [
+      { ...data.components[0], config_version: null },
+      worker,
+      { ...worker, key: "project_beat", label: "项目 Beat" },
+    ],
+  });
+  page();
+  expect(await screen.findByText("Web 缺少配置版本、项目 Worker 未收到心跳、项目 Beat 未收到心跳")).toBeVisible();
+  expect(screen.queryByText(/观测未核实/)).not.toBeInTheDocument();
+  expect(screen.queryByText("版本与配置一致")).not.toBeInTheDocument();
+});
+
 it("warns when the loaded browser build differs from the backend", async () => {
   vi.stubGlobal("__MMOS_BUILD__", { revision: "b".repeat(40), builtAt: "2026-11-06T05:00:00Z" });
   page(); expect(await screen.findByText(/版本不一致，请刷新页面并检查部署/)).toBeVisible();
