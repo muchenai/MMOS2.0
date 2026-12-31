@@ -103,3 +103,58 @@ export const EMPTY_CAPABILITIES: Capabilities = {
   manage_organization: false, manage_assignments: false, manage_directory_sync: false, manage_position_costs: false,
   view_permission_management: false, manage_permission_management: false,
 };
+
+export const CAPABILITIES_CACHE_PREFIX = "mmos.capabilities.v1.";
+
+function capabilitiesCacheKey(userId: number): string {
+  return `${CAPABILITIES_CACHE_PREFIX}${userId}`;
+}
+
+export function readCachedCapabilities(userId: number): Capabilities | undefined {
+  try {
+    if (typeof window === "undefined") return undefined;
+    const raw = window.sessionStorage.getItem(capabilitiesCacheKey(userId));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Partial<Capabilities> | null;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      typeof parsed.permissions_mode !== "string" ||
+      !parsed.operations ||
+      typeof parsed.operations !== "object"
+    ) {
+      return undefined;
+    }
+    return parsed as Capabilities;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeCachedCapabilities(userId: number, data: Capabilities): void {
+  try {
+    if (typeof window === "undefined") return;
+    window.sessionStorage.setItem(capabilitiesCacheKey(userId), JSON.stringify(data));
+  } catch {
+    // Ignore restricted/private-mode storage errors.
+  }
+}
+
+export function clearCachedCapabilities(userId?: number): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (typeof userId === "number") {
+      window.sessionStorage.removeItem(capabilitiesCacheKey(userId));
+      return;
+    }
+    const keys: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const key = window.sessionStorage.key(i);
+      if (key && key.startsWith(CAPABILITIES_CACHE_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) window.sessionStorage.removeItem(key);
+  } catch {
+    // Ignore restricted/private-mode storage errors.
+  }
+}

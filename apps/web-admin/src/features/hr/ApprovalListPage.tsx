@@ -126,6 +126,7 @@ export function ApprovalTable({
   sticky = false,
   approvalType,
   embedded = false,
+  loading = false,
 }: {
   sticky?: boolean;
   data: Schema['ApprovalDisplayPage'];
@@ -134,6 +135,7 @@ export function ApprovalTable({
   onPage?: (page: number) => void;
   approvalType?: ApprovalQuery['approval_type'];
   embedded?: boolean;
+  loading?: boolean;
 }) {
   const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
   const showForm = data.items.some(row => row.form_detail) || isReadOnlyCategory || approvalType === 'PERSONAL_INFO_CHANGE';
@@ -259,6 +261,7 @@ export function ApprovalTable({
   return (
     <Table
       className="hr-approval-table"
+      loading={loading}
       sticky={sticky}
       bordered
       rowKey="instance_code"
@@ -314,7 +317,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   const { message } = App.useApp();
   const attendance = approvalType === 'LEAVE' || approvalType === 'OVERTIME';
   const isReadOnlyCategory = Boolean(approvalType && READ_ONLY_APPROVAL_TYPES.has(approvalType));
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, resetKey: `${approvalType ?? ''}:${personId ?? ''}` });
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approvals({ ...query, person_id: personId, ...(approvalType ? { approval_type: approvalType } : {}) }, signal), [query, personId, approvalType]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnPermissionRefresh: true, resetKey: `${approvalType ?? ''}:${personId ?? ''}` });
   const currentPage = Math.floor((query.offset ?? 0) / 20) + 1;
   const handleClampPage = useCallback((nextPage: number) => {
     const nextOffset = (nextPage - 1) * 20;
@@ -471,7 +474,13 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
   const mergedProgressTitle = mergeFailureIntoProgress
     ? `${progressTitle}（共 ${readFailuresCount} 条读取失败，当前结果可能尚未完整）`
     : progressTitle;
-  const content = !state.data ? <ResourceState error={state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
+  const isClampingPage = Boolean(
+    state.data &&
+    state.data.count > 0 &&
+    state.data.items.length === 0 &&
+    (query.offset ?? 0) >= state.data.count,
+  );
+  const content = !state.data || isClampingPage ? <ResourceState error={isClampingPage ? undefined : state.error} reload={state.reload} errorTitle="审批记录读取失败" /> : <>
     {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
     {showProgressBanner && (
       <Alert
@@ -505,7 +514,7 @@ export function ApprovalListPage({ navigate, personId, embedded = false, approva
         }
       />
     )}
-    <ApprovalTable sticky={!embedded} embedded={embedded} approvalType={approvalType} data={state.data} navigate={navigate} page={currentPage} onPage={page => update({ offset: (page - 1) * 20 })} />
+    <ApprovalTable sticky={!embedded} embedded={embedded} approvalType={approvalType} data={state.data} loading={state.loading} navigate={navigate} page={currentPage} onPage={page => update({ offset: (page - 1) * 20 })} />
     <Modal
       open={failureModalOpen}
       centered

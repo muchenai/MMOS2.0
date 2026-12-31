@@ -52,6 +52,14 @@
   flex-wrap: nowrap;
 }
 
+.formal-candidates-filter-actions--span2 {
+  grid-column: span 2;
+}
+
+.formal-candidates-filter-actions--span3 {
+  grid-column: span 3;
+}
+
 .candidate-project-cell {
   display: flex;
   flex-direction: column;
@@ -68,6 +76,11 @@
 @media (max-width: 1080px) {
   .formal-candidates-filter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .formal-candidates-filter-actions--span2,
+  .formal-candidates-filter-actions--span3 {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
   }
 }
 

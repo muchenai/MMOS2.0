@@ -206,7 +206,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
     if (!evidencePreview) return;
     return () => URL.revokeObjectURL(evidencePreview.url);
   }, [evidencePreview]);
-  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  const state = useResource(useCallback((signal: AbortSignal) => hrApi.approval(instanceCode, signal), [instanceCode]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnPermissionRefresh: true });
   const rematch = useMutation(state.deny);
   const openEvidenceAttachment = useCallback(
     async (code: string, att: { index: number; name: string }, preview: boolean) => {

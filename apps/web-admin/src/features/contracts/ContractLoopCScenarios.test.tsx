@@ -1313,4 +1313,100 @@ describe('MMOS 2.18.0 Loop C frontend scenarios', () => {
       expect(screen.getByRole('button', { name: '登记留档确认书' })).toBeVisible(),
     );
   });
+
+  it('L-02: social security confirmation submit clears note and resets cleanly with zero validation errors', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-scenarios/options') {
+        return Promise.resolve(
+          ok({
+            companies: [{ id: 1, name: '重庆沐晨人工智能科技有限公司', code: 'MC' }],
+            templates: [],
+          }),
+        );
+      }
+      return Promise.resolve(ok({ total: 0, offset: 0, limit: 20, items: [] }));
+    });
+    post.mockImplementation((url: string) => {
+      if (url === '/api/v1/hr/contract-batches/resolve-people') {
+        return Promise.resolve(
+          ok({
+            matched: [
+              {
+                person_id: 301,
+                name: '社保测试人',
+                employee_no: 'MCE-SS01',
+                department_name: '交付部',
+                position_name: '标注专员',
+                employment_status: 'EMPLOYED',
+              },
+            ],
+            ambiguous: [],
+            unmatched: [],
+            duplicate_count: 0,
+            total: 1,
+            page: 1,
+            page_size: 20,
+          }),
+        );
+      }
+      if (url === '/api/v1/hr/contract-scenarios/social-security-confirmations/batch-create') {
+        return Promise.resolve(
+          ok({
+            total_count: 1,
+            succeeded_count: 1,
+            failed_count: 0,
+            succeeded_items: [{ person_id: 301, confirmation_id: 901 }],
+            failed_items: [],
+          }),
+        );
+      }
+      return Promise.resolve(ok({}));
+    });
+
+    const { container } = render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <ContractSpecialScenariosTab canDispatch />
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('tab', { name: '社保专项确认书' }));
+    const pasteBtns = await screen.findAllByRole('button', { name: '粘贴姓名 / 工号批量添加' });
+    fireEvent.click(pasteBtns[pasteBtns.length - 1]!);
+    const ssModal = await screen.findByRole('dialog');
+    fireEvent.change(await within(ssModal).findByLabelText('粘贴员工姓名或工号列表'), {
+      target: { value: 'MCE-SS01' },
+    });
+    fireEvent.click(within(ssModal).getByRole('button', { name: '识别名单' }));
+    fireEvent.click(await within(ssModal).findByRole('button', { name: '加入已选名单（1 人）' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const deadlineInput = screen.getByLabelText('资料提交期限');
+    fireEvent.mouseDown(deadlineInput);
+    fireEvent.change(deadlineInput, { target: { value: '2027-03-01' } });
+    fireEvent.keyDown(deadlineInput, { key: 'Enter', code: 'Enter' });
+
+    const noteInput = screen.getByLabelText('备注说明（可选）');
+    fireEvent.change(noteInput, { target: { value: '已约定下周五前补齐停保证明' } });
+    expect(noteInput).toHaveValue('已约定下周五前补齐停保证明');
+
+    fireEvent.click(screen.getByRole('button', { name: '登记留档确认书' }));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/api/v1/hr/contract-scenarios/social-security-confirmations/batch-create',
+        expect.objectContaining({
+          body: expect.objectContaining({
+            person_ids: [301],
+            note: '已约定下周五前补齐停保证明',
+          }),
+        }),
+      ),
+    );
+
+    await waitFor(() => expect(screen.getByLabelText('备注说明（可选）')).toHaveValue(''));
+    expect(screen.getAllByText('已选 0 人').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll('.ant-form-item-explain-error')).toHaveLength(0);
+    expect(screen.queryByText('请搜索并选择员工')).not.toBeInTheDocument();
+    expect(screen.queryByText('请选择资料提交期限')).not.toBeInTheDocument();
+  });
 });

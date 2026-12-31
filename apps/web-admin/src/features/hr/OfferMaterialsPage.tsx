@@ -366,20 +366,20 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1640 }}
+    <Table rowKey="id" size="small" tableLayout="fixed" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1600 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
-        { title: "姓名", dataIndex: "name", width: 104, ellipsis: true, render: value => value || "待核对" },
-        { title: "联系方式", dataIndex: "phone", width: 116, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待核对" },
-        { title: "Offer 来源", dataIndex: "source_key", width: 112, ellipsis: true, render: formatOfferSource },
-        { title: "招聘编号", dataIndex: "recruitment_number", width: 126, ellipsis: true, render: value => value || "待核对" },
-        { title: "员工编号", dataIndex: "employee_no", width: 128, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待关联" },
-        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 108, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value === true ? "已关联" : "待核验" },
-        { title: "提交时间", dataIndex: "submitted_at", width: 136, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
+        { title: "姓名", dataIndex: "name", width: 96, ellipsis: true, render: value => value || "待核对" },
+        { title: "联系方式", dataIndex: "phone", width: 112, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待核对" },
+        { title: "Offer 来源", dataIndex: "source_key", width: 104, ellipsis: true, render: formatOfferSource },
+        { title: "招聘编号", dataIndex: "recruitment_number", width: 116, ellipsis: true, render: value => value || "待核对" },
+        { title: "员工编号", dataIndex: "employee_no", width: 118, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value || "待关联" },
+        { title: "企业账号关联", dataIndex: "enterprise_account_linked", width: 106, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: value => value === true ? "已关联" : "待核验" },
+        { title: "提交时间", dataIndex: "submitted_at", width: 132, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: formatDateTime },
         {
           title: "本人资料",
-          width: 100,
+          width: 92,
           onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
           render: (_, row) => row.material_check ? (
             <Tag color={row.material_check.state === "COMPLETE" ? "green" : "orange"} style={{ marginInlineEnd: 0, whiteSpace: "nowrap" }}>
@@ -389,7 +389,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
         },
         {
           title: "具体缺项",
-          width: 240,
+          width: 204,
           onCell: () => ({ style: { overflow: "hidden" } }),
           render: (_, row) => (
             <MissingFieldsCell
@@ -398,10 +398,10 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
             />
           ),
         },
-        { title: "关联状态", width: 92, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_, row) => statuses[row.match_status] },
+        { title: "关联状态", width: 88, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_, row) => statuses[row.match_status] },
         {
           title: "关联异常",
-          width: 240,
+          width: 204,
           onCell: () => ({ style: { overflow: "hidden" } }),
           render: (_, row) => {
             const issueText = materialMatchIssues[row.match_issue] ?? "—";
@@ -419,14 +419,30 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
             );
           },
         },
-        { title: "操作", width: 196, fixed: "right", render: (_, row) => <Space size={4} wrap>
-          <Button type="link" style={{ paddingInline: 4 }} onClick={() => setSelected(row.id)}>查看资料</Button>
-          {row.match_status !== "MATCHED" && <Button type="link" style={{ paddingInline: 4 }} loading={retry.pending.has(row.id)}
-            onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
-          {row.can_delete && (
-            <Button type="link" danger style={{ paddingInline: 4 }} onClick={() => openDeleteModal(row)}>删除</Button>
-          )}
-        </Space> },
+        {
+          title: "操作",
+          width: 224,
+          fixed: "right",
+          onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
+          render: (_, row) => (
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+              <Button type="link" style={{ paddingInline: 4 }} onClick={() => setSelected(row.id)}>查看资料</Button>
+              {row.match_status !== "MATCHED" && (
+                <Button
+                  type="link"
+                  style={{ paddingInline: 4 }}
+                  loading={retry.pending.has(row.id)}
+                  onClick={() => { void retry.run(row); }}
+                >
+                  {retry.pending.has(row.id) ? "核对中" : "重新核对关联"}
+                </Button>
+              )}
+              {row.can_delete && (
+                <Button type="link" danger style={{ paddingInline: 4 }} onClick={() => openDeleteModal(row)}>删除</Button>
+              )}
+            </div>
+          ),
+        },
       ]} />
     <Pagination current={page} pageSize={pageSize} showSizeChanger={false} showTotal={total => `共 ${total} 条`} total={state.data?.count ?? 0} onChange={onPageChange} />
     {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} onSaved={state.reload} close={() => setSelected(undefined)} />}
