@@ -285,10 +285,11 @@ function MaterialReview({
 function MissingFieldsCell({ fields, complete }: { fields?: string[] | null; complete: boolean }) {
   if (!fields?.length) return <>{complete ? "—" : "待核对"}</>;
   if (fields.length <= 2) {
+    const joined = fields.join("、");
     return (
-      <span style={{ display: "block", maxWidth: "100%", whiteSpace: "normal", wordBreak: "break-word", overflowWrap: "anywhere" }}>
-        {fields.join("、")}
-      </span>
+      <Typography.Text ellipsis={{ tooltip: joined }} style={{ display: "block", maxWidth: "100%" }}>
+        {joined}
+      </Typography.Text>
     );
   }
   return (
@@ -336,7 +337,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1640 }}
+    <Table rowKey="id" size="small" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1700 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[
@@ -389,11 +390,27 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
             );
           },
         },
-        { title: "操作", width: 140, fixed: "right", render: (_, row) => <Space size={4} wrap>
-          <Button type="link" style={{ paddingInline: 4 }} onClick={() => setSelected(row.id)}>查看资料</Button>
-          {row.match_status !== "MATCHED" && <Button type="link" style={{ paddingInline: 4 }} loading={retry.pending.has(row.id)}
-            onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
-        </Space> },
+        {
+          title: "操作",
+          width: 184,
+          fixed: "right",
+          onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
+          render: (_, row) => (
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+              <Button type="link" style={{ paddingInline: 4 }} onClick={() => setSelected(row.id)}>查看资料</Button>
+              {row.match_status !== "MATCHED" && (
+                <Button
+                  type="link"
+                  style={{ paddingInline: 4 }}
+                  loading={retry.pending.has(row.id)}
+                  onClick={() => { void retry.run(row); }}
+                >
+                  {retry.pending.has(row.id) ? "核对中" : "重新核对关联"}
+                </Button>
+              )}
+            </div>
+          ),
+        },
       ]} />
     <Pagination current={page} pageSize={pageSize} showSizeChanger={false} showTotal={total => `共 ${total} 条`} total={state.data?.count ?? 0} onChange={onPageChange} />
     {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} onSaved={state.reload} close={() => setSelected(undefined)} />}

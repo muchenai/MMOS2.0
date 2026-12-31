@@ -60,7 +60,7 @@ function renderRemarks(text: string | null) {
   if (!text?.trim()) return '—';
   return (
     <Tooltip title={<div className="erp-clamped-cell-tooltip">{text}</div>} trigger={['hover', 'focus', 'click']}>
-      <div tabIndex={0}><ClampedCellText text={text} tooltip={false} /></div>
+      <div tabIndex={0}><ClampedCellText text={text} lines={1} tooltip={false} /></div>
     </Tooltip>
   );
 }
@@ -773,8 +773,22 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   ];
 
   const finalResultColumns: ColumnsType<CommissionFinalResultOut> = [
-    { title: '员工编号', dataIndex: 'employee_no', width: 160, fixed: screens.lg ? 'left' : undefined, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
-    { title: '姓名', dataIndex: 'person_name', width: 92, fixed: screens.lg ? 'left' : undefined, ellipsis: true },
+    {
+      title: '员工编号',
+      dataIndex: 'employee_no',
+      width: 172,
+      fixed: screens.lg ? 'left' : undefined,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+    },
+    {
+      title: '姓名',
+      dataIndex: 'person_name',
+      width: 96,
+      fixed: screens.lg ? 'left' : undefined,
+      ellipsis: true,
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+    },
     {
       title: '人员类别',
       dataIndex: 'person_category_label',
@@ -845,11 +859,12 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     {
       title: '历史亏损提醒',
       key: 'loss_alert',
-      width: 240,
+      width: 280,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, r) => {
         if (!r.has_unsettled_loss_alert) return <Text type="secondary">无</Text>;
         return (
-          <Space orientation="vertical" size={2}>
+          <Space orientation="vertical" size={2} style={{ maxWidth: '100%' }}>
             <Tag
               icon={<WarningOutlined />}
               color={r.loss_alert_acknowledged ? 'default' : 'red'}
@@ -859,7 +874,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
               {r.loss_alert_acknowledged ? '（已复核）' : '（未复核）'}
             </Tag>
             {r.loss_alert_ack_note ? (
-              <ClampedCellText text={r.loss_alert_ack_note} lines={1} />
+              <Text type="secondary" ellipsis={{ tooltip: r.loss_alert_ack_note }} style={{ fontSize: 12, maxWidth: 256 }}>
+                {r.loss_alert_ack_note}
+              </Text>
             ) : null}
           </Space>
         );
@@ -869,7 +886,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       title: '调整/备注说明',
       dataIndex: 'remarks',
       width: 220,
-      fixed: screens.xxl ? 'right' : undefined,
+      fixed: screens.xxl ? ('right' as const) : undefined,
+      ellipsis: true,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: renderRemarks,
     },
     ...(canManage
@@ -877,16 +896,18 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           {
             title: '操作',
             key: 'actions',
-            width: 156,
+            width: 196,
             fixed: screens.md ? 'right' as const : undefined,
+            onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
             render: (_: unknown, r: CommissionFinalResultOut) => {
               const rowId = r.import_row_id;
               if (rowId == null) return '—';
               return (
-                <Space size={4} wrap>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                   <Button
                     type="link"
                     size="small"
+                    style={{ paddingInline: 4 }}
                     icon={<EditOutlined />}
                     onClick={() => openRemarksModal(rowId, r.person_name, r.remarks)}
                   >
@@ -896,13 +917,14 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                     <Button
                       type="link"
                       size="small"
+                      style={{ paddingInline: 4 }}
                       icon={<CheckCircleOutlined />}
                       onClick={() => openAckModal(rowId, r.person_name, r.unsettled_loss_balance, r.loss_alert_ack_note)}
                     >
                       {r.loss_alert_acknowledged ? '改复核' : '确认复核'}
                     </Button>
                   )}
-                </Space>
+                </div>
               );
             },
           },
@@ -917,8 +939,14 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
 
   const importRowColumns: ColumnsType<CommissionImportRowOut> = [
     { title: '源行号', dataIndex: 'source_row_no', width: 75 },
-    { title: '员工编号', dataIndex: 'employee_no', width: 160, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
-    { title: '姓名', dataIndex: 'person_name', width: 115 },
+    {
+      title: '员工编号',
+      dataIndex: 'employee_no',
+      width: 172,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+    },
+    { title: '姓名', dataIndex: 'person_name', width: 115, ellipsis: true },
     {
       title: '人员类别',
       dataIndex: 'person_category_label',
@@ -932,12 +960,15 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       dataIndex: 'finance_commission',
       width: 120,
       align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v) => <Text strong>{formatPayrollYuan(v)}</Text>,
     },
     {
       title: '历史亏损提醒',
       key: 'loss_alert',
-      width: 240,
+      width: 280,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, r) => {
         if (!r.has_unsettled_loss_alert) return <Text type="secondary">无</Text>;
         return (
@@ -956,7 +987,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       title: '调整/备注说明',
       dataIndex: 'remarks',
       width: 220,
-      fixed: screens.xxl ? 'right' : undefined,
+      fixed: screens.xxl ? ('right' as const) : undefined,
+      ellipsis: true,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: renderRemarks,
     },
     ...(canManage && !isViewingSupersededBatch
@@ -964,13 +997,15 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           {
             title: '操作',
             key: 'actions',
-            width: 184,
+            width: 196,
             fixed: screens.md ? 'right' as const : undefined,
+            onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
             render: (_: unknown, r: CommissionImportRowOut) => (
-              <Space size={4}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                 <Button
                   type="link"
                   size="small"
+                  style={{ paddingInline: 4 }}
                   icon={<EditOutlined />}
                   onClick={() => openRemarksModal(r.id, r.person_name, r.remarks)}
                 >
@@ -980,6 +1015,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   <Button
                     type="link"
                     size="small"
+                    style={{ paddingInline: 4 }}
                     icon={<CheckCircleOutlined />}
                     onClick={() =>
                       openAckModal(
@@ -993,7 +1029,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                     {r.loss_alert_acknowledged ? '改复核' : '确认复核'}
                   </Button>
                 ) : null}
-              </Space>
+              </div>
             ),
           },
         ]
@@ -1001,7 +1037,13 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   ];
 
   const pmLossColumns: ColumnsType<PmLossEntryOut> = [
-    { title: '员工编号', dataIndex: 'employee_no', width: 130 },
+    {
+      title: '员工编号',
+      dataIndex: 'employee_no',
+      width: 172,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+    },
     { title: 'PM姓名', dataIndex: 'person_name', width: 105 },
     { title: '归属月', dataIndex: 'month', width: 95 },
     {
@@ -1079,7 +1121,13 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
 
   const poolColumns: ColumnsType<PositiveManagerPoolRowOut> = [
     { title: '排名', dataIndex: 'rank', width: 70, align: 'center' },
-    { title: '员工编号', dataIndex: 'employee_no', width: 130 },
+    {
+      title: '员工编号',
+      dataIndex: 'employee_no',
+      width: 172,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+    },
     { title: '项目经理姓名', dataIndex: 'person_name', width: 120 },
     {
       title: '财务实得提成',
@@ -1217,11 +1265,11 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   value={overview?.total_finance_commission ?? '0.00'}
                   prefix="¥"
                   precision={2}
-                  suffix={
-                    overview?.active_batch ? ` · V${overview.active_batch.batch_version}` : ' · 未导入'
-                  }
-                  styles={{ content: { fontSize: 18 } }}
+                  styles={{ content: { fontSize: 18, whiteSpace: 'nowrap' } }}
                 />
+                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+                  {overview?.active_batch ? `当前版本 V${overview.active_batch.batch_version}` : '尚未导入'}
+                </Text>
               </Card>
             </Col>
             <Col xs={12} sm={12} md={6}>
@@ -1231,9 +1279,11 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   value={overview?.total_final_commission ?? '0.00'}
                   prefix="¥"
                   precision={2}
-                  suffix={` · 保底 ${overview?.guarantee_hit_count ?? 0} / 未带项目 ${overview?.guarantee_no_project_count ?? 0}`}
-                  styles={{ content: { fontSize: 18 } }}
+                  styles={{ content: { fontSize: 18, whiteSpace: 'nowrap' } }}
                 />
+                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+                  {`保底 ${overview?.guarantee_hit_count ?? 0} / 未带项目 ${overview?.guarantee_no_project_count ?? 0}`}
+                </Text>
               </Card>
             </Col>
             <Col xs={12} sm={12} md={6}>
@@ -1241,14 +1291,18 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                 <Statistic
                   title="未结亏损对账提醒"
                   value={overview?.unsettled_loss_alert_count ?? 0}
-                  suffix={`条（待复核 ${overview?.unacknowledged_loss_alert_count ?? 0}）`}
+                  suffix="条"
                   styles={{
                     content: {
                       fontSize: 18,
+                      whiteSpace: 'nowrap',
                       color: (overview?.unacknowledged_loss_alert_count ?? 0) > 0 ? '#cf1322' : undefined,
                     },
                   }}
                 />
+                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+                  {`待复核 ${overview?.unacknowledged_loss_alert_count ?? 0} 条`}
+                </Text>
               </Card>
             </Col>
             <Col xs={12} sm={12} md={6}>
@@ -1257,12 +1311,12 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                   title="正提成经理名单"
                   value={overview?.positive_manager_pool_count ?? 0}
                   suffix="人"
-                  styles={{ content: { fontSize: 18 } }}
+                  styles={{ content: { fontSize: 18, whiteSpace: 'nowrap' } }}
                 />
                 <Text
                   type="secondary"
                   ellipsis={{ tooltip: '供人事核验及职能经理均值核算' }}
-                  style={{ fontSize: 12, display: 'block', marginTop: 2 }}
+                  style={{ fontSize: 12, display: 'block', marginTop: 4 }}
                 >
                   供人事核验及职能经理均值核算
                 </Text>
@@ -1426,7 +1480,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                     loading={loading}
                     columns={finalResultColumns}
                     dataSource={resultsData?.items.slice(firstRow, firstRow + resultPageSize)}
-                    scroll={{ x: canManage ? 1740 : 1584 }}
+                    scroll={{ x: canManage ? 1980 : 1800 }}
                     pagination={false}
                   />
                 ) : (
@@ -1450,7 +1504,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                       loading={loading}
                       columns={importRowColumns}
                       dataSource={resultsData?.import_rows.slice(firstRow, firstRow + resultPageSize)}
-                      scroll={{ x: 1220 }}
+                      scroll={{ x: 1360 }}
                       pagination={false}
                     />
                   </>

@@ -353,7 +353,7 @@ export function PayrollProfilesPage() {
             loading={state.loading}
             dataSource={state.data.items}
             pagination={false}
-            scroll={{ x: 1660 }}
+            scroll={{ x: 1840 }}
             locale={{ emptyText: '暂无个人薪资档案' }}
             columns={[
               { title: '工号', dataIndex: 'employee_no', width: 168, fixed: screens.lg ? 'left' : undefined, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
@@ -406,7 +406,20 @@ export function PayrollProfilesPage() {
                 title: '当前 P / A / M 标准',
                 key: 'pam',
                 width: 240,
-                render: (_, row) => formatPamSummary(row),
+                ellipsis: true,
+                onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                onCell: () => ({ style: { overflow: 'hidden' } }),
+                render: (_, row) => {
+                  const summary = formatPamSummary(row);
+                  return (
+                    <Typography.Text
+                      ellipsis={{ tooltip: summary }}
+                      style={{ display: 'block', maxWidth: '100%' }}
+                    >
+                      {summary}
+                    </Typography.Text>
+                  );
+                },
               },
               {
                 title: '生效成本标签',
@@ -432,22 +445,35 @@ export function PayrollProfilesPage() {
               {
                 title: '唯一发薪卡（脱敏）',
                 dataIndex: 'payroll_card_summary',
-                width: 170,
-                render: (value: string | null) => value ?? <Typography.Text type="secondary">待绑定</Typography.Text>,
+                width: 196,
+                ellipsis: true,
+                onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                render: (value: string | null) =>
+                  value ? (
+                    <Typography.Text ellipsis={{ tooltip: value }} style={{ maxWidth: '100%' }}>
+                      {value}
+                    </Typography.Text>
+                  ) : (
+                    <Typography.Text type="secondary">待绑定</Typography.Text>
+                  ),
               },
               {
                 title: '身份证号（脱敏）',
                 dataIndex: 'id_number_masked',
-                width: 165,
+                width: 204,
+                onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                 render: (value: string | null) => value ?? <Typography.Text type="secondary">未录入</Typography.Text>,
               },
               {
                 title: '操作',
                 key: 'actions',
-                width: 96,
+                width: 104,
                 fixed: 'right',
+                onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                 render: (_, row) => (
-                  <Button type="link" size="small" onClick={() => setSelectedPersonId(row.person_id)}>
+                  <Button type="link" size="small" style={{ paddingInline: 4 }} onClick={() => setSelectedPersonId(row.person_id)}>
                     档案详情
                   </Button>
                 ),

@@ -655,38 +655,46 @@ function LoadedMasterDataPage({
     </Space>;
   };
   const standardColumns: TableColumnsType<Row> = [
-    { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code",
-      ...(standardPeople ? { fixed: "left" as const, width: 145 } : kind === "customers" ? { width: 160 } : { width: 145 }),
-      render: (value: string) => <CodeValue value={value} /> },
+    {
+      title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号",
+      dataIndex: "code",
+      ...(standardPeople ? { fixed: "left" as const, width: 152 } : kind === "customers" ? { width: 160 } : { width: 152 }),
+      onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
+      onCell: () => ({ style: { whiteSpace: "nowrap" } }),
+      render: (value: string) => <CodeValue value={value} />,
+    },
     {
       title: kind === "people" ? (standardPeople ? "员工姓名" : "姓名") : "客户名称",
       dataIndex: "name",
-      ...(standardPeople ? { fixed: "left" as const, width: 150 } : { width: 160 }),
+      ...(standardPeople ? { fixed: "left" as const, width: 136 } : { width: 160 }),
+      ellipsis: true,
+      onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
+      onCell: () => ({ style: { whiteSpace: "nowrap" } }),
       render: renderRowName,
     },
     ...(kind === "people"
       ? [
-          { title: "员工类型", dataIndex: "employmentType", width: 112, render: (value: string | null | undefined) => (value ? employmentTypeLabel(value) : null) ?? "—" },
-          { title: "所属部门", dataIndex: "departmentName", width: 160, render: (value: string | null | undefined) => value ?? "未分配" },
+          { title: "员工类型", dataIndex: "employmentType", width: 112, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => (value ? employmentTypeLabel(value) : null) ?? "—" },
+          { title: "所属部门", dataIndex: "departmentName", width: 168, ellipsis: true, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value ?? "未分配" },
           ...(!standardPeople ? [
-            { title: "公司", dataIndex: "companyName", width: 220, render: (value: string | null | undefined) => value ?? "未确认" },
+            { title: "公司", dataIndex: "companyName", width: 220, ellipsis: true, render: (value: string | null | undefined) => value ?? "未确认" },
             { title: "试用阶段", dataIndex: "probationStatus", width: 108, render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? 'UNKNOWN'} /> },
-            { title: "转正日期", dataIndex: "conversionDate", width: 120, render: (value: string | null | undefined) => value ?? '—' },
+            { title: "转正日期", dataIndex: "conversionDate", width: 120, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value ?? '—' },
           ] : []),
-          { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", width: 248, ellipsis: true, render: (value: string | null | undefined) => value ?? "未分配" },
-          ...(standardPeople ? [{ title: "人员成本级别", width: 140, render: (_: unknown, row: Row) => <MonthlyCostLabelValue record={row.monthlyCostLabel} /> }] : []),
-          { title: "工作地点", dataIndex: "workLocationName", width: 132, render: (value: string | null | undefined) => value ?? "未指定" },
-          { title: "直属经理", dataIndex: "managerName", width: 116, render: (value: string | null | undefined) => value ?? "—" },
+          { title: standardPeople ? "岗位" : "公司职位", dataIndex: "positionName", width: 220, ellipsis: true, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value ?? "未分配" },
+          ...(standardPeople ? [{ title: "人员成本级别", width: 140, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_: unknown, row: Row) => <MonthlyCostLabelValue record={row.monthlyCostLabel} /> }] : []),
+          { title: "工作地点", dataIndex: "workLocationName", width: 136, ellipsis: true, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value ?? "未指定" },
+          { title: "直属经理", dataIndex: "managerName", width: 116, ellipsis: true, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value ?? "—" },
           ...(!standardPeople ? [
             { title: "入职日期", dataIndex: "hireDate", width: 120, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value ?? "—" },
             { title: "在岗时长", dataIndex: "onDutyDays", width: 116, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
           ] : []),
-          { title: "在职状态", dataIndex: "employmentStatus", width: 108, render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
+          { title: "在职状态", dataIndex: "employmentStatus", width: 108, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
           ...(standardPeople ? [
-            { title: "人员阶段", width: 112, render: (_: unknown, row: Row) => <PersonnelStage value={row.personnelStage} /> },
-            { title: "入职日期", dataIndex: "hireDate", width: 120, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value ?? "—" },
+            { title: "人员阶段", width: 112, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_: unknown, row: Row) => <PersonnelStage value={row.personnelStage} /> },
+            { title: "入职日期", dataIndex: "hireDate", width: 120, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value ?? "—" },
             { title: "在岗时长", dataIndex: "onDutyDays", width: 116, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
-            { title: "入职合同状态", width: 128, render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
+            { title: "入职合同状态", width: 136, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (_: unknown, row: Row) => <OnboardingContractStatus value={row.onboardingContractStatus} /> },
           ] : []),
         ]
       : []),
@@ -700,7 +708,8 @@ function LoadedMasterDataPage({
       title: "操作",
       ...(kind === "customers"
         ? { width: 160 }
-        : { fixed: "right" as const, width: legacyPeopleWrite ? 268 : 136 }),
+        : { fixed: "right" as const, width: legacyPeopleWrite ? 268 : 148 }),
+      onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
       render: renderRowActions,
     },
   ];
@@ -892,7 +901,7 @@ function LoadedMasterDataPage({
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        scroll={{ x: kind === "customers" ? 800 : Math.max(1820, standardScrollX) }}
+        scroll={{ x: kind === "customers" ? 800 : Math.max(1960, standardScrollX + 40) }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={framedCustomers ? false : {
           current: page,
