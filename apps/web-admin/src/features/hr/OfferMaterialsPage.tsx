@@ -285,10 +285,11 @@ function MaterialReview({
 function MissingFieldsCell({ fields, complete }: { fields?: string[] | null; complete: boolean }) {
   if (!fields?.length) return <>{complete ? "—" : "待核对"}</>;
   if (fields.length <= 2) {
+    const joined = fields.join("、");
     return (
-      <span style={{ display: "block", maxWidth: "100%", whiteSpace: "normal", wordBreak: "break-word", overflowWrap: "anywhere" }}>
-        {fields.join("、")}
-      </span>
+      <Typography.Text ellipsis={{ tooltip: joined }} style={{ display: "block", maxWidth: "100%" }}>
+        {joined}
+      </Typography.Text>
     );
   }
   return (
@@ -366,7 +367,7 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   </>;
   return <>
     {feedback && !items.some(row => row.id === feedback.id) && notice}
-    <Table rowKey="id" size="small" tableLayout="fixed" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1600 }}
+    <Table rowKey="id" size="small" tableLayout="fixed" loading={state.loading} dataSource={items} pagination={false} scroll={{ x: 1700 }}
       expandable={{ showExpandColumn: false, expandedRowKeys: feedback ? [feedback.id] : [],
         expandedRowRender: row => row.id === feedback?.id ? notice : null }}
       locale={{ emptyText: status === "all" ? "暂无已提交资料" : "暂无此状态的已提交资料" }} columns={[

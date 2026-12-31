@@ -912,68 +912,129 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
   ];
 
   const retentionColumns: ColumnsType<RetentionTenureRowOut> = [
-    { title: '员工编号', dataIndex: 'employee_no', width: 130 },
+    {
+      title: '员工编号',
+      dataIndex: 'employee_no',
+      width: 156,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+    },
     {
       title: '姓名',
       dataIndex: 'person_name',
-      width: 110,
+      width: 104,
+      ellipsis: true,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v, rec) => (
         <Button type="link" style={{ padding: 0 }} onClick={() => void handleOpenRetentionDetail(rec.person_id)}>
           {v}
         </Button>
       ),
     },
-    { title: '岗位', dataIndex: 'position_name', width: 160, render: (v) => v || '—' },
-    { title: '工作地点', dataIndex: 'work_location_name', width: 130, render: (v) => v || '—' },
-    { title: '在职状态', dataIndex: 'employment_status_label', width: 95 },
+    {
+      title: '岗位',
+      dataIndex: 'position_name',
+      width: 168,
+      ellipsis: true,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      render: (v) => v || '—',
+    },
+    {
+      title: '工作地点',
+      dataIndex: 'work_location_name',
+      width: 136,
+      ellipsis: true,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      render: (v) => v || '—',
+    },
+    {
+      title: '在职状态',
+      dataIndex: 'employment_status_label',
+      width: 96,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+    },
     {
       title: '任职段',
       dataIndex: 'tenure_seq',
-      width: 80,
+      width: 88,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v) => `第${v}段`,
     },
-    { title: '期初天数', dataIndex: 'opening_days', width: 95, align: 'right' },
+    {
+      title: '期初天数',
+      dataIndex: 'opening_days',
+      width: 96,
+      align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+    },
     {
       title: '当前累计总出勤（含加班）',
       dataIndex: 'cumulative_days',
-      width: 165,
+      width: 204,
       align: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v, rec) => (
         <Text strong>
           {v} / {rec.threshold_days} 天
         </Text>
       ),
     },
-    { title: '达标月', dataIndex: 'qualified_month', width: 100, render: (v) => v || '—' },
-    { title: '入档生效月', dataIndex: 'effective_month', width: 105, render: (v) => v || '—' },
+    {
+      title: '达标月',
+      dataIndex: 'qualified_month',
+      width: 104,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      render: (v) => v || '—',
+    },
+    {
+      title: '入档生效月',
+      dataIndex: 'effective_month',
+      width: 112,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+      render: (v) => v || '—',
+    },
     {
       title: `${month} 资格状态`,
       dataIndex: 'month_status_label',
-      width: 190,
+      width: 184,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (v, rec) => (
-        <Tag color={RETENTION_STATUS_COLORS[rec.status] ?? 'default'}>{v}</Tag>
+        <Tag color={RETENTION_STATUS_COLORS[rec.status] ?? 'default'} style={{ marginInlineEnd: 0, whiteSpace: 'nowrap' }}>
+          {v}
+        </Tag>
       ),
     },
     {
       title: '薪资档案联动',
       key: 'profileSync',
-      width: 140,
+      width: 156,
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, rec) =>
         rec.profile_retention_active === true ? (
-          <Tag color="green">已入档（{rec.profile_retention_effective_month || '生效'}）</Tag>
+          <Tag color="green" style={{ marginInlineEnd: 0, whiteSpace: 'nowrap' }}>
+            已入档（{rec.profile_retention_effective_month || '生效'}）
+          </Tag>
         ) : rec.profile_retention_active === false ? (
-          <Tag>未生效/已取消</Tag>
+          <Tag style={{ marginInlineEnd: 0, whiteSpace: 'nowrap' }}>未生效/已取消</Tag>
         ) : (
-          <Text type="secondary">尚未建薪资档案</Text>
+          <Text type="secondary" style={{ whiteSpace: 'nowrap' }}>尚未建薪资档案</Text>
         ),
     },
     {
       title: '明细',
       key: 'detail',
-      width: 118,
+      width: 120,
       fixed: 'right',
+      onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       render: (_, rec) => (
-        <Button type="link" size="small" onClick={() => void handleOpenRetentionDetail(rec.person_id)}>
+        <Button type="link" size="small" style={{ whiteSpace: 'nowrap' }} onClick={() => void handleOpenRetentionDetail(rec.person_id)}>
           查看月度明细
         </Button>
       ),
@@ -1641,7 +1702,7 @@ export default function SubsidiesWorkbenchPage({ search }: SubsidiesWorkbenchPag
                   loading={loading || tabLoading}
                   columns={retentionColumns}
                   dataSource={retentionData?.items ?? []}
-                  scroll={{ x: 'max-content' }}
+                  scroll={{ x: 1740 }}
                   pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 人` }}
                 />
               </div>

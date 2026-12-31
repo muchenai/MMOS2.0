@@ -1193,19 +1193,31 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                   rowKey="id"
                   loading={profilesLoading}
                   dataSource={profilesData?.items ?? []}
-                  scroll={{ x: 1660 }}
+                  scroll={{ x: 1720 }}
                   pagination={{ pageSize: 20, showSizeChanger: false }}
                     columns={[
-                      { title: '工号', dataIndex: 'employee_no', width: 160, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
+                      {
+                        title: '工号',
+                        dataIndex: 'employee_no',
+                        width: 164,
+                        onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                        onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                      },
                       {
                         title: '姓名',
                         dataIndex: 'person_name',
-                        width: 184,
+                        width: 210,
+                        onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                        onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                         render: (name: string, row) => (
-                          <Space size={4} wrap>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
                             <span>{name}</span>
-                            {row.manual_enrolled && <Tag color="purple">手动纳管</Tag>}
-                          </Space>
+                            {row.manual_enrolled && (
+                              <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+                                手动纳管
+                              </Tag>
+                            )}
+                          </div>
                         ),
                       },
                       { title: '参保主体', dataIndex: 'payroll_entity_name', width: 144, ellipsis: true },
@@ -1891,10 +1903,26 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                       scroll={{ x: 'max-content' }}
                       pagination={{ pageSize: 20, showSizeChanger: false }}
                       columns={[
-                        { title: '主体', dataIndex: 'payroll_entity_name', width: 150 },
-                        { title: '工号', dataIndex: 'employee_no', width: 150, render: v => v || '未匹配' },
-                        { title: '姓名', dataIndex: 'person_name', width: 140 },
-                        { title: '证件号（脱敏）', dataIndex: 'id_number_masked', width: 165 },
+                        { title: '主体', dataIndex: 'payroll_entity_name', width: 150, ellipsis: true },
+                        {
+                          title: '工号',
+                          dataIndex: 'employee_no',
+                          width: 160,
+                          onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                          render: v => v || '未匹配',
+                        },
+                        {
+                          title: '姓名',
+                          dataIndex: 'person_name',
+                          width: 120,
+                          onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                        },
+                        {
+                          title: '证件号（脱敏）',
+                          dataIndex: 'id_number_masked',
+                          width: 188,
+                          onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
+                        },
                         {
                           title: '个人养老',
                           dataIndex: 'personal_pension',
@@ -1933,10 +1961,12 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                         {
                           title: '标记与对账状态',
                           key: 'status',
-                          width: 210,
+                          width: 156,
+                          onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                           render: (_, row) => (
                             <Space size={4} wrap>
                               <Tag
+                                style={{ marginInlineEnd: 0 }}
                                 color={
                                   row.reconciliation_status === 'ALERT'
                                     ? 'red'
@@ -1947,9 +1977,15 @@ export default function SocialSecurityWorkbenchPage({ search }: Props) {
                               >
                                 {row.reconciliation_status_label}
                               </Tag>
-                              {row.has_backpay && <Tag color="orange">含跨月补缴</Tag>}
+                              {row.has_backpay && (
+                                <Tag color="orange" style={{ marginInlineEnd: 0 }}>
+                                  含跨月补缴
+                                </Tag>
+                              )}
                               {row.is_company_borne_overdue && (
-                                <Tag color="purple">离职逾期公司承担</Tag>
+                                <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+                                  离职逾期公司承担
+                                </Tag>
                               )}
                             </Space>
                           ),

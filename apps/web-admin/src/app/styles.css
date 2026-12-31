@@ -319,3 +319,8 @@
 .customer-modal-actions > .customer-modal-danger {
   margin-inline-end: auto;
 }
+
+/* Keep table header and body cells vertically centered across HR and payroll lists without overriding page-specific rules. */
+:where(.ant-table-wrapper) .ant-table-cell {
+  vertical-align: middle;
+}
