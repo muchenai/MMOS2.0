@@ -9,7 +9,6 @@ from pydantic import Field, create_model
 
 from erp_server.business import ERRORS, PositiveId
 from modules.iam.types import FinanceFieldAccessMap
-from modules.integration.services import CONTRACT_FIELDS
 
 from . import services
 
@@ -56,7 +55,7 @@ class ContractFieldStatus(Schema):
 
 Link = str | ContractLink
 Formula = str | bool | list[str | bool | None] | None
-field_types = {name: str | None for name in CONTRACT_FIELDS}
+field_types = {name: str | None for name in services.CONTRACT_FIELDS}
 field_types.update(
     {
         "申请编号": Link | None,
@@ -79,7 +78,7 @@ ContractValues = create_model(
 ContractStatuses = create_model(
     "ContractStatuses",
     __base__=Schema,
-    **{name: (ContractFieldStatus | None, ...) for name in CONTRACT_FIELDS},
+    **{name: (ContractFieldStatus | None, ...) for name in services.CONTRACT_FIELDS},
 )
 
 
@@ -181,9 +180,9 @@ def contract_detail(request, contract_id: PositiveId):
 def contract_attachment_file(
     request, contract_id: PositiveId, attachment_id: PositiveId, preview: bool = False
 ):
-    from modules.integration.services import download_contract_attachment
-
-    return download_contract_attachment(request.auth, contract_id, attachment_id, preview=preview)
+    return services.download_contract_attachment(
+        request.auth, contract_id, attachment_id, preview=preview
+    )
 
 
 @router.post(
@@ -191,6 +190,4 @@ def contract_attachment_file(
     response={200: ContractArchivedAttachment, **ERRORS},
 )
 def contract_attachment_retry(request, contract_id: PositiveId, attachment_id: PositiveId):
-    from modules.integration.services import retry_contract_attachment
-
-    return retry_contract_attachment(request.auth, contract_id, attachment_id)
+    return services.retry_contract_attachment(request.auth, contract_id, attachment_id)

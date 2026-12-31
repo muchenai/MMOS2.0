@@ -3,7 +3,6 @@ from ninja import Router
 from ninja.errors import HttpError
 
 from erp_server.business import ERRORS
-from modules.integration import services as integration
 from modules.integration.types import FinanceApprovalSourceError
 
 from . import services
@@ -83,12 +82,12 @@ def detail(request, record_id: int):
     response={200: bytes, **ERRORS},
 )
 def attachment(request, record_id: int, attachment_index: int):
-    return integration.part_time_settlement_attachment(request.auth, record_id, attachment_index)
+    return services.part_time_settlement_attachment(request.auth, record_id, attachment_index)
 
 
 @router.post("part-time-settlements/refresh", response={200: SettlementRefreshOut, **ERRORS})
 def refresh(request, payload: SettlementRefreshInput):
-    return integration.start_part_time_history_sync(request.auth, **payload.model_dump())
+    return services.start_part_time_history_sync(request.auth, **payload.model_dump())
 
 
 @router.post(
@@ -97,9 +96,7 @@ def refresh(request, payload: SettlementRefreshInput):
 )
 def retry_processing(request, record_id: int, payload: SettlementVersionInput):
     try:
-        return integration.retry_part_time_processing(
-            request.auth, record_id, **payload.model_dump()
-        )
+        return services.retry_part_time_processing(request.auth, record_id, **payload.model_dump())
     except FinanceApprovalSourceError:
         raise HttpError(409, "来源不可处理") from None
 

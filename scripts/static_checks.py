@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -380,8 +381,152 @@ def check_agents_doc(root: Path | None = None) -> list[str]:
     return errors
 
 
+def check_migration_history(root: Path | None = None, baseline: str | None = None) -> list[str]:
+    """Check both staged and final content against a fixed Git tree, including renamed files."""
+    base = root or ROOT
+    ref = baseline if baseline is not None else os.environ.get("MMOS_MIGRATION_BASE", "HEAD")
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_/^~-]*(?:\.[A-Za-z0-9_/-]+)*", ref):
+        return [f"无效的迁移对照版本：{ref!r}"]
+    changed = set()
+    for options in (["--cached"], []):
+        result = subprocess.run(
+            [
+                "git",
+                "diff",
+                *options,
+                "--no-renames",
+                # Unlike --name-only, --numstat compares content with the whitespace flag.
+                "--numstat",
+                "--ignore-cr-at-eol",
+                "-z",
+                "--diff-filter=MDTU",
+                ref,
+                "--",
+                ":(glob)apps/erp-server/src/modules/*/migrations/**/*.py",
+            ],
+            cwd=base,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode:
+            return [f"无法比对迁移历史，请确认 Git 对照版本 {ref} 可用"]
+        for entry in result.stdout.decode("utf-8").split("\0"):
+            if entry:
+                # Keep 0/0 entries too, e.g. deletion of an empty __init__.py.
+                changed.add(entry.split("\t", 2)[2])
+    return [
+        f"禁止修改、删除或改名已有迁移（{ref}）：{name}。请新增迁移。" for name in sorted(changed)
+    ]
+
+
+# Capture blockquote markers and list indentation separately from the fence itself.
+FENCE_OPEN = re.compile(
+    r"^((?:[ \t]*>)*)([ \t]*(?:(?:[-+*]|[0-9]{1,9}[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$"
+)
+
+
+def _markdown_prose(file: Path, root: Path, errors: list[str] | None = None) -> str:
+    """Exclude fenced text from headings and links. Check examples only in standards."""
+    lines = file.read_text(encoding="utf-8").splitlines()
+    prose = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        opening = FENCE_OPEN.match(line)
+        if not opening:
+            prose.append(line)
+            continue
+        first = i
+        quote, indent, fence, info = opening.groups()
+        # The space after ">" is optional, even when the opening marker had none.
+        width = max(len(indent), 1 if quote else 0)
+        prefix = re.compile(rf"^(?:[ \t]*>){{{quote.count('>')}}}[ \t]{{0,{width}}}")
+        closing = re.compile(rf" {{0,3}}{fence[0]}{{{len(fence)},}}[ \t]*")
+        code = []
+        closed = False
+        while i < len(lines):
+            match = prefix.match(lines[i])
+            if not match:
+                break  # Revisit the first line outside the quote as Markdown.
+            body = lines[i][match.end() :]
+            i += 1
+            if closing.fullmatch(body):
+                closed = True
+                break
+            code.append(body)
+        if not closed:
+            if errors is not None:
+                errors.append(f"{file.relative_to(root).as_posix()}:{first}: 示例代码块未关闭")
+            continue
+        fields = info.split(maxsplit=1)
+        if errors is not None and fields and fields[0].lower() in {"py", "python"}:
+            rel = file.relative_to(root).as_posix()
+            try:
+                compile("\n".join(code), rel, "exec")
+            except SyntaxError as exc:
+                errors.append(f"{rel}:{first + (exc.lineno or 0)}: {exc.msg}")
+    return "\n".join(prose)
+
+
+def _heading_ids(markdown: str) -> set[str]:
+    ids = set()
+    for title in re.findall(r"^ {0,3}#{1,6}[ \t]+(.+)$", markdown, re.MULTILINE):
+        slug = re.sub(r"[^\w -]", "", title.strip().lower()).replace(" ", "-")
+        candidate = slug
+        suffix = 1
+        while candidate in ids:
+            candidate = f"{slug}-{suffix}"
+            suffix += 1
+        ids.add(candidate)
+    return ids
+
+
+def check_standards(root: Path | None = None) -> list[str]:
+    """Validate the local Markdown conventions used in standards without running embedded code."""
+    base = (root or ROOT).resolve()
+    folder = base / "docs" / "standards"
+    if not (folder / "README.md").is_file():
+        return ["缺少开发规范索引 docs/standards/README.md"]
+    errors = []
+    prose = {}
+    for file in sorted(folder.rglob("*.md")):
+        rel = file.relative_to(base).as_posix()
+        if not file.resolve().is_relative_to(folder):
+            errors.append(f"规范文件越界：{rel}")
+            continue
+        prose[file] = _markdown_prose(file, base, errors)
+
+    # Inline code contributes visible text to headings, but its contents are not links.
+    headings = {file: _heading_ids(text) for file, text in prose.items()}
+    for file, text in prose.items():
+        text = INLINE_CODE_RE.sub("", text)
+        targets, _ = _scan_markdown_links(text)
+        targets.extend(match[2] or match[3] for match in MD_REF_DEF_RE.finditer(text))
+        for url in targets:
+            if url.startswith(("https://", "http://", "mailto:")):
+                continue
+            path, _, anchor = url.partition("#")
+            target = (file.parent / unquote(path.split("?")[0])).resolve() if path else file
+            label = f"{file.relative_to(base).as_posix()} → {url}"
+            if not target.is_relative_to(base) or not target.is_file():
+                errors.append(f"规范链接越界或不存在：{label}")
+            elif anchor and target.suffix == ".md":
+                if target not in headings:
+                    headings[target] = _heading_ids(_markdown_prose(target, base))
+                if unquote(anchor) not in headings[target]:
+                    errors.append(f"规范章节不存在：{label}")
+            elif target.suffix == ".svg":
+                try:
+                    if ET.parse(target).getroot().tag != "{http://www.w3.org/2000/svg}svg":
+                        errors.append(f"非 SVG 图例：{label}")
+                except ET.ParseError as exc:
+                    errors.append(f"图例解析失败：{label} ({exc})")
+    return errors
+
+
 def check_repo_hygiene(root: Path | None = None) -> int:
-    """Run stdlib-only lockfile and AGENTS.md hygiene checks (used by CI changes & static gate)."""
+    """Run dependency-free repository checks for CI and local development."""
     print("Competing lockfile check: repo", flush=True)
     lockfile_errors = check_competing_lockfiles(root)
     if lockfile_errors:
@@ -392,6 +537,15 @@ def check_repo_hygiene(root: Path | None = None) -> int:
     agents_errors = check_agents_doc(root)
     if agents_errors:
         for error in agents_errors:
+            print(error, file=sys.stderr, flush=True)
+        return 1
+    print("Standards links, figures and Python snippets", flush=True)
+    errors = check_standards(root)
+    for ref in dict.fromkeys(("HEAD", os.environ.get("MMOS_MIGRATION_BASE", "HEAD"))):
+        print("Migration baseline:", ref, flush=True)
+        errors.extend(check_migration_history(root, ref))
+    if errors:
+        for error in errors:
             print(error, file=sys.stderr, flush=True)
         return 1
     return 0

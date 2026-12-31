@@ -2,6 +2,8 @@
 
 Django 5.2 LTS 模块化单体，是 ERP 业务规则、事务和数据的唯一权威源。
 
+开发前查阅 [后端开发规范](../../docs/standards/backend/development.md)，按 [后端清单](../../docs/standards/backend/checklist.md) 验收。涉及模型或历史数据时，同时核对 [数据库开发](../../docs/standards/database/development.md) 和 [迁移与恢复](../../docs/standards/database/migration.md)。
+
 ## 约定
 
 - HTTP：Django Ninja，统一挂载在 `/api/v1/`，OpenAPI 文档位于 `/api/v1/docs`。
@@ -17,7 +19,7 @@ Django 5.2 LTS 模块化单体，是 ERP 业务规则、事务和数据的唯一
 
 业务字段未确认前，模块只保留结构与职责说明。`iam.User` 作为技术性自定义用户模型会在第一次迁移中建立，以避免上线后再切换 Django 用户模型。
 
-已追加 IAM 技术授权、飞书绑定、一次性 OAuth 尝试和安全事件表；没有新增 HR、标注项目和薪资业务模型。
+已追加 IAM 技术授权、飞书绑定、一次性 OAuth 尝试和安全事件表。
 使用 `python manage.py provision_sso_access --help` 查看可信运维开通命令。
 飞书默认关闭，配置与联调见根目录 `docs/runbooks/feishu-sso.md`。
 

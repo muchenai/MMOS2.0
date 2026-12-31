@@ -24,15 +24,21 @@ class StaticChecksTests(unittest.TestCase):
             calls.append((command, kwargs))
             return subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
 
-        with patch.object(MODULE.subprocess, "run", side_effect=run):
+        with (
+            patch.dict(MODULE.os.environ, MMOS_MIGRATION_BASE="HEAD"),
+            patch.object(MODULE.subprocess, "run", side_effect=run),
+        ):
             self.assertEqual(MODULE.main(), 0)
         ruff_calls = [
             item for item in calls if item[0][:3] == [MODULE.sys.executable, "-m", "ruff"]
         ]
         git_calls = [item for item in calls if item[0][:1] == ["git"]]
         self.assertEqual(len(ruff_calls), 6)
-        self.assertEqual(len(git_calls), 1)
-        self.assertEqual(len(calls), 7)
+        self.assertEqual(len(git_calls), 3)
+        self.assertEqual(len(calls), 9)
+        self.assertIn("ls-files", git_calls[0][0])
+        self.assertIn("--cached", git_calls[1][0])
+        self.assertNotIn("--cached", git_calls[2][0])
         self.assertEqual(ruff_calls[0][1]["cwd"], MODULE.ROOT / "apps/erp-server")
         self.assertEqual(ruff_calls[0][0][-1], ".")
         self.assertIn("scripts/tests", ruff_calls[2][0])
@@ -103,6 +109,172 @@ class StaticChecksTests(unittest.TestCase):
 def write(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+class MigrationHistoryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.file = self.root / "apps/erp-server/src/modules/hr/migrations/0099_existing.py"
+        self.git("init", "-q")
+        self.git("config", "core.autocrlf", "true")
+        write(self.file, "value = 1\n")
+        self.git("add", ".")
+        self.base = self.git("write-tree")
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", *args], cwd=self.root, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    def check(self):
+        return MODULE.check_migration_history(self.root, self.base)
+
+    def test_allows_new_files_and_normal_checkout_line_endings(self):
+        self.file.write_bytes(b"value = 1\r\n")
+        write(self.file.with_name("0100_new.py"), "new = True\n")
+        self.git("add", ".")
+        self.assertEqual(self.check(), [])
+
+    def test_only_line_endings_are_ignored_without_git_conversion(self):
+        self.git("config", "core.autocrlf", "false")
+        self.file.write_bytes(b"value = 1\r\n")
+        self.assertEqual(self.check(), [])
+        self.git("add", ".")
+        self.assertEqual(self.check(), [])
+        self.file.write_bytes(b"value = 2\r\n")
+        self.assertIn(self.file.name, str(self.check()))
+
+    def test_includes_migration_helpers_and_deleted_empty_files(self):
+        helper = self.file.with_name("_backfill.py")
+        init = self.file.with_name("__init__.py")
+        write(helper, "flag = True\n")
+        write(init, "")
+        self.git("add", ".")
+        self.base = self.git("write-tree")
+        write(helper, "flag = False\n")
+        init.unlink()
+        errors = self.check()
+        self.assertIn(helper.name, str(errors))
+        self.assertIn(init.name, str(errors))
+
+    def test_detects_unstaged_edit_and_staged_change_hidden_by_worktree(self):
+        write(self.file, "value = 2\n")
+        self.assertIn(self.file.name, str(self.check()))
+        self.git("add", ".")
+        write(self.file, "value = 1\n")
+        self.assertIn(self.file.name, str(self.check()))
+
+    def test_delete_or_rename_is_not_an_addition(self):
+        self.file.rename(self.file.with_name("0100_renamed.py"))
+        self.assertIn(self.file.name, str(self.check()))
+        self.git("add", "-A")
+        self.assertIn(self.file.name, str(self.check()))
+
+    def test_unknown_base_fails_closed(self):
+        self.assertTrue(MODULE.check_migration_history(self.root, "missing-base"))
+
+    def test_release_baseline_does_not_replace_head(self):
+        with (
+            patch.dict(MODULE.os.environ, MMOS_MIGRATION_BASE=self.base),
+            patch.object(MODULE, "check_migration_history", return_value=[]) as check,
+        ):
+            self.assertEqual(MODULE.check_repo_hygiene(), 0)
+        self.assertEqual([call.args[1] for call in check.call_args_list], ["HEAD", self.base])
+
+
+class StandardsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.docs = self.root / "docs" / "standards"
+        self.index = self.docs / "README.md"
+        write(self.index, "[规范](frontend/ui.md#1-日期金额)\n")
+        write(self.docs / "frontend/ui.md", "## 1 日期、金额\n")
+
+    def test_links_headings_svgs_and_code(self):
+        write(self.docs / "ok.svg", '<svg xmlns="http://www.w3.org/2000/svg"/>')
+        content = self.index.read_text(encoding="utf-8")
+        write(self.index, content + "![例](ok.svg)\n```python\ns = '[x](not-a-link)'\n```\n")
+        self.assertEqual(MODULE.check_standards(self.root), [])
+        write(self.docs / "frontend/ui.md", "## 改名\n")
+        self.assertIn("#1-日期金额", str(MODULE.check_standards(self.root)))
+
+    def test_rejects_missing_file_invalid_image_and_path_outside_repo(self):
+        write(self.docs / "bad.svg", "<svg")
+        write(self.index, "![例](bad.svg)\n[B](missing.md)\n[C](../../../not-in-repo.md)\n")
+        errors = MODULE.check_standards(self.root)
+        for target in ("bad.svg", "missing.md", "not-in-repo.md"):
+            self.assertIn(target, str(errors))
+
+    def test_bad_python_and_open_fence_fail(self):
+        for example in ("def broken(:\n```", "x = 1"):
+            write(self.index, "```python\n" + example)
+            self.assertTrue(MODULE.check_standards(self.root))
+
+    def test_heading_text_is_preserved_but_code_is_not_scanned_for_links(self):
+        content = "## 执行 `pnpm verify`\n\n`[示例](missing.md)`\n"
+        write(self.docs / "frontend/ui.md", content)
+        write(
+            self.index,
+            content + "[本页](#执行-pnpm-verify)\n[指南](frontend/ui.md#执行-pnpm-verify)",
+        )
+        self.assertEqual(MODULE.check_standards(self.root), [])
+        write(self.index, content + "[错链](#执行)")
+        self.assertIn("#执行", str(MODULE.check_standards(self.root)))
+
+    def test_external_headings_skip_fenced_comments_and_preserve_inline_code(self):
+        write(
+            self.docs.parent / "guide.md",
+            "~~~python\n# phantom\n# 执行 pnpm verify\n~~~\n## 执行 `pnpm verify`\n",
+        )
+        write(self.index, "[运行](../guide.md#执行-pnpm-verify)\n[错误](../guide.md#phantom)")
+        errors = MODULE.check_standards(self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("#phantom", errors[0])
+
+    def test_python_info_and_nested_examples_preserve_line_numbers(self):
+        for info, prefix in [
+            ("Python", ""),
+            ("python title=example.py", ""),
+            ("PY title=quote.py", "> "),
+            ("py", "    "),
+        ]:
+            with self.subTest(info=info, prefix=prefix):
+                write(
+                    self.index,
+                    f"1. 示例\n\n{prefix}~~~{info}\n{prefix}value = 1\n{prefix}if x\n{prefix}~~~\n",
+                )
+                errors = MODULE.check_standards(self.root)
+                self.assertEqual(len(errors), 1)
+                self.assertIn("README.md:5:", errors[0])
+
+    def test_nested_examples_keep_relative_indentation_and_ignore_literal_fences(self):
+        write(
+            self.index,
+            "> ```Python\n> if True:\n>     value = 1\n> ```\n"
+            "1. Example\n\n    ~~~py\n    if True:\n        value = 1\n    ~~~\n"
+            "````md\n> ```python\n> if x\n> ```\n````\n",
+        )
+        self.assertEqual(MODULE.check_standards(self.root), [])
+
+    def test_quote_end_cannot_hide_later_headings_or_examples(self):
+        text = "> ~~~md\n> text\n\n## Next\n\n~~~python\nif x\n~~~\n"
+        write(self.docs.parent / "guide.md", text)
+        write(self.index, text + "[标题](../guide.md#next)\n[本页](#next)\n")
+        errors = MODULE.check_standards(self.root)
+        self.assertEqual(len(errors), 2)
+        self.assertIn("README.md:1: 示例代码块未关闭", errors[0])
+        self.assertIn("README.md:7:", errors[1])
+
+    def test_quote_marker_can_have_an_optional_space(self):
+        write(self.index, ">~~~Python\n> value = 1\n> ~~~\n")
+        self.assertEqual(MODULE.check_standards(self.root), [])
+
+    def test_repository_standards_pass(self):
+        self.assertEqual(MODULE.check_standards(), [])
 
 
 class LegacyRetirementRatchetTests(unittest.TestCase):
@@ -402,6 +574,8 @@ class AgentsDocGateTests(unittest.TestCase):
         workflow = (MODULE.ROOT / ".github/workflows/baseline.yml").read_text(encoding="utf-8")
         changes_section = workflow.split("frontend-static:", 1)[0]
         self.assertIn("scripts/static_checks.py --repo-hygiene-only", changes_section)
+        self.assertIn('echo "MMOS_MIGRATION_BASE=HEAD^1" >> "$GITHUB_ENV"', changes_section)
+        self.assertIn('echo "MMOS_MIGRATION_BASE=$BEFORE" >> "$GITHUB_ENV"', changes_section)
 
     def test_agents_doc_failure_fails_static_gate(self):
         missing = f"{self.DOCS}/missing.md"

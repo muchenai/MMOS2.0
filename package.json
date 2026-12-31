@@ -11,6 +11,7 @@
     "lint": "pnpm -r --if-present lint",
     "build:web": "pnpm --filter @mmos/web-admin build",
     "test:web": "pnpm --filter @mmos/web-admin test",
+    "test:web:verified": "pnpm test:web --reporter=default --reporter=./build/requiredTests.ts",
     "test:web:changed": "pnpm --filter @mmos/web-admin test:changed",
     "test:web:profile": "pnpm --filter @mmos/web-admin test:profile",
     "test:gate": "uv run --project apps/erp-server python scripts/test-gate.py",
@@ -24,14 +25,15 @@
     "openapi:export": "cd apps/erp-server && uv run python scripts/export_openapi.py --output ../../contracts/openapi/schema.json --cli-output ../../contracts/cli/manifest.json",
     "api-client:generate": "pnpm openapi:export && pnpm --filter @mmos/api-client generate",
     "contracts:check": "node scripts/check-contracts.mjs",
-    "verify:frontend": "pnpm lint && pnpm typecheck && pnpm test:web && pnpm build:web",
+    "verify:frontend": "pnpm lint && pnpm typecheck && pnpm test:web:verified && pnpm build:web",
     "verify:backend": "pnpm verify:python-static && pnpm test:backend:preflight && cd apps/erp-server && uv run python manage.py check && uv run python manage.py makemigrations --check --dry-run && uv run pytest --durations=30",
     "verify": "pnpm verify:static && pnpm verify:test-tools && pnpm verify:frontend && pnpm verify:backend && pnpm contracts:check && docker compose -f deploy/compose/compose.yaml config --quiet && pnpm test:e2e && pnpm test:e2e:project",
     "typecheck": "pnpm -r --if-present typecheck",
     "build": "pnpm -r --if-present build",
     "test": "pnpm -r --if-present test",
     "verify:python-static": "uv run --locked --project apps/erp-server python scripts/static_checks.py",
-    "verify:static": "pnpm verify:python-static && pnpm lint",
-    "verify:test-tools": "uv run --locked --project apps/erp-server python -m unittest discover -s scripts/tests -v"
+    "verify:standards": "uv run --no-project python scripts/static_checks.py --repo-hygiene-only && node scripts/check-ui-examples.mjs",
+    "verify:static": "pnpm verify:python-static && node scripts/check-ui-examples.mjs && pnpm lint",
+    "verify:test-tools": "uv run --locked --project apps/erp-server python -m unittest discover -s scripts/tests -v && node --test scripts/tests/check-ui-examples.test.mjs"
   }
 }

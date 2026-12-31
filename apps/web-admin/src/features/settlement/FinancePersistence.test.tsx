@@ -446,11 +446,19 @@ it("persists PositionCostsPage mode, list search and CostGradeRates month across
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: "历史岗位标准" }));
+  const historyMonth = await screen.findByLabelText("适用月份");
+  expect(historyMonth).toHaveValue("2026-11");
+  fireEvent.focus(historyMonth);
+  fireEvent.click(historyMonth);
+  fillDateInput(historyMonth, "2026-12");
+  await waitFor(() => expect(historyMonth).toHaveValue("2026-11"));
   fireEvent.change(await screen.findByLabelText("搜索岗位"), { target: { value: "标注员" } });
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith(
       "/api/v1/payroll/position-costs",
-      expect.objectContaining({ params: { query: expect.objectContaining({ search: "标注员" }) } }),
+      expect.objectContaining({
+        params: { query: expect.objectContaining({ month: "2026-11", search: "标注员" }) },
+      }),
     ),
   );
   first.unmount();
@@ -464,6 +472,7 @@ it("persists PositionCostsPage mode, list search and CostGradeRates month across
   );
   expect(await screen.findByLabelText("搜索岗位")).toHaveValue("标注员");
   fireEvent.click(screen.getByRole("button", { name: "返回成本级别" }));
+  await waitFor(() => expect(screen.getByLabelText("适用月份")).toHaveValue("2027-02"));
   await waitFor(() =>
     expect(get).toHaveBeenLastCalledWith(
       standardsEndpoint,

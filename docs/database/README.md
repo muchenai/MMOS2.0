@@ -1,5 +1,5 @@
-# Database Design Status
+# 数据库历史设计资料
 
-本目录现有101表设计是范围收敛前的历史草案，包含当前不建设的CRM、合同、开票、应收、回款、完整考勤等内容。
+> 本目录的 101 表设计及评审清单已被 2026-09-03 的范围收敛决策替代，仅供追溯。现行要求见 [数据库开发规范](../standards/database/development.md)、[迁移与恢复规范](../standards/database/migration.md) 和 [数据库变更检查清单](../standards/database/checklist.md)。
 
-在员工、人事异动、标注项目、薪资和固定审批的字段口径确认前，不得依据这些草案创建Django Model或Migration。当前业务范围以[`docs/domain/scope.md`](../domain/scope.md)为准；后续按已确认实体逐模块重建数据库设计。
+旧稿中的业务范围和表数量反映当时的设计。请结合 [范围收敛记录](../domain/scope.md)、后续已确认需求、目标版本模型和完整迁移图核对。不得直接据此创建模型、迁移或判定当前部署状态。

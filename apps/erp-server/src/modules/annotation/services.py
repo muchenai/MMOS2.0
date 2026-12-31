@@ -1,5 +1,14 @@
 """标注项目全流程的用例、事务、权限校验和跨模块公开服务。"""
 
+from modules.integration.services import (
+    CONTRACT_FIELDS,
+    download_contract_attachment,
+    part_time_settlement_attachment,
+    retry_contract_attachment,
+    retry_part_time_processing,
+    start_part_time_history_sync,
+)
+
 from .attendance_month_queries import project_member_attendance
 from .attendance_queries import effective_project_attendance
 from .cli import cli_operations as cli_operations
@@ -305,6 +314,12 @@ def profit_commission_sources(*, start, end_exclusive):
 
 
 __all__ = [
+    "CONTRACT_FIELDS",
+    "download_contract_attachment",
+    "part_time_settlement_attachment",
+    "retry_contract_attachment",
+    "retry_part_time_processing",
+    "start_part_time_history_sync",
     "profit_commission_sources",
     "external_people",
     "external_people_reconcile_capabilities",
