@@ -765,7 +765,7 @@ def cli_sensitive_preview(actor, command_id: str, params: dict, *, lock: bool = 
     if command_id == "org.work-location.update":
         require = operation_guard(actor)
         require("view_work_locations")
-        require("change_work_location")
+        require("edit_work_location")
         qs = WorkLocation.objects.filter(deleted_at__isnull=True)
         row = get_object_or_404(qs.select_for_update() if lock else qs, pk=canonical["location_id"])
         if "expected_version" in canonical and row.version != canonical["expected_version"]:
@@ -937,7 +937,7 @@ def cli_sensitive_authorize_plan(
     if command_id == "org.work-location.update":
         require = operation_guard(actor)
         require("view_work_locations")
-        require("change_work_location")
+        require("edit_work_location")
         return {"location_id": params["location_id"]}
     if command_id == "org.calendar.batch-save":
         _require_manager(actor)
