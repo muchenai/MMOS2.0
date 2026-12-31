@@ -57,6 +57,8 @@ from .candidate_sample_schemas import (
     MaterialReviewPage,
     OnboardingAnomalyView,
     OnboardingHandoffView,
+    OnboardingMaterialDeleteIn,
+    OnboardingMaterialDeleteOut,
     OnboardingMaterialSensitiveRevealOut,
     OnboardingPreparation,
     OnboardingPreparationInput,
@@ -169,6 +171,13 @@ class MaterialSubmissionsInput(StrictSchema):
 
 class IntakeIdInput(StrictSchema):
     intake_id: PositiveId
+
+
+OnboardingMaterialDeleteCliInput = strict_input_from(
+    "OnboardingMaterialDeleteCliInput",
+    OnboardingMaterialDeleteIn,
+    extra_fields={"intake_id": (PositiveId, ...)},
+)
 
 
 class IntakeHistoryInput(StrictSchema):
@@ -519,6 +528,16 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="受控查看入职材料证件号与银行卡号明文（敏感）",
+    ),
+    write_spec(
+        "hr.onboarding-material.delete",
+        "hr:onboarding-material:write",
+        OnboardingMaterialDeleteCliInput,
+        OnboardingMaterialDeleteOut,
+        f"POST {_PREFIX}onboarding-materials/{{intake_id}}/delete",
+        domain="hr",
+        group="hr",
+        title_zh="删除未关联入职清单和人员档案的孤立入职资料",
     ),
     read_spec(
         "hr.onboarding-material.contact-corrections.list",
@@ -1450,6 +1469,15 @@ def handle_write(actor, command_id: str, params: dict):
     if command_id == "hr.onboarding-material.retry-match-result":
         out = services.retry_material_match_result(actor, params["intake_id"])
         return {"intake_id": params["intake_id"], "snapshot": to_json_safe(out)}, out
+    if command_id == "hr.onboarding-material.delete":
+        out = services.delete_unlinked_onboarding_material(
+            actor, params["intake_id"], reason=params["reason"]
+        )
+        return {
+            "intake_id": out["intake_id"],
+            "receipt_deleted": bool(out["receipt_deleted"]),
+            "offer_source_deleted": bool(out["offer_source_deleted"]),
+        }, out
     if command_id == "hr.onboarding-material.contact-corrections.create":
         body = {k: v for k, v in params.items() if k != "intake_id"}
         out = services.correct_material_contacts(
@@ -1501,6 +1529,13 @@ def handle_write_result(actor, command_id: str, reference: dict):
     if command_id == "hr.onboarding-material.retry-match-result":
         services.submitted_material_detail(actor, reference["intake_id"])
         return reference["snapshot"]
+    if command_id == "hr.onboarding-material.delete":
+        return {
+            "deleted": True,
+            "intake_id": reference["intake_id"],
+            "receipt_deleted": bool(reference.get("receipt_deleted")),
+            "offer_source_deleted": bool(reference.get("offer_source_deleted")),
+        }
     if command_id in {
         "hr.onboarding-material.contact-corrections.create",
         "hr.onboarding-material.education-corrections.create",

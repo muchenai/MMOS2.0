@@ -142,6 +142,8 @@ class LocalOnboardingContractRow(LocalContractResult):
     signed_at: datetime | None = None
     archive_status: Literal["pending", "archived", "needs_review"] | None = None
     can_view_original: bool = False
+    is_revoked: bool = False
+    can_cancel_signing: bool = False
 
 
 class LocalContractLaunchInput(Schema):
@@ -656,11 +658,23 @@ class MaterialReviewRow(Schema):
     match_status: Literal["PENDING", "REVIEW", "MATCHED"]
     match_issue: str
     has_registered_binding: bool = False
+    can_delete: bool = False
     material_check: OnboardingMaterialCheck | None = None
     name: str | None = None
     phone: str | None = None
     employee_no: str | None = None
     enterprise_account_linked: bool | None = None
+
+
+class OnboardingMaterialDeleteIn(StrictSchema):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class OnboardingMaterialDeleteOut(Schema):
+    deleted: bool = True
+    intake_id: int
+    receipt_deleted: bool = False
+    offer_source_deleted: bool = False
 
 
 class MaterialMatchResult(Schema):

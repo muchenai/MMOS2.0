@@ -115,6 +115,14 @@ export const certificatesApi = {
       }),
     ),
 
+  deleteTemplate: (template_id: number, reason: string) =>
+    result(
+      erpApi.POST('/api/v1/hr/certificate-templates/{template_id}/delete', {
+        params: { path: { template_id } },
+        body: { reason },
+      }),
+    ),
+
   uploadVersion: (template_id: number, formData: FormData, signal?: AbortSignal) =>
     result(
       erpApi.POST('/api/v1/hr/certificate-templates/{template_id}/versions', {

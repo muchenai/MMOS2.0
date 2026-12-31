@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CopyOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Pagination, Popover, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Input, Modal, Pagination, Popover, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { EntityListPage, FilterPanel } from "@mmos/ui";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
@@ -323,12 +323,42 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
   page: number;
   onPageChange: (nextPage: number) => void;
 }) {
+  const { message } = App.useApp();
   const [selected, setSelected] = useState<number>();
+  const [deleteTarget, setDeleteTarget] = useState<Schema["MaterialReviewRow"] | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const deleteMut = useMutation();
   const retry = useMaterialRematch(state.reload, state.deny);
   const items = state.data?.items ?? [];
   const feedback = retry.feedback;
   const notice = feedback && <Alert type={feedback.type} showIcon role="status"
     title={`资料 #${feedback.id} · ${feedback.text}`} />;
+
+  function openDeleteModal(row: Schema["MaterialReviewRow"]) {
+    deleteMut.reset();
+    setDeleteReason("");
+    setDeleteTarget(row);
+  }
+
+  function closeDeleteModal() {
+    if (deleteMut.pending) return;
+    deleteMut.reset();
+    setDeleteReason("");
+    setDeleteTarget(null);
+  }
+
+  async function handleConfirmDelete() {
+    if (!deleteTarget || !deleteReason.trim()) return;
+    await deleteMut.run(
+      () => hrApi.deleteOnboardingMaterial(deleteTarget.id, deleteReason.trim()),
+      () => {
+        message.success("已删除该条未关联入职资料");
+        setDeleteReason("");
+        setDeleteTarget(null);
+        state.reload();
+      },
+    );
+  }
 
   if (state.error) return <>
     {notice}
@@ -389,13 +419,46 @@ function MaterialReviewRows({ state, status, page, onPageChange }: {
             );
           },
         },
-        { title: "操作", width: 140, fixed: "right", render: (_, row) => <Space size={4} wrap>
+        { title: "操作", width: 196, fixed: "right", render: (_, row) => <Space size={4} wrap>
           <Button type="link" style={{ paddingInline: 4 }} onClick={() => setSelected(row.id)}>查看资料</Button>
           {row.match_status !== "MATCHED" && <Button type="link" style={{ paddingInline: 4 }} loading={retry.pending.has(row.id)}
             onClick={() => { void retry.run(row); }}>{retry.pending.has(row.id) ? "核对中" : "重新核对关联"}</Button>}
+          {row.can_delete && (
+            <Button type="link" danger style={{ paddingInline: 4 }} onClick={() => openDeleteModal(row)}>删除</Button>
+          )}
         </Space> },
       ]} />
     <Pagination current={page} pageSize={pageSize} showSizeChanger={false} showTotal={total => `共 ${total} 条`} total={state.data?.count ?? 0} onChange={onPageChange} />
     {selected !== undefined && <SubmittedMaterialDialog intakeId={selected} onSaved={state.reload} close={() => setSelected(undefined)} />}
+    <Modal
+      open={Boolean(deleteTarget)}
+      destroyOnHidden
+      title="删除未关联入职资料"
+      okText="确认删除"
+      cancelText="取消"
+      okButtonProps={{ danger: true, disabled: !deleteReason.trim() }}
+      confirmLoading={deleteMut.pending}
+      onCancel={closeDeleteModal}
+      onOk={() => void handleConfirmDelete()}
+    >
+      <Space orientation="vertical" style={{ width: "100%" }}>
+        <Alert
+          type="warning"
+          showIcon
+          title="仅可删除未关联入职清单且未绑定人员档案的孤立提交记录，删除后不可恢复"
+          description={deleteTarget ? `记录 #${deleteTarget.id}（${deleteTarget.name || "待核对"}）` : undefined}
+        />
+        {deleteMut.error && <Alert type="error" showIcon title={deleteMut.error.message} />}
+        <label htmlFor="delete-material-reason">删除原因（必填）</label>
+        <Input.TextArea
+          id="delete-material-reason"
+          rows={3}
+          maxLength={500}
+          placeholder="请填写删除原因（如测试误提交、重复孤立记录等）"
+          value={deleteReason}
+          onChange={event => setDeleteReason(event.target.value)}
+        />
+      </Space>
+    </Modal>
   </>;
 }

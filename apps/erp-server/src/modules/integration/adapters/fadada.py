@@ -186,6 +186,11 @@ class FadadaClient:
 
         return self._post("/sign-task/create", token, payload)
 
+    def cancel_task(self, token: str, payload: dict) -> dict:
+        """Cancel an in-progress signing task via FASC v5.1 /sign-task/cancel."""
+
+        return self._post("/sign-task/cancel", token, payload)
+
     def upload_file(
         self,
         upload_url: str,

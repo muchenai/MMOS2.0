@@ -1275,11 +1275,13 @@ BUSINESS_FIELDS["school_document"] = {
 }
 BUSINESS_ACTIONS.update(
     {
+        "onboarding.material_deleted",
         "contract_template.created",
         "contract_template.version_uploaded",
         "contract_template.updated",
         "contract_template.published",
         "contract_template.disabled",
+        "contract_template.deleted",
         "contract_dispatch_rule.created",
         "contract_dispatch_rule.updated",
         "contract_dispatch_rule.toggled",
@@ -1302,6 +1304,7 @@ BUSINESS_ACTIONS.update(
         "employment_contract.word_pdf_archived",
         "employment_contract.external_fadada_claimed",
         "employment_contract.signing_url_fetched",
+        "employment_contract.signing_task_cancelled",
         "employment_contract.superseded_by_replacement",
         "employment_contract.terminated_by_agreement",
         "employment_contract.social_security_confirmation_created",
@@ -1312,6 +1315,7 @@ BUSINESS_ACTIONS.update(
         "certificate_template.updated",
         "certificate_template.published",
         "certificate_template.disabled",
+        "certificate_template.deleted",
         "certificate_application.created",
         "certificate_dispatch_batch.created",
         "certificate_record.resignation_auto_queued",
@@ -1327,6 +1331,14 @@ BUSINESS_ACTIONS.update(
         "company_calendar.statutory_paid_saved",
     }
 )
+BUSINESS_FIELDS["onboarding_material_intake"] |= {"intake_id"}
+BUSINESS_FIELDS["contract_template"] |= {"deleted"}
+BUSINESS_FIELDS["certificate_template"] |= {"name", "deleted"}
+BUSINESS_FIELDS["employment_contract"] |= {
+    "state",
+    "provider_task_id",
+    "already_revoked_remotely",
+}
 BUSINESS_FIELDS["company_calendar"] |= {
     "month",
     "paid_dates",
@@ -1457,6 +1469,21 @@ def business_operations_for_object(*, actor, object_type, object_id):
         raise PermissionDenied
     return BusinessOperation.objects.filter(object_type=object_type, object_id=object_id).order_by(
         "id"
+    )
+
+
+def objects_with_business_actions(*, object_type: str, object_ids, actions) -> set[str]:
+    """Return object_id strings that have any recorded business operation in ``actions``."""
+    ids = [str(item) for item in object_ids if item is not None]
+    action_list = [str(item) for item in actions if item]
+    if not ids or not action_list:
+        return set()
+    return set(
+        BusinessOperation.objects.filter(
+            object_type=object_type,
+            object_id__in=ids,
+            action__in=action_list,
+        ).values_list("object_id", flat=True)
     )
 
 

@@ -35,6 +35,8 @@ from .certificate_schemas import (
     CertificateDispatchTemplateOptionsOut,
     CertificateRecordListOut,
     CertificateRecordOut,
+    CertificateTemplateDeleteIn,
+    CertificateTemplateDeleteOut,
     CertificateTemplateDetailOut,
     CertificateTemplateListOut,
     CertificateTemplatePreviewIn,
@@ -101,6 +103,12 @@ class CertificateTemplateCreateCliInput(StrictSchema):
 CertificateTemplateUpdateCliInput = strict_input_from(
     "CertificateTemplateUpdateCliInput",
     CertificateTemplateUpdateIn,
+    extra_fields={"template_id": (PositiveId, ...)},
+)
+
+CertificateTemplateDeleteCliInput = strict_input_from(
+    "CertificateTemplateDeleteCliInput",
+    CertificateTemplateDeleteIn,
     extra_fields={"template_id": (PositiveId, ...)},
 )
 
@@ -313,6 +321,16 @@ SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="更新证明模板字段映射、底板绑定或发布停用",
+    ),
+    write_spec(
+        "hr.certificate-templates.delete",
+        "hr:certificate-template:manage",
+        CertificateTemplateDeleteCliInput,
+        CertificateTemplateDeleteOut,
+        f"POST {_PREFIX}certificate-templates/{{template_id}}/delete",
+        domain="hr",
+        group="hr",
+        title_zh="删除从未发布且无引用的证明模板草稿",
     ),
     OperationSpec(
         "hr.certificate-templates.versions.upload",
@@ -792,6 +810,15 @@ def handle_write(actor, command_id: str, params: dict):
         body = {k: v for k, v in params.items() if k != "template_id"}
         out = services.update_certificate_template(actor, params["template_id"], body)
         return {"template_id": out["template"]["id"]}, out
+    if command_id == "hr.certificate-templates.delete":
+        out = services.delete_certificate_template_draft(
+            actor, params["template_id"], reason=params["reason"]
+        )
+        return {
+            "template_id": out["template_id"],
+            "code": out["code"],
+            "name": out["name"],
+        }, out
     if command_id == "hr.certificate-applications.create":
         out = services.create_certificate_application(actor, params)
         return {"application_id": out["id"]}, out
@@ -837,6 +864,13 @@ def handle_write_result(actor, command_id: str, reference: dict):
         raise ValueError(f"Baseplate not found during replay: {reference['baseplate_id']}")
     if command_id == "hr.certificate-templates.update":
         return services.get_certificate_template_detail(actor, reference["template_id"])
+    if command_id == "hr.certificate-templates.delete":
+        return {
+            "deleted": True,
+            "template_id": reference["template_id"],
+            "code": str(reference.get("code") or ""),
+            "name": str(reference.get("name") or ""),
+        }
     if command_id == "hr.certificate-applications.create":
         from django.core.exceptions import PermissionDenied
 

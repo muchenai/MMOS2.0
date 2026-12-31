@@ -2157,6 +2157,9 @@ from .use_cases.fadada_word_pdf import (  # noqa: E402
     FadadaWordPdfError as FadadaWordPdfError,
 )
 from .use_cases.fadada_word_pdf import (  # noqa: E402
+    fadada_cancel_sign_task as fadada_cancel_sign_task,
+)
+from .use_cases.fadada_word_pdf import (  # noqa: E402
     fadada_create_word_pdf_sign_task as fadada_create_word_pdf_sign_task,
 )
 from .use_cases.fadada_word_pdf import (  # noqa: E402
@@ -2182,6 +2185,7 @@ __all__ += [
     "fadada_upload_and_query_keywords",
     "fadada_create_word_pdf_sign_task",
     "fadada_get_task_detail",
+    "fadada_cancel_sign_task",
     "fadada_get_signing_url",
     "fadada_download_signed_pdf",
     "notify_contract_needs_review",

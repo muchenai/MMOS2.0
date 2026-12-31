@@ -24,6 +24,8 @@ from .contract_dispatch_schemas import (
     ContractBatchTemplateOptionsOut,
     ContractDispatchBatchDetailOut,
     ContractDispatchBatchListOut,
+    ContractSigningCancelIn,
+    ContractSigningCancelOut,
     ContractSigningUrlOut,
     ExternalFadadaClaimIn,
     ExternalFadadaClaimOut,
@@ -68,6 +70,13 @@ class ContractBatchDetailInput(StrictSchema):
 
 class ContractSigningUrlInput(StrictSchema):
     contract_id: PositiveId
+
+
+ContractSigningCancelCliInput = strict_input_from(
+    "ContractSigningCancelCliInput",
+    ContractSigningCancelIn,
+    extra_fields={"contract_id": (PositiveId, ...)},
+)
 
 
 class ContractBatchItemActionInput(StrictSchema):
@@ -203,6 +212,16 @@ SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="获取在途法大大合同员工 H5 催签链接",
     ),
+    write_spec(
+        "hr.contracts.cancel",
+        "hr:contract-batch:dispatch",
+        ContractSigningCancelCliInput,
+        ContractSigningCancelOut,
+        f"POST {_PREFIX}contracts/{{contract_id}}/cancel",
+        domain="hr",
+        group="hr",
+        title_zh="一键撤销在途法大大合同签署任务",
+    ),
     read_spec(
         "hr.contract-batches.resolve-people",
         "hr:contract-batch:read",
@@ -287,6 +306,15 @@ def handle_write(actor, command_id: str, params: dict):
         out = services.get_contract_signing_url(actor, params["contract_id"])
         # Never persist ephemeral signing URLs in command execution receipts
         return {"contract_id": out["contract_id"]}, out
+    if command_id == "hr.contracts.cancel":
+        out = services.cancel_fadada_contract(actor, params["contract_id"], reason=params["reason"])
+        return {
+            "contract_id": out["contract_id"],
+            "task_id": out["task_id"],
+            "state": out["state"],
+            "provider_status": out["provider_status"],
+            "already_revoked_remotely": bool(out["already_revoked_remotely"]),
+        }, out
     raise ValueError(f"Unknown hr contract-batch write: {command_id}")
 
 
@@ -318,4 +346,12 @@ def handle_write_result(actor, command_id: str, reference: dict):
         }
     if command_id == "hr.contracts.signing-url":
         return services.get_contract_signing_url(actor, reference["contract_id"])
+    if command_id == "hr.contracts.cancel":
+        return {
+            "contract_id": reference["contract_id"],
+            "task_id": str(reference.get("task_id") or ""),
+            "state": str(reference.get("state") or "revoked"),
+            "provider_status": str(reference.get("provider_status") or "revoked"),
+            "already_revoked_remotely": bool(reference.get("already_revoked_remotely")),
+        }
     raise ValueError(f"Unknown hr contract-batch write result: {command_id}")

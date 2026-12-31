@@ -168,6 +168,7 @@ def _serialize_template(
     *,
     names: dict[int, str],
     version_count: int = 0,
+    can_delete: bool = False,
 ) -> dict[str, Any]:
     return {
         "id": tpl.pk,
@@ -184,6 +185,7 @@ def _serialize_template(
         "current_version_no": (tpl.current_version.version_no if tpl.current_version_id else None),
         "allow_manual_select": bool(tpl.allow_manual_select),
         "version_count": version_count,
+        "can_delete": bool(can_delete),
         "updated_by_name": (
             names.get(tpl.updated_by_id or tpl.created_by_id, "—")
             if (tpl.updated_by_id or tpl.created_by_id)
@@ -192,6 +194,53 @@ def _serialize_template(
         "created_at": tpl.created_at,
         "updated_at": tpl.updated_at,
     }
+
+
+def _certificate_template_blocked_delete_ids(templates: list[CertificateTemplate]) -> set[int]:
+    """Return template IDs blocked from delete (non-DRAFT, historical, or referenced)."""
+    blocked: set[int] = set()
+    draft_ids: list[int] = []
+    for tpl in templates:
+        if tpl.status != CertificateTemplate.Status.DRAFT:
+            blocked.add(tpl.pk)
+        else:
+            draft_ids.append(tpl.pk)
+    if not draft_ids:
+        return blocked
+
+    blocked.update(
+        CertificateDispatchBatch.objects.filter(template_id__in=draft_ids).values_list(
+            "template_id", flat=True
+        )
+    )
+    version_rows = list(
+        CertificateTemplateVersion.objects.filter(template_id__in=draft_ids).values_list(
+            "pk", "template_id"
+        )
+    )
+    if version_rows:
+        ver_to_tpl = {vid: tid for vid, tid in version_rows}
+        ver_ids = list(ver_to_tpl.keys())
+        for vid in CertificateDispatchBatch.objects.filter(
+            template_version_id__in=ver_ids
+        ).values_list("template_version_id", flat=True):
+            if vid in ver_to_tpl:
+                blocked.add(ver_to_tpl[vid])
+        for vid in CertificateRecord.objects.filter(template_version_id__in=ver_ids).values_list(
+            "template_version_id", flat=True
+        ):
+            if vid in ver_to_tpl:
+                blocked.add(ver_to_tpl[vid])
+
+    historical_ids = audit_services.objects_with_business_actions(
+        object_type="certificate_template",
+        object_ids=[str(tid) for tid in draft_ids],
+        actions=("certificate_template.published", "certificate_template.disabled"),
+    )
+    for raw_id in historical_ids:
+        with suppress(ValueError, TypeError):
+            blocked.add(int(raw_id))
+    return blocked
 
 
 # ---------------------------------------------------------------------------
@@ -475,12 +524,19 @@ def list_certificate_templates(
         r.updated_by_id or r.created_by_id for r in rows if (r.updated_by_id or r.created_by_id)
     }
     names = iam.user_display_names(uids)
+    blocked_delete_ids = _certificate_template_blocked_delete_ids(rows)
     return {
         "total": total,
         "offset": offset,
         "limit": limit,
         "items": [
-            _serialize_template(r, names=names, version_count=ver_counts.get(r.pk, 0)) for r in rows
+            _serialize_template(
+                r,
+                names=names,
+                version_count=ver_counts.get(r.pk, 0),
+                can_delete=r.pk not in blocked_delete_ids,
+            )
+            for r in rows
         ],
     }
 
@@ -540,8 +596,14 @@ def get_certificate_template_detail(actor, template_id: int) -> dict[str, Any]:
     )
     uids = {tpl.created_by_id, tpl.updated_by_id} | {v.created_by_id for v in versions}
     names = iam.user_display_names({uid for uid in uids if uid})
+    blocked_delete_ids = _certificate_template_blocked_delete_ids([tpl])
     return {
-        "template": _serialize_template(tpl, names=names, version_count=len(versions)),
+        "template": _serialize_template(
+            tpl,
+            names=names,
+            version_count=len(versions),
+            can_delete=tpl.pk not in blocked_delete_ids,
+        ),
         "versions": [_serialize_version(v, names) for v in versions],
     }
 
@@ -1096,6 +1158,94 @@ def update_certificate_template(
         )
 
     return get_certificate_template_detail(actor, template_id)
+
+
+def delete_certificate_template_draft(
+    actor,
+    template_id: int,
+    *,
+    reason: str,
+) -> dict[str, Any]:
+    """Delete a never-published, unreferenced DRAFT certificate template with audit."""
+    _require_manage_cert_templates(actor)
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise HttpError(422, "请填写删除原因")
+    if len(clean_reason) > 500:
+        raise HttpError(422, "删除原因不能超过 500 字")
+
+    paths_to_cleanup: list[str] = []
+    with transaction.atomic():
+        locked = (
+            CertificateTemplate.objects.select_for_update(of=("self",))
+            .filter(pk=template_id)
+            .first()
+        )
+        if locked is None:
+            raise HttpError(404, "证明模板不存在")
+        if locked.pk in _certificate_template_blocked_delete_ids([locked]):
+            raise HttpError(409, "已发布或已被引用的模板禁止删除，请改用停用")
+
+        version_paths = list(
+            CertificateTemplateVersion.objects.filter(template_id=locked.pk).values_list(
+                "source_file_path", flat=True
+            )
+        )
+        tpl_id = locked.pk
+        tpl_code = locked.code
+        tpl_name = locked.name
+        company_id = locked.company_id
+        cert_type = locked.certificate_type
+
+        if locked.current_version_id is not None:
+            locked.current_version = None
+            locked.save(update_fields=["current_version"])
+        CertificateTemplateVersion.objects.filter(template_id=tpl_id).delete()
+        locked.delete()
+
+        candidate_paths = [p for p in version_paths if isinstance(p, str) and p.strip()]
+        if candidate_paths:
+            still_referenced = set(
+                CertificateTemplateVersion.objects.filter(
+                    source_file_path__in=candidate_paths
+                ).values_list("source_file_path", flat=True)
+            )
+            paths_to_cleanup = [
+                p for p in dict.fromkeys(candidate_paths) if p not in still_referenced
+            ]
+
+        audit_services.record_business_operation(
+            actor=actor,
+            action="certificate_template.deleted",
+            object_type="certificate_template",
+            object_id=str(tpl_id),
+            before={
+                "code": tpl_code,
+                "name": tpl_name,
+                "company_id": company_id,
+                "certificate_type": cert_type,
+                "status": CertificateTemplate.Status.DRAFT,
+            },
+            after={"deleted": True},
+            reason=clean_reason,
+        )
+
+        if paths_to_cleanup:
+            unique_paths = list(paths_to_cleanup)
+
+            def _cleanup_storage_paths() -> None:
+                for path in unique_paths:
+                    with suppress(*STORAGE_IO_ERRORS):
+                        default_storage.delete(path)
+
+            transaction.on_commit(_cleanup_storage_paths)
+
+    return {
+        "deleted": True,
+        "template_id": tpl_id,
+        "code": tpl_code,
+        "name": tpl_name,
+    }
 
 
 def preview_certificate_template_version_pdf(

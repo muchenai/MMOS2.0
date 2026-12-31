@@ -68,12 +68,12 @@ def test_phase5_global_zero_uncovered_business_endpoint_coverage_and_invariants(
         "approval": 37,
         "organization": 32,
         "payroll": 206,
-        "hr": 210,
+        "hr": 214,
         "integration": 96,
         "iam": 17,
         "audit": 3,
     }
-    assert len(cmds) == 977
+    assert len(cmds) == 981
     assert by_id["attendance.project.member"]["scope"] == "attendance:read"
     assert by_id["attendance.project.member"]["risk"] == "read"
     assert by_id["requirement.attachment.ocr-extract"]["scope"] == "requirement:ocr"
