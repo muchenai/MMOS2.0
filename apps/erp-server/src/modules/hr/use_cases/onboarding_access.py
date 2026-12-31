@@ -156,6 +156,29 @@ def permits_material_review(actor):
     )
 
 
+_MATERIAL_MAINTENANCE_WRITE_PERMISSIONS = (
+    "hr.correct_onboarding_material_contacts",
+    "hr.correct_onboarding_material_education",
+    "hr.correct_onboarding_material_personal",
+    "hr.correct_onboarding_material_bank",
+    "hr.correct_onboarding_material_attachments",
+)
+
+
+def permits_material_delete(actor):
+    """Deleting unlinked onboarding materials requires review access and maintenance write perm."""
+    if not permits_material_review(actor):
+        return False
+    for permission in _MATERIAL_MAINTENANCE_WRITE_PERMISSIONS:
+        try:
+            scope = iam.business_object_scope(actor, permission)
+        except PermissionDenied:
+            continue
+        if scope.allow_all and not scope.deny_departments and not scope.deny_people:
+            return True
+    return False
+
+
 def can_view_person_material_attachments(actor, person_id):
     if not actor or not actor.is_active or not person_id:
         return False

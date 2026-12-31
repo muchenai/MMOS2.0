@@ -286,13 +286,15 @@ export function CandidateArrivals({
             <Form.Item name="first_day_status" label="第一天状态">
               <Select allowClear placeholder="全部状态" options={statusOptions} />
             </Form.Item>
-            <div className="formal-candidates-filter-actions">
+            <div className="formal-candidates-filter-actions formal-candidates-filter-actions--span3">
               <Button type="primary" htmlType="submit" aria-label="查询应到名单">
                 查询
               </Button>
               <Button onClick={resetFilters}>重置</Button>
               <Button onClick={state.reload}>刷新名单</Button>
-              <Typography.Text type="secondary">{state.data?.total ?? 0} 人</Typography.Text>
+              <Typography.Text type="secondary" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                {state.data?.total ?? 0} 人
+              </Typography.Text>
             </div>
           </div>
         </section>
@@ -603,13 +605,15 @@ export function CandidateCheckouts({
                 )}
               />
             </Form.Item>
-            <div className="formal-candidates-filter-actions">
+            <div className="formal-candidates-filter-actions formal-candidates-filter-actions--span2">
               <Button type="primary" htmlType="submit" aria-label="查询签退记录">
                 查询
               </Button>
               <Button onClick={resetFilters}>重置</Button>
               <Button onClick={state.reload}>刷新签退记录</Button>
-              <Typography.Text type="secondary">共 {state.data?.total ?? 0} 条</Typography.Text>
+              <Typography.Text type="secondary" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                共 {state.data?.total ?? 0} 条
+              </Typography.Text>
             </div>
           </div>
         </section>
@@ -619,9 +623,10 @@ export function CandidateCheckouts({
       <Table
         rowKey="id"
         sticky
+        tableLayout="fixed"
         loading={state.loading}
         dataSource={state.data?.items ?? []}
-        scroll={{ x: 1660 }}
+        scroll={{ x: 1540 }}
         pagination={{
           current: page,
           total: state.data?.total ?? 0,
@@ -663,16 +668,16 @@ export function CandidateCheckouts({
           {
             title: "培训意向",
             dataIndex: "intention",
-            width: 120,
+            width: 112,
             render: (value) => (value === "participate" ? "参与项目培训" : "放弃培训"),
           },
-          { title: "实际培训地点", dataIndex: "training_location", width: 130 },
-          { title: "工作地点", dataIndex: "work_location", width: 120 },
-          { title: "需求项目", dataIndex: "project", width: 180 },
+          { title: "实际培训地点", dataIndex: "training_location", width: 124 },
+          { title: "工作地点", dataIndex: "work_location", width: 112 },
+          { title: "需求项目", dataIndex: "project", width: 156 },
           {
             title: "培训群链接",
             dataIndex: "group_link",
-            width: 180,
+            width: 156,
             render: (value) =>
               value ? (
                 <ClampedCellText>
@@ -685,13 +690,13 @@ export function CandidateCheckouts({
           {
             title: "放弃原因",
             dataIndex: "decline_reason",
-            width: 180,
+            width: 156,
             render: (value: string | null | undefined) => <ClampedCellText text={value} />,
           },
           {
             title: "关联结果",
             key: "match",
-            width: 150,
+            width: 136,
             render: (_, row) =>
               row.match_state === "matched" ? (
                 <Tag color="green">已关联</Tag>
@@ -709,7 +714,8 @@ export function CandidateCheckouts({
           {
             title: "飞书同步状态",
             key: "writeback",
-            width: 160,
+            width: 168,
+            onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }),
             render: (_, row) => (
               <Space size={4}>
                 {(

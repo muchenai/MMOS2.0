@@ -112,6 +112,7 @@ class CertificateTemplateOut(Schema):
     current_version_no: int | None
     allow_manual_select: bool
     version_count: int
+    can_delete: bool = False
     updated_by_name: str
     created_at: datetime
     updated_at: datetime
@@ -127,6 +128,17 @@ class CertificateTemplateListOut(Schema):
 class CertificateTemplateDetailOut(Schema):
     template: CertificateTemplateOut
     versions: list[CertificateTemplateVersionOut]
+
+
+class CertificateTemplateDeleteIn(StrictSchema):
+    reason: NonEmpty = Field(..., max_length=500)
+
+
+class CertificateTemplateDeleteOut(Schema):
+    deleted: bool = True
+    template_id: int
+    code: str
+    name: str
 
 
 class CertificateDispatchTemplateOptionOut(Schema):

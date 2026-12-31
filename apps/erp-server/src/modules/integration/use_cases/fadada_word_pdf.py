@@ -313,6 +313,45 @@ def fadada_get_task_detail(
 
 
 @sensitive_variables()
+def fadada_cancel_sign_task(
+    *,
+    sign_task_id: str,
+    reason: str,
+    client: FadadaClient | None = None,
+) -> dict[str, Any]:
+    """Cancel an in-progress Fadada sign task via POST /sign-task/cancel."""
+
+    fadada = client or _build_fadada_client()
+    clean_reason = (reason or "").strip()[:200]
+    try:
+        token = fadada.get_access_token()
+        data = fadada.cancel_task(
+            token,
+            {
+                "signTaskId": sign_task_id,
+                "terminationNote": clean_reason,
+            },
+        )
+        return {
+            "sign_task_id": sign_task_id,
+            "raw_status": str(data.get("signTaskStatus") or "revoked"),
+        }
+    except FadadaWordPdfError:
+        raise
+    except FadadaError as exc:
+        unknown = _is_unknown_outcome_error(exc)
+        raise FadadaWordPdfError(
+            "FADADA_CANCEL_UNKNOWN" if unknown else "FADADA_CANCEL_FAILED",
+            "撤销法大大签署任务请求结果未知，请稍后刷新同步核实"
+            if unknown
+            else f"法大大撤销签署任务失败（错误码：{exc.code or '未知'}）",
+            retryable=unknown,
+            outcome_unknown=unknown,
+            vendor_code=exc.code,
+        ) from None
+
+
+@sensitive_variables()
 def fadada_get_signing_url(
     *,
     sign_task_id: str,

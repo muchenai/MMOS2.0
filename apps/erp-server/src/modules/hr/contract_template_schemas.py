@@ -91,6 +91,7 @@ class ContractTemplateItemOut(Schema):
     active_rule_count: int
     total_rule_count: int
     version_count: int
+    can_delete: bool = False
     updated_by_name: str
     created_at: datetime
     updated_at: datetime
@@ -107,6 +108,17 @@ class ContractTemplatePageOut(Schema):
 class ContractTemplateDetailOut(ContractTemplateItemOut):
     current_version: ContractTemplateVersionOut | None
     versions: list[ContractTemplateVersionOut]
+
+
+class ContractTemplateDeleteIn(StrictSchema):
+    reason: NonEmpty = Field(..., max_length=500)
+
+
+class ContractTemplateDeleteOut(Schema):
+    deleted: bool = True
+    template_id: int
+    code: str
+    name: str
 
 
 class ContractTemplateUpdateIn(StrictSchema):

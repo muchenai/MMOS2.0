@@ -24423,6 +24423,50 @@
         "title": "CertificateRecordOut",
         "type": "object"
       },
+      "CertificateTemplateDeleteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CertificateTemplateDeleteIn",
+        "type": "object"
+      },
+      "CertificateTemplateDeleteOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "deleted": {
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template_id",
+          "code",
+          "name"
+        ],
+        "title": "CertificateTemplateDeleteOut",
+        "type": "object"
+      },
       "CertificateTemplateDetailOut": {
         "properties": {
           "template": {
@@ -24498,6 +24542,11 @@
           "baseplate_status": {
             "title": "Baseplate Status",
             "type": "string"
+          },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
+            "type": "boolean"
           },
           "certificate_type": {
             "title": "Certificate Type",
@@ -30859,6 +30908,11 @@
       },
       "ContractDispatchBatchItemOut": {
         "properties": {
+          "can_cancel_signing": {
+            "default": false,
+            "title": "Can Cancel Signing",
+            "type": "boolean"
+          },
           "can_get_signing_url": {
             "default": false,
             "title": "Can Get Signing Url",
@@ -34694,6 +34748,55 @@
         "title": "ContractScenarioOptionsOut",
         "type": "object"
       },
+      "ContractSigningCancelIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ContractSigningCancelIn",
+        "type": "object"
+      },
+      "ContractSigningCancelOut": {
+        "properties": {
+          "already_revoked_remotely": {
+            "default": false,
+            "title": "Already Revoked Remotely",
+            "type": "boolean"
+          },
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "provider_status": {
+            "title": "Provider Status",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id",
+          "task_id",
+          "state",
+          "provider_status"
+        ],
+        "title": "ContractSigningCancelOut",
+        "type": "object"
+      },
       "ContractSigningEntityCreateIn": {
         "additionalProperties": false,
         "properties": {
@@ -35843,6 +35946,50 @@
         "title": "ContractSyncRequest",
         "type": "object"
       },
+      "ContractTemplateDeleteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ContractTemplateDeleteIn",
+        "type": "object"
+      },
+      "ContractTemplateDeleteOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "deleted": {
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template_id",
+          "code",
+          "name"
+        ],
+        "title": "ContractTemplateDeleteOut",
+        "type": "object"
+      },
       "ContractTemplateDetailOut": {
         "properties": {
           "active_rule_count": {
@@ -35851,6 +35998,11 @@
           },
           "allow_manual_select": {
             "title": "Allow Manual Select",
+            "type": "boolean"
+          },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
             "type": "boolean"
           },
           "code": {
@@ -35992,6 +36144,11 @@
           },
           "allow_manual_select": {
             "title": "Allow Manual Select",
+            "type": "boolean"
+          },
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
             "type": "boolean"
           },
           "code": {
@@ -55218,6 +55375,11 @@
             ],
             "title": "Archive Status"
           },
+          "can_cancel_signing": {
+            "default": false,
+            "title": "Can Cancel Signing",
+            "type": "boolean"
+          },
           "can_export_original": {
             "anyOf": [
               {
@@ -55306,6 +55468,11 @@
               }
             ],
             "title": "Id"
+          },
+          "is_revoked": {
+            "default": false,
+            "title": "Is Revoked",
+            "type": "boolean"
           },
           "launch_status": {
             "enum": [
@@ -57117,6 +57284,11 @@
       },
       "MaterialReviewRow": {
         "properties": {
+          "can_delete": {
+            "default": false,
+            "title": "Can Delete",
+            "type": "boolean"
+          },
           "employee_no": {
             "anyOf": [
               {
@@ -58742,6 +58914,50 @@
           "state"
         ],
         "title": "OnboardingMaterialCheck",
+        "type": "object"
+      },
+      "OnboardingMaterialDeleteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "OnboardingMaterialDeleteIn",
+        "type": "object"
+      },
+      "OnboardingMaterialDeleteOut": {
+        "properties": {
+          "deleted": {
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "intake_id": {
+            "title": "Intake Id",
+            "type": "integer"
+          },
+          "offer_source_deleted": {
+            "default": false,
+            "title": "Offer Source Deleted",
+            "type": "boolean"
+          },
+          "receipt_deleted": {
+            "default": false,
+            "title": "Receipt Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "intake_id"
+        ],
+        "title": "OnboardingMaterialDeleteOut",
         "type": "object"
       },
       "OnboardingMaterialSensitiveRevealOut": {
@@ -165545,6 +165761,103 @@
         ]
       }
     },
+    "/api/v1/hr/certificate-templates/{template_id}/delete": {
+      "post": {
+        "operationId": "deleteCertificateTemplateDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateTemplateDeleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateTemplateDeleteOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Delete Certificate Template Draft",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/certificate-templates/{template_id}/versions": {
       "post": {
         "operationId": "uploadCertificateTemplateVersion",
@@ -171048,6 +171361,103 @@
         ]
       }
     },
+    "/api/v1/hr/contract-templates/{template_id}/delete": {
+      "post": {
+        "operationId": "deleteContractTemplateDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractTemplateDeleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractTemplateDeleteOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Delete Contract Template Draft",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
     "/api/v1/hr/contract-templates/{template_id}/versions": {
       "post": {
         "operationId": "uploadContractTemplateVersion",
@@ -171472,6 +171882,103 @@
           }
         ],
         "summary": "Claim External Fadada Contract",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/contracts/{contract_id}/cancel": {
+      "post": {
+        "operationId": "cancelContractSigningTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contract_id",
+            "required": true,
+            "schema": {
+              "title": "Contract Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractSigningCancelIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSigningCancelOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Cancel Contract Signing Task",
         "tags": [
           "hr"
         ]
@@ -176197,6 +176704,103 @@
           }
         ],
         "summary": "Material Contact Correction",
+        "tags": [
+          "hr"
+        ]
+      }
+    },
+    "/api/v1/hr/onboarding-materials/{intake_id}/delete": {
+      "post": {
+        "operationId": "deleteUnlinkedOnboardingMaterial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "intake_id",
+            "required": true,
+            "schema": {
+              "title": "Intake Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingMaterialDeleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingMaterialDeleteOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "security": [
+          {
+            "ErpSessionAuth": []
+          }
+        ],
+        "summary": "Delete Unlinked Onboarding Material",
         "tags": [
           "hr"
         ]

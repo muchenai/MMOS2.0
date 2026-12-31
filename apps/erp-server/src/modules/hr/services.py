@@ -95,6 +95,7 @@ from .use_cases.contract_signing_entities import (
 )
 from .use_cases.contract_templates import (
     create_contract_template,
+    delete_contract_template_draft,
     download_contract_template_version,
     get_contract_template_detail,
     get_contract_template_variables,
@@ -247,6 +248,14 @@ def reveal_submitted_material_sensitive(actor, intake_id: int):
     )
 
     return execute(actor, intake_id)
+
+
+def delete_unlinked_onboarding_material(actor, intake_id: int, *, reason: str):
+    from .use_cases.onboarding_material_intake import (
+        delete_unlinked_onboarding_material as execute,
+    )
+
+    return execute(actor, intake_id, reason=reason)
 
 
 def personnel_source_attachment(actor, person_id, field_id, key):
@@ -1868,6 +1877,9 @@ from .use_cases.certificate_templates import (  # noqa: E402
     create_certificate_template as create_certificate_template,
 )
 from .use_cases.certificate_templates import (  # noqa: E402
+    delete_certificate_template_draft as delete_certificate_template_draft,
+)
+from .use_cases.certificate_templates import (  # noqa: E402
     download_certificate_template_version as download_certificate_template_version,
 )
 from .use_cases.certificate_templates import (  # noqa: E402
@@ -1899,6 +1911,9 @@ from .use_cases.certificate_templates import (  # noqa: E402
 )
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
     StageARetryableError as StageARetryableError,
+)
+from .use_cases.contract_batch_dispatch import (  # noqa: E402
+    cancel_fadada_contract as cancel_fadada_contract,
 )
 from .use_cases.contract_batch_dispatch import (  # noqa: E402
     claim_external_fadada_contract as claim_external_fadada_contract,
@@ -2038,6 +2053,7 @@ __all__ += [
     "create_certificate_template",
     "upload_certificate_template_version",
     "update_certificate_template",
+    "delete_certificate_template_draft",
     "preview_certificate_template_version_pdf",
     "download_certificate_template_version",
     "list_certificate_applications",
@@ -2091,6 +2107,7 @@ __all__ += [
     "get_contract_batch_detail",
     "claim_external_fadada_contract",
     "get_contract_signing_url",
+    "cancel_fadada_contract",
     "resolve_contract_batch_people",
     "retry_contract_batch_item",
     "rollback_contract_batch_item_source",
@@ -2139,6 +2156,7 @@ __all__ += [
     "create_contract_template",
     "upload_contract_template_version",
     "update_contract_template",
+    "delete_contract_template_draft",
     "download_contract_template_version",
     "preview_contract_template_version_pdf",
     "list_contract_dispatch_rules",
@@ -2157,4 +2175,5 @@ __all__ += [
     "reveal_person_sensitive_dossier",
     "reveal_person_bank_account",
     "reveal_submitted_material_sensitive",
+    "delete_unlinked_onboarding_material",
 ]

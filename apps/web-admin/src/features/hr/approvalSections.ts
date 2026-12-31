@@ -59,6 +59,73 @@ export function hasApprovalCategoryPage(typeOrCategory?: string | null): boolean
 
 export const APPROVAL_RETURN_PATH_CHANGED_EVENT = 'mmos:hr-approval-return-path-changed';
 
+export const APPROVAL_DIRECTORY_CACHE_PREFIX = 'mmos.hr-approval-directory.v1.';
+
+function isValidApprovalDefinition(item: unknown): item is ApprovalDefinition {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as Partial<ApprovalDefinition>;
+  return (
+    typeof candidate.category === 'string' &&
+    typeof candidate.name === 'string' &&
+    typeof candidate.route === 'string'
+  );
+}
+
+export function readCachedApprovalDirectory(
+  userId: number,
+): Schema['HRApprovalDefinitions'] | undefined {
+  try {
+    if (typeof window === 'undefined') return undefined;
+    const raw = window.sessionStorage.getItem(`${APPROVAL_DIRECTORY_CACHE_PREFIX}${userId}`);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Partial<Schema['HRApprovalDefinitions']>;
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) return undefined;
+    if (!parsed.items.every(isValidApprovalDefinition)) return undefined;
+    return parsed as Schema['HRApprovalDefinitions'];
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeCachedApprovalDirectory(
+  userId: number,
+  data: Schema['HRApprovalDefinitions'],
+): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const ownKey = `${APPROVAL_DIRECTORY_CACHE_PREFIX}${userId}`;
+    const staleKeys: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const key = window.sessionStorage.key(i);
+      if (key && key.startsWith(APPROVAL_DIRECTORY_CACHE_PREFIX) && key !== ownKey) {
+        staleKeys.push(key);
+      }
+    }
+    for (const key of staleKeys) window.sessionStorage.removeItem(key);
+    window.sessionStorage.setItem(ownKey, JSON.stringify(data));
+  } catch {
+    // 忽略无痕/受限环境下的存储异常
+  }
+}
+
+export function clearCachedApprovalDirectory(userId?: number): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (userId !== undefined) {
+      window.sessionStorage.removeItem(`${APPROVAL_DIRECTORY_CACHE_PREFIX}${userId}`);
+      return;
+    }
+    const keys: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const key = window.sessionStorage.key(i);
+      if (key && key.startsWith(APPROVAL_DIRECTORY_CACHE_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) window.sessionStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
 const RETURN_PATH_KEY = 'mmos:hr-approval-return-path';
 let rememberedReturnPath: string | null = null;
 let activeDetailContext: { instanceCode: string; path: string | null } | null = null;

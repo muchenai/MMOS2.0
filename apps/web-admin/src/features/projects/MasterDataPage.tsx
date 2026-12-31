@@ -895,6 +895,8 @@ function LoadedMasterDataPage({
       ))}
       <Table<Row>
         key={kind === "customers" ? "customers" : `${search}:${page}`}
+        className={kind === "people" ? "master-people-identity-table" : undefined}
+        tableLayout={kind === "people" ? "fixed" : undefined}
         loading={tableLoading}
         sticky={!framedCustomers}
         bordered={kind !== "people"}

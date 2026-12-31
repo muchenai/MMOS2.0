@@ -14,7 +14,7 @@ const retry = vi.spyOn(hrApi, "retryMaterialMatchResult");
 const row = (id: number, missing = false): Schema["MaterialReviewRow"] => ({
   id, source_key: "测试资料-" + id, recruitment_number: missing ? "" : "R-" + id,
   submitted_at: "2026-11-19T01:00:00Z", match_status: missing ? "REVIEW" : "PENDING",
-  match_issue: missing ? "missing_number" : "", has_registered_binding: false,
+  match_issue: missing ? "missing_number" : "", has_registered_binding: false, can_delete: false,
   material_check: missing ? { state: "INCOMPLETE", missing_fields: ["银行卡附件（正反面 PDF）"] } : { state: "COMPLETE", missing_fields: [] },
 });
 const result = (id: number, reason: string, changed = false): Schema["MaterialMatchResult"] => ({

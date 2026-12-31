@@ -209,6 +209,9 @@ export function CertificateTemplatesTab({
   } | null>(null);
   const [detailForm] = Form.useForm();
   const saveMut = useMutation();
+  const deleteDraftMut = useMutation();
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string; code: string } | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
   const [publishingVersionId, setPublishingVersionId] = useState<number | null>(null);
 
   const currentDetailVersion = useMemo(() => {
@@ -314,6 +317,37 @@ export function CertificateTemplatesTab({
     setWizardBaseplateId(undefined);
     setWizardInputKey(k => k + 1);
     wizardMut.reset();
+  }
+
+  function openDeleteModal(target: { id: number; name: string; code: string }) {
+    deleteDraftMut.reset();
+    setDeleteReason('');
+    setDeleteTarget(target);
+  }
+
+  function closeDeleteModal() {
+    if (deleteDraftMut.pending) return;
+    deleteDraftMut.reset();
+    setDeleteReason('');
+    setDeleteTarget(null);
+  }
+
+  async function handleConfirmDeleteDraft() {
+    if (!deleteTarget || !deleteReason.trim()) return;
+    const deletedId = deleteTarget.id;
+    await deleteDraftMut.run(
+      () => certificatesApi.deleteTemplate(deletedId, deleteReason.trim()),
+      () => {
+        message.success(`已删除证明模板草稿「${deleteTarget.name}」`);
+        setDeleteReason('');
+        setDeleteTarget(null);
+        if (detailId === deletedId) {
+          setDetailMappingsDraft(null);
+          setDetailId(null);
+        }
+        templateState.reload();
+      },
+    );
   }
 
   async function handleCreateBaseplate() {
@@ -899,7 +933,7 @@ export function CertificateTemplatesTab({
               {
                 title: '操作',
                 fixed: 'right',
-                width: canManage && canIssue ? 280 : 210,
+                width: canManage && canIssue ? 320 : 250,
                 render: (_, row) => (
                   <div style={{ display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
                     <Button
@@ -932,6 +966,16 @@ export function CertificateTemplatesTab({
                         onClick={() => openUploadVersionModal(row)}
                       >
                         上传新版
+                      </Button>
+                    )}
+                    {canManage && row.status === 'DRAFT' && row.can_delete && (
+                      <Button
+                        type="link"
+                        size="small"
+                        danger
+                        onClick={() => openDeleteModal(row)}
+                      >
+                        删除草稿
                       </Button>
                     )}
                   </div>
@@ -1304,6 +1348,22 @@ export function CertificateTemplatesTab({
                   停用
                 </Button>
               )}
+              {detailState.data.template.status === 'DRAFT' &&
+                detailState.data.template.can_delete && (
+                  <Button
+                    danger
+                    onClick={() =>
+                      detailState.data &&
+                      openDeleteModal({
+                        id: detailState.data.template.id,
+                        name: detailState.data.template.name,
+                        code: detailState.data.template.code,
+                      })
+                    }
+                  >
+                    删除草稿
+                  </Button>
+                )}
             </Space>
           ) : null
         }
@@ -1602,6 +1662,39 @@ export function CertificateTemplatesTab({
           )}
         </div>
       </Drawer>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        destroyOnHidden
+        title="删除证明模板草稿"
+        okText="确认删除草稿"
+        cancelText="取消"
+        okButtonProps={{ danger: true, disabled: !deleteReason.trim() }}
+        confirmLoading={deleteDraftMut.pending}
+        onCancel={closeDeleteModal}
+        onOk={() => void handleConfirmDeleteDraft()}
+      >
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <Alert
+            type="warning"
+            showIcon
+            title="仅可删除从未发布且 0 引用的草稿模板，删除后不可恢复"
+            description={deleteTarget ? `模板：${deleteTarget.name}（${deleteTarget.code}）` : undefined}
+          />
+          {deleteDraftMut.error && (
+            <Alert type="error" showIcon title={deleteDraftMut.error.message} />
+          )}
+          <label htmlFor="delete-cert-template-reason">删除原因（必填）</label>
+          <Input.TextArea
+            id="delete-cert-template-reason"
+            rows={3}
+            maxLength={500}
+            placeholder="请填写删除原因（如测试误建草稿、重复草稿等）"
+            value={deleteReason}
+            onChange={e => setDeleteReason(e.target.value)}
+          />
+        </Space>
+      </Modal>
     </div>
   );
 }

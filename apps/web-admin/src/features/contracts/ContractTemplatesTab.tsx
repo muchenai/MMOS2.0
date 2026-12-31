@@ -191,6 +191,9 @@ export function ContractTemplatesTab({
     overridesText: string;
   } | null>(null);
   const previewMut = useMutation();
+  const deleteDraftMut = useMutation();
+  const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string; code: string } | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
 
   const resetSaveError = saveMut.reset;
   useEffect(() => {
@@ -256,6 +259,37 @@ export function ContractTemplatesTab({
     setUploadResult(null);
     setUploadInputKey(k => k + 1);
     uploadMut.reset();
+  }
+
+  function openDeleteModal(target: { id: number; name: string; code: string }) {
+    deleteDraftMut.reset();
+    setDeleteReason('');
+    setDeleteTarget(target);
+  }
+
+  function closeDeleteModal() {
+    if (deleteDraftMut.pending) return;
+    deleteDraftMut.reset();
+    setDeleteReason('');
+    setDeleteTarget(null);
+  }
+
+  async function handleConfirmDeleteDraft() {
+    if (!deleteTarget || !deleteReason.trim()) return;
+    const deletedId = deleteTarget.id;
+    await deleteDraftMut.run(
+      () => contractTemplatesApi.deleteTemplate(deletedId, deleteReason.trim()),
+      () => {
+        message.success(`已删除草稿模板「${deleteTarget.name}」`);
+        setDeleteReason('');
+        setDeleteTarget(null);
+        if (detailId === deletedId) {
+          setDetailMappingsDraft(null);
+          setDetailId(null);
+        }
+        listState.reload();
+      },
+    );
   }
 
   function extractExistingManualMappings(detail: ContractTemplateDetail | null | undefined): TemplateFieldMappingItem[] {
@@ -763,6 +797,16 @@ export function ContractTemplatesTab({
                               onClick: () => void handleQuickStatus(row, 'DISABLED'),
                             },
                           ]),
+                      ...(row.status === 'DRAFT' && row.can_delete
+                        ? [
+                            {
+                              key: 'delete-draft',
+                              label: '删除草稿',
+                              danger: true,
+                              onClick: () => openDeleteModal(row),
+                            },
+                          ]
+                        : []),
                     ]
                   : [];
                 return (
@@ -1027,6 +1071,21 @@ export function ContractTemplatesTab({
                   onClick={() => void handleSaveConfig('DISABLED')}
                 >
                   停用模板
+                </Button>
+              )}
+              {detailState.data.status === 'DRAFT' && detailState.data.can_delete && (
+                <Button
+                  danger
+                  onClick={() =>
+                    detailState.data &&
+                    openDeleteModal({
+                      id: detailState.data.id,
+                      name: detailState.data.name,
+                      code: detailState.data.code,
+                    })
+                  }
+                >
+                  删除草稿
                 </Button>
               )}
             </Space>
@@ -1318,6 +1377,39 @@ export function ContractTemplatesTab({
             )}
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        destroyOnHidden
+        title="删除合同模板草稿"
+        okText="确认删除草稿"
+        cancelText="取消"
+        okButtonProps={{ danger: true, disabled: !deleteReason.trim() }}
+        confirmLoading={deleteDraftMut.pending}
+        onCancel={closeDeleteModal}
+        onOk={() => void handleConfirmDeleteDraft()}
+      >
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <Alert
+            type="warning"
+            showIcon
+            title="仅可删除从未发布且 0 引用的草稿模板，删除后不可恢复"
+            description={deleteTarget ? `模板：${deleteTarget.name}（${deleteTarget.code}）` : undefined}
+          />
+          {deleteDraftMut.error && (
+            <Alert type="error" showIcon title={deleteDraftMut.error.message} />
+          )}
+          <label htmlFor="delete-contract-template-reason">删除原因（必填）</label>
+          <Input.TextArea
+            id="delete-contract-template-reason"
+            rows={3}
+            maxLength={500}
+            placeholder="请填写删除原因（如测试误建草稿、重复草稿等）"
+            value={deleteReason}
+            onChange={e => setDeleteReason(e.target.value)}
+          />
+        </Space>
       </Modal>
     </div>
   );

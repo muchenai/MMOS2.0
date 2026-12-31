@@ -5,8 +5,11 @@ import {
   Descriptions,
   Drawer,
   Empty,
+  Input,
+  Modal,
   Popconfirm,
   Select,
+  Space,
   Table,
   Tag,
   Typography,
@@ -62,7 +65,10 @@ export function ContractDispatchBatchesTab({
   const [copyingContractId, setCopyingContractId] = useState<number | null>(null);
   const retryItemMut = useMutation();
   const rollbackSourceMut = useMutation();
+  const cancelSigningMut = useMutation();
   const [busyItemId, setBusyItemId] = useState<number | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<ContractDispatchBatchItem | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
 
   const loadList = useCallback(
     (signal: AbortSignal) =>
@@ -152,6 +158,37 @@ export function ContractDispatchBatchesTab({
     } finally {
       setBusyItemId(prev => (prev === item.id ? null : prev));
     }
+  }
+
+  function openCancelModal(item: ContractDispatchBatchItem) {
+    cancelSigningMut.reset();
+    setCancelReason('');
+    setCancelTarget(item);
+  }
+
+  function closeCancelModal() {
+    if (cancelSigningMut.pending) return;
+    cancelSigningMut.reset();
+    setCancelReason('');
+    setCancelTarget(null);
+  }
+
+  async function handleConfirmCancelSigning() {
+    if (!cancelTarget?.contract_id || !cancelReason.trim()) return;
+    await cancelSigningMut.run(
+      () => contractDispatchApi.cancelSigningTask(cancelTarget.contract_id!, cancelReason.trim()),
+      res => {
+        message.success(
+          res.already_revoked_remotely
+            ? '法大大侧已撤销/终止，已同步最新终态'
+            : '已撤销法大大签署任务',
+        );
+        setCancelReason('');
+        setCancelTarget(null);
+        detailState.reload();
+        listState.reload();
+      },
+    );
   }
 
   return (
@@ -386,7 +423,10 @@ export function ContractDispatchBatchesTab({
                   title: '状态',
                   dataIndex: 'item_status',
                   width: 110,
-                  render: (st: string) => {
+                  render: (st: string, row: ContractDispatchBatchItem) => {
+                    if (row.contract_state === 'revoked' || row.error_code === 'FADADA_REVOKED') {
+                      return <Tag color="default">已撤销</Tag>;
+                    }
                     const meta = ITEM_STATUS_META[st] ?? { label: '状态待识别', color: 'default' };
                     return <Tag color={meta.color}>{meta.label}</Tag>;
                   },
@@ -424,14 +464,17 @@ export function ContractDispatchBatchesTab({
                   title: '操作',
                   key: 'actions',
                   fixed: 'right',
-                  width: 220,
+                  width: 260,
                   render: (_, row) => {
                     const hasSigningUrl = Boolean(
                       canDispatch && row.can_get_signing_url && row.contract_id,
                     );
+                    const hasCancel = Boolean(
+                      canDispatch && row.can_cancel_signing && row.contract_id && row.task_id,
+                    );
                     const hasRetry = Boolean(canDispatch && row.can_retry);
                     const hasRollback = Boolean(canDispatch && row.can_rollback_source);
-                    if (!hasSigningUrl && !hasRetry && !hasRollback) {
+                    if (!hasSigningUrl && !hasCancel && !hasRetry && !hasRollback) {
                       return <Typography.Text type="secondary">—</Typography.Text>;
                     }
                     return (
@@ -445,6 +488,17 @@ export function ContractDispatchBatchesTab({
                             onClick={() => void handleCopySigningUrl(row.contract_id!)}
                           >
                             复制催签链接
+                          </Button>
+                        )}
+                        {hasCancel && (
+                          <Button
+                            type="link"
+                            size="small"
+                            danger
+                            style={{ padding: 0 }}
+                            onClick={() => openCancelModal(row)}
+                          >
+                            撤销签署
                           </Button>
                         )}
                         {hasRetry && (
@@ -486,6 +540,43 @@ export function ContractDispatchBatchesTab({
           </div>
         ) : null}
       </Drawer>
+
+      <Modal
+        open={Boolean(cancelTarget)}
+        destroyOnHidden
+        title="撤销法大大签署任务"
+        okText="确认撤销签署"
+        cancelText="取消"
+        okButtonProps={{ danger: true, disabled: !cancelReason.trim() }}
+        confirmLoading={cancelSigningMut.pending}
+        onCancel={closeCancelModal}
+        onOk={() => void handleConfirmCancelSigning()}
+      >
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <Alert
+            type="warning"
+            showIcon
+            title="撤销后将同步终止法大大侧签署任务且不可恢复"
+            description={
+              cancelTarget
+                ? `签署人：${cancelTarget.person_name || '—'} ｜ 任务编号：${cancelTarget.task_id || '—'}`
+                : undefined
+            }
+          />
+          {cancelSigningMut.error && (
+            <Alert type="error" showIcon title={cancelSigningMut.error.message} />
+          )}
+          <label htmlFor="batch-cancel-signing-reason">撤销原因（必填）</label>
+          <Input.TextArea
+            id="batch-cancel-signing-reason"
+            rows={3}
+            maxLength={200}
+            placeholder="请填写撤销原因（如模板选错、员工信息有误、暂缓入职等）"
+            value={cancelReason}
+            onChange={e => setCancelReason(e.target.value)}
+          />
+        </Space>
+      </Modal>
     </div>
   );
 }

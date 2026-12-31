@@ -8,6 +8,8 @@ from typing import Any
 from ninja import Schema
 from pydantic import Field
 
+from erp_server.business import NonEmpty, StrictSchema
+
 
 class ContractBatchItemIn(Schema):
     item_key: str = ""
@@ -146,6 +148,7 @@ class ContractDispatchBatchItemOut(Schema):
     error_message: str = ""
     template_switch_reason: str = ""
     can_get_signing_url: bool = False
+    can_cancel_signing: bool = False
     can_retry: bool = False
     can_rollback_source: bool = False
     created_at: datetime
@@ -211,6 +214,18 @@ class ContractSigningUrlOut(Schema):
     contract_id: int
     task_id: str
     signing_url: str
+
+
+class ContractSigningCancelIn(StrictSchema):
+    reason: NonEmpty = Field(..., max_length=500)
+
+
+class ContractSigningCancelOut(Schema):
+    contract_id: int
+    task_id: str
+    state: str
+    provider_status: str
+    already_revoked_remotely: bool = False
 
 
 class ContractBatchTemplateOptionOut(Schema):

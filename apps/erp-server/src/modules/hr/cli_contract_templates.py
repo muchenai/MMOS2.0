@@ -33,6 +33,8 @@ from .contract_template_schemas import (
     ContractSigningEntityOut,
     ContractSigningEntityUpdateIn,
     ContractSigningEntityVerifyOut,
+    ContractTemplateDeleteIn,
+    ContractTemplateDeleteOut,
     ContractTemplateDetailOut,
     ContractTemplatePageOut,
     ContractTemplatePreviewIn,
@@ -78,6 +80,12 @@ class ContractTemplateCreateCliInput(StrictSchema):
 ContractTemplateUpdateCliInput = strict_input_from(
     "ContractTemplateUpdateCliInput",
     ContractTemplateUpdateIn,
+    extra_fields={"template_id": (PositiveId, ...)},
+)
+
+ContractTemplateDeleteCliInput = strict_input_from(
+    "ContractTemplateDeleteCliInput",
+    ContractTemplateDeleteIn,
     extra_fields={"template_id": (PositiveId, ...)},
 )
 
@@ -191,6 +199,16 @@ SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="更新、发布或停用合同模板配置",
+    ),
+    write_spec(
+        "hr.contract-templates.delete",
+        "hr:contract-template:manage",
+        ContractTemplateDeleteCliInput,
+        ContractTemplateDeleteOut,
+        f"POST {_PREFIX}contract-templates/{{template_id}}/delete",
+        domain="hr",
+        group="hr",
+        title_zh="删除从未发布且无引用的合同模板草稿",
     ),
     OperationSpec(
         "hr.contract-templates.versions.upload",
@@ -432,6 +450,15 @@ def handle_write(actor, command_id: str, params: dict):
         body = {k: v for k, v in params.items() if k != "template_id"}
         out = services.update_contract_template(actor, params["template_id"], body)
         return {"template_id": out["id"]}, out
+    if command_id == "hr.contract-templates.delete":
+        out = services.delete_contract_template_draft(
+            actor, params["template_id"], reason=params["reason"]
+        )
+        return {
+            "template_id": out["template_id"],
+            "code": out["code"],
+            "name": out["name"],
+        }, out
     if command_id == "hr.contract-dispatch-rules.create":
         out = services.create_contract_dispatch_rule(actor, params)
         return {"rule_id": out["id"]}, out
@@ -471,6 +498,13 @@ def handle_write_result(actor, command_id: str, reference: dict):
 
     if command_id == "hr.contract-templates.update":
         return services.get_contract_template_detail(actor, reference["template_id"])
+    if command_id == "hr.contract-templates.delete":
+        return {
+            "deleted": True,
+            "template_id": reference["template_id"],
+            "code": str(reference.get("code") or ""),
+            "name": str(reference.get("name") or ""),
+        }
     if command_id in {
         "hr.contract-dispatch-rules.create",
         "hr.contract-dispatch-rules.update",

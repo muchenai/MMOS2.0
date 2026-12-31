@@ -65,6 +65,7 @@ from .onboarding_access import (
     onboarding_case_scope,
     onboarding_simulation_enabled,
     permits_contract_action,
+    permits_contract_template_action,
     permits_material_review,
     permits_onboarding_action,
     person_status_scope,
@@ -962,6 +963,7 @@ def _collect_onboarding_contract_rows(actor, rows, candidates):
     from .historical_contracts import _may_read_original
 
     can_recover = permits_direct_recovery(actor)
+    can_dispatch_contracts = permits_contract_template_action(actor, "hr.dispatch_contracts")
     simulation_enabled = onboarding_simulation_enabled()
     linked_rows = [
         (row, row.details.get("local_contract_launch", {}).get("contract_id")) for row in rows
@@ -991,6 +993,20 @@ def _collect_onboarding_contract_rows(actor, rows, candidates):
                 actor, contract, row.person_id, has_original_perm=can_view_original
             )
             launch_state = facts.get("state")
+            is_revoked = bool(
+                facts.get("provider_terminal") is True
+                or str(launch_state or "").strip().lower()
+                in {"revoked", "terminated", "cancelled", "expired", "abolished"}
+            )
+            can_cancel_signing = bool(
+                can_dispatch_contracts
+                and direct["id"]
+                and direct["task_id"]
+                and direct["contract_status"] != "signed"
+                and not is_revoked
+                and not facts.get("terminal_result_conflict")
+                and facts.get("source") != "local_onboarding_simulation"
+            )
             contract_type = _resolve_onboarding_contract_type(
                 row, facts=facts, candidate_details=candidate_details
             )
@@ -1001,6 +1017,8 @@ def _collect_onboarding_contract_rows(actor, rows, candidates):
                     "recruitment_number": row.details.get("recruitment_number"),
                     **({"contract_type": contract_type} if contract_type else {}),
                     **direct,
+                    "is_revoked": is_revoked,
+                    "can_cancel_signing": can_cancel_signing,
                     "can_verify_retry": (
                         can_recover
                         and launch_state == "needs_review"
