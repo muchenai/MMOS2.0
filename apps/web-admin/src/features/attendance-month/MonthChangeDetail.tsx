@@ -26,7 +26,7 @@ import { monthApi } from "./api";
 import { AttendanceTemplateLink } from "./AttendanceTemplateLink";
 import { MonthRemovalConfirmation } from "./MonthRemovalConfirmation";
 import { MonthReviewActions } from "./MonthReviewActions";
-import { attendanceFields, displayValue, monthChangeKind, monthReason, monthStatus, sourceFieldLabels } from "./presentation";
+import { attendanceFields, displayValue, employeeNoColumn, monthChangeKind, monthReason, monthStatus, sourceFieldLabels } from "./presentation";
 import "./attendance-month.css";
 const changeLayers = [
   ":scope > .ant-space-item:has(> .erp-detail-header)",
@@ -115,7 +115,7 @@ function ChangeContent({
       width: 85,
       render: (value: string) => (value === "PROJECT" ? "项目" : "部门/交付线"),
     },
-    { title: "工号", dataIndex: "employee_no", width: 110 },
+    employeeNoColumn,
     { title: "姓名", dataIndex: "name", width: 110 },
     ...attendanceFields.map(([field, label]) => ({
       title: label,
@@ -320,7 +320,7 @@ function ChangeContent({
         dataSource={rowGroups[rowFilter]}
         expandable={expandable}
         columns={columns}
-        scroll={{ x: 1650, y: 420 }}
+        scroll={{ x: 1860, y: 420 }}
         pagination={{ pageSize: 20, showSizeChanger: false }}
       />
       {fullReplacement && change.missing_records.length > 0 && (

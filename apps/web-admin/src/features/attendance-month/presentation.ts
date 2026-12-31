@@ -1,3 +1,10 @@
+export const employeeNoColumn = {
+  title: "工号",
+  dataIndex: "employee_no",
+  width: 160,
+  onCell: () => ({ style: { whiteSpace: "nowrap" } } as const),
+};
+
 export const attendanceFields = [
   ["employee_type", "员工类型"],
   ["wage_days", "工资天数"],

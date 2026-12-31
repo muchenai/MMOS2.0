@@ -61,6 +61,46 @@ it('keeps the shared cash records table in separate income and expense columns b
   expect(screen.queryByRole('columnheader', { name: '收支（元）' })).not.toBeInTheDocument();
 });
 
+it('marks voided postings and their historical allocations without discarding amounts', async () => {
+  const original = {
+    ...entry, status: 'VOIDED', inclusion_state: 'POSTED',
+    allocations: [{ id: 'line-1', category: 'INVOICE', receivable_id: 21, amount: '6000.00' }],
+  };
+  get.mockImplementation(async (path: string) => ok(path.includes('{entry_id}') ? original : { items: [original], total: 1 }));
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <CashRecords query={{}} canManage journalView />
+  </ConfigProvider></AppProviders>);
+  const row = within(await screen.findByRole('row', { name: /合同回款/ }));
+  expect(row.getByText('已冲销')).toBeVisible();
+  expect(row.getByText('已作废')).toBeVisible();
+  expect(row.getByText('历史关联')).toBeVisible();
+  expect(row.queryByText(/已记账|部分关联/)).not.toBeInTheDocument();
+  fireEvent.click(row.getByRole('button', { name: '查看明细' }));
+  const allocations = within(await screen.findByRole('region', { name: '关联业务' }));
+  await waitFor(() => expect(allocations.getByText('已冲销')).toBeVisible());
+  expect(allocations.getByText('6,000.00')).toBeVisible();
+  expect(screen.getByText('原已关联（元）')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '关联业务' })).not.toBeInTheDocument();
+});
+
+it('ignores a saved posted filter without status access and retains other filters', async () => {
+  window.history.replaceState(null, '', '/workbench/cash?state=POSTED');
+  const fields = fullFinanceAccess('cash');
+  fields.status = { read: 'hidden', editable: false, exportable: false };
+  const restricted = { ...entry, status: 'VOIDED', inclusion_state: 'POSTED', field_access: fields };
+  get.mockResolvedValue(ok({ items: [restricted], total: 1 }));
+  render(<AppProviders><ConfigProvider theme={{ token: { motion: false } }}>
+    <CashJournalPage fieldAccess={fields} />
+  </ConfigProvider></AppProviders>);
+  const row = within(await screen.findByRole('row', { name: /合同回款/ }));
+  expect(row.queryByText(/已冲销|已作废|有效|已记账/)).not.toBeInTheDocument();
+  const query = () => get.mock.calls.find(([path]) => path.endsWith('/cash-journal'))?.[1].params.query;
+  expect(query().inclusion_state).toBeUndefined();
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: '筛选记账状态' }));
+  await waitFor(() => expect(screen.getByText('不计入资金', { selector: '.ant-select-item-option-content' })).toBeVisible());
+  expect(screen.queryByText('已记账', { selector: '.ant-select-item-option-content' })).not.toBeInTheDocument();
+});
+
 it.each(['journal', 'shared'] as const)('shows allocation status tag colors for the %s table', async context => {
   const statuses = [
     ['linked', '已关联', 'green'],

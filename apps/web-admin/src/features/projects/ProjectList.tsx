@@ -218,7 +218,7 @@ export function ProjectList({ manageAll, navigate, userId, canViewFinance = fals
     { key: "invoice_status", title: "开票进度", dataIndex: "invoice_status", render: (value: string) => <ValueTag label={({ UNINVOICED: "未开票", PARTIAL: "部分开票", INVOICED: "已开完" } as Record<string, string>)[value] ?? "—"} /> },
     { key: "receipt_status", title: "回款进度", dataIndex: "receipt_status", render: (value: string) => <ValueTag label={({ UNPAID: "未回款", PARTIAL: "部分回款", PAID: "已收齐" } as Record<string, string>)[value] ?? "—"} /> },
     { key: "overdue_amount", title: "逾期未收（元）", dataIndex: "overdue_amount", render: (value: string | null) => value === null || value === undefined ? "—" : <ValueTag label={value} tone={Number(value) > 0 ? "error" : "neutral"} /> },
-    { key: "project_code", title: "项目编号", dataIndex: "project_code", fixed: "left", width: 172, render: (value: string) => <CodeValue value={value} /> },
+    { key: "project_code", title: "项目编号", dataIndex: "project_code", fixed: "left", width: 220, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string) => <CodeValue value={value} /> },
     projectNameColumn,
     {
       key: "is_subproject",

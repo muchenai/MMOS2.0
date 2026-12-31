@@ -7,6 +7,7 @@ import { ResourceState } from "../projects/ResourceState";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
 
 import { monthApi } from "./api";
+import { employeeNoColumn } from "./presentation";
 
 function normalizePage(raw: unknown): number {
   return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 ? raw : 1;
@@ -100,6 +101,7 @@ export function MonthDuplicates({ month }: { month: string }) {
           sticky
           size="small"
           rowKey="fingerprint"
+          scroll={{ x: 720 }}
           dataSource={state.data.items}
           pagination={{
             current: page,
@@ -109,7 +111,7 @@ export function MonthDuplicates({ month }: { month: string }) {
             onChange: setPage,
           }}
           columns={[
-            { title: "工号", dataIndex: "employee_no" },
+            employeeNoColumn,
             { title: "姓名", dataIndex: "name" },
             { title: "项目", dataIndex: "project_name" },
             {

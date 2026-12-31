@@ -6,9 +6,11 @@ import {
   Col,
   DatePicker,
   Form,
+  Grid,
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Row,
   Select,
   Space,
@@ -16,6 +18,7 @@ import {
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
   Upload,
   message,
@@ -52,6 +55,15 @@ import {
 } from './commissionsApi';
 
 const { Text } = Typography;
+
+function renderRemarks(text: string | null) {
+  if (!text?.trim()) return '—';
+  return (
+    <Tooltip title={<div className="erp-clamped-cell-tooltip">{text}</div>} trigger={['hover', 'focus', 'click']}>
+      <div tabIndex={0}><ClampedCellText text={text} tooltip={false} /></div>
+    </Tooltip>
+  );
+}
 
 type ActiveTab = 'results' | 'pm-losses' | 'pool';
 
@@ -98,6 +110,7 @@ interface CommissionsWorkbenchPageProps {
 }
 
 export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenchPageProps = {}) {
+  const screens = Grid.useBreakpoint();
   const [month, setMonth] = useState<string>(() => initialMonthFromUrl(search));
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => initialTabFromUrl(search));
 
@@ -117,6 +130,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   const [onlyLossAlerts, setOnlyLossAlerts] = useState<boolean>(false);
   const [resultSearchInput, setResultSearchInput] = useState<string>('');
   const [resultSearch, setResultSearch] = useState<string>('');
+  const [resultPage, setResultPage] = useState(1);
+  const [resultPageSize, setResultPageSize] = useState(20);
+  const scrollBody = useRef<HTMLDivElement>(null);
 
   // Tab 2 filters
   const [lossSearchInput, setLossSearchInput] = useState<string>('');
@@ -393,6 +409,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     resultsAbortRef.current?.abort();
     const ctrl = new AbortController();
     resultsAbortRef.current = ctrl;
+    setResultPage(1);
     setLoading(true);
     setPageError(null);
     const qBatchId = 'batchId' in next ? next.batchId : selectedBatchId;
@@ -502,6 +519,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       );
       setImportModalOpen(false);
       setSelectedBatchId(undefined);
+      setResultPage(1);
       await loadAll(month, { batchId: undefined });
     } catch (err) {
       setImportError(errorMessage(err, '确认入库失败'));
@@ -515,6 +533,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
     setPageError(null);
     try {
       const out = await commissionsApi.calculate(month);
+      setResultPage(1);
       message.success(
         `${out.month} 保底就高核算完成：共 ${out.result_count} 人（当月工作日 ${out.month_working_days} 天），命中保底 ${out.guarantee_hit_count} 人，最终提成合计 ${formatPayrollYuan(out.total_final_commission)}`,
       );
@@ -754,8 +773,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   ];
 
   const finalResultColumns: ColumnsType<CommissionFinalResultOut> = [
-    { title: '员工编号', dataIndex: 'employee_no', width: 132, fixed: 'left' },
-    { title: '姓名', dataIndex: 'person_name', width: 92, fixed: 'left', ellipsis: true },
+    { title: '员工编号', dataIndex: 'employee_no', width: 160, fixed: screens.lg ? 'left' : undefined, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
+    { title: '姓名', dataIndex: 'person_name', width: 92, fixed: screens.lg ? 'left' : undefined, ellipsis: true },
     {
       title: '人员类别',
       dataIndex: 'person_category_label',
@@ -850,7 +869,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       title: '调整/备注说明',
       dataIndex: 'remarks',
       width: 220,
-      render: (v) => (v ? <ClampedCellText text={v} lines={2} /> : '—'),
+      fixed: screens.xxl ? 'right' : undefined,
+      render: renderRemarks,
     },
     ...(canManage
       ? [
@@ -858,38 +878,33 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             title: '操作',
             key: 'actions',
             width: 156,
-            fixed: 'right' as const,
-            render: (_: unknown, r: CommissionFinalResultOut) => (
-              <Space size={4} wrap>
-                {r.import_row_id ? (
+            fixed: screens.md ? 'right' as const : undefined,
+            render: (_: unknown, r: CommissionFinalResultOut) => {
+              const rowId = r.import_row_id;
+              if (rowId == null) return '—';
+              return (
+                <Space size={4} wrap>
                   <Button
                     type="link"
                     size="small"
                     icon={<EditOutlined />}
-                    onClick={() => openRemarksModal(r.import_row_id!, r.person_name, r.remarks)}
+                    onClick={() => openRemarksModal(rowId, r.person_name, r.remarks)}
                   >
                     备注
                   </Button>
-                ) : null}
-                {r.import_row_id && r.has_unsettled_loss_alert ? (
-                  <Button
-                    type="link"
-                    size="small"
-                    icon={<CheckCircleOutlined />}
-                    onClick={() =>
-                      openAckModal(
-                        r.import_row_id!,
-                        r.person_name,
-                        r.unsettled_loss_balance,
-                        r.loss_alert_ack_note,
-                      )
-                    }
-                  >
-                    {r.loss_alert_acknowledged ? '改复核' : '确认复核'}
-                  </Button>
-                ) : null}
-              </Space>
-            ),
+                  {r.has_unsettled_loss_alert && (
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<CheckCircleOutlined />}
+                      onClick={() => openAckModal(rowId, r.person_name, r.unsettled_loss_balance, r.loss_alert_ack_note)}
+                    >
+                      {r.loss_alert_acknowledged ? '改复核' : '确认复核'}
+                    </Button>
+                  )}
+                </Space>
+              );
+            },
           },
         ]
       : []),
@@ -902,7 +917,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
 
   const importRowColumns: ColumnsType<CommissionImportRowOut> = [
     { title: '源行号', dataIndex: 'source_row_no', width: 75 },
-    { title: '员工编号', dataIndex: 'employee_no', width: 150 },
+    { title: '员工编号', dataIndex: 'employee_no', width: 160, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
     { title: '姓名', dataIndex: 'person_name', width: 115 },
     {
       title: '人员类别',
@@ -941,7 +956,8 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
       title: '调整/备注说明',
       dataIndex: 'remarks',
       width: 220,
-      render: (v) => (v ? <ClampedCellText text={v} lines={2} /> : '—'),
+      fixed: screens.xxl ? 'right' : undefined,
+      render: renderRemarks,
     },
     ...(canManage && !isViewingSupersededBatch
       ? [
@@ -949,7 +965,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
             title: '操作',
             key: 'actions',
             width: 184,
-            fixed: 'right' as const,
+            fixed: screens.md ? 'right' as const : undefined,
             render: (_: unknown, r: CommissionImportRowOut) => (
               <Space size={4}>
                 <Button
@@ -1119,6 +1135,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           if (d) {
             const nextMonth = d.format('YYYY-MM');
             setSelectedBatchId(undefined);
+            setResultPage(1);
             previewVersion.current++;
             setImportPreview(null);
             setMonth(nextMonth);
@@ -1149,6 +1166,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
   const showingFinalTable =
     Boolean(resultsData?.has_final_results) &&
     (!selectedBatchId || selectedBatchId === overview?.active_batch?.id);
+  const resultCount = (showingFinalTable ? resultsData?.items : resultsData?.import_rows)?.length ?? 0;
+  const currentPage = Math.min(resultPage, Math.max(1, Math.ceil(resultCount / resultPageSize)));
+  const firstRow = (currentPage - 1) * resultPageSize;
 
   return (
     <>
@@ -1159,7 +1179,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         tabs={[
           {
             key: 'results',
-            label: `财务提成与保底就高 (${resultsData?.has_final_results ? resultsData.items.length : (resultsData?.import_rows.length ?? 0)})`,
+            label: `财务提成与保底就高 (${resultCount})`,
           },
           {
             key: 'pm-losses',
@@ -1171,6 +1191,23 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
           },
         ]}
         actions={headerControls}
+        footer={activeTab === 'results' && resultCount > 0 ? (
+          <Pagination
+            size="small"
+            disabled={loading}
+            simple={screens.xs}
+            showSizeChanger={screens.xs ? false : undefined}
+            current={currentPage}
+            pageSize={resultPageSize}
+            total={resultCount}
+            showTotal={total => `共 ${total} 条${showingFinalTable ? '核算结果' : '导入明细'}`}
+            onChange={(page, size) => {
+              setResultPage(page);
+              setResultPageSize(size);
+              if (scrollBody.current) scrollBody.current.scrollTop = 0;
+            }}
+          />
+        ) : null}
         filters={
           <Row gutter={[12, 12]}>
             <Col xs={12} sm={12} md={6}>
@@ -1235,6 +1272,7 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
         }
       >
         <div
+          ref={scrollBody}
           style={{
             gridRow: '1 / -1',
             minWidth: 0,
@@ -1387,9 +1425,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                     size="small"
                     loading={loading}
                     columns={finalResultColumns}
-                    dataSource={resultsData?.items ?? []}
-                    scroll={{ x: 1720 }}
-                    pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条核算结果` }}
+                    dataSource={resultsData?.items.slice(firstRow, firstRow + resultPageSize)}
+                    scroll={{ x: canManage ? 1740 : 1584 }}
+                    pagination={false}
                   />
                 ) : (
                   <>
@@ -1411,9 +1449,9 @@ export default function CommissionsWorkbenchPage({ search }: CommissionsWorkbenc
                       size="small"
                       loading={loading}
                       columns={importRowColumns}
-                      dataSource={resultsData?.import_rows ?? []}
+                      dataSource={resultsData?.import_rows.slice(firstRow, firstRow + resultPageSize)}
                       scroll={{ x: 1220 }}
-                      pagination={{ pageSize: 20, showTotal: (t) => `共 ${t} 条导入明细` }}
+                      pagination={false}
                     />
                   </>
                 )}

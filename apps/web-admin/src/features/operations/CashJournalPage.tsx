@@ -155,10 +155,12 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
   const showBank = fieldAccess?.bank_account_id?.read === "full";
   const canFilterDates = canReadField(fieldAccess, "business_date");
   const canFilterPayer = canReadField(fieldAccess, "payer");
-  const canFilterInclusion = canReadField(fieldAccess, "inclusion_state");
+  const canFilterInclusion = fieldAccess?.inclusion_state?.read === "full";
+  const canFilterPosted = fieldAccess?.status?.read === "full";
+  const visibleInclusion = canFilterInclusion && (inclusionState !== "POSTED" || canFilterPosted) ? inclusionState : undefined;
   const canFilterUnallocated = UNALLOCATED_FIELDS.every(key => fieldAccess?.[key]?.read === "full");
   const hasActiveFilters = Boolean(
-    (canFilterInclusion && inclusionState) ||
+    visibleInclusion ||
     (canFilterUnallocated && unallocatedDirection) ||
     (showBank && query.bank_account_id) ||
     (canFilterPayer && query.payer) ||
@@ -169,9 +171,9 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
     date_from: query.date_from,
     date_to: query.date_to,
     payer: query.payer,
-    inclusion_state: canFilterInclusion ? inclusionState : undefined,
+    inclusion_state: visibleInclusion,
     ...(canFilterUnallocated && unallocatedDirection ? { direction: unallocatedDirection, unallocated_only: true } : {}),
-  }, fieldAccess), [query, fieldAccess, inclusionState, showBank, canFilterInclusion, canFilterUnallocated, unallocatedDirection]);
+  }, fieldAccess), [query, fieldAccess, visibleInclusion, showBank, canFilterUnallocated, unallocatedDirection]);
   const canRecordMisc = canEditField(fieldAccess, "purpose") && canEditField(fieldAccess, "evidence_reference");
   const canRecordIncome = canCreate && canEditField(fieldAccess, "income") && (canEditField(fieldAccess, "receivable_id") || canRecordMisc);
   const canRecordExpense = canCreate && canEditField(fieldAccess, "expense") && (canEditField(fieldAccess, "finance_approval_id") || canRecordMisc);
@@ -196,7 +198,11 @@ export function CashJournalPage({ fieldAccess, canCreate = false, canAllocate = 
           {canImport && <Button onClick={() => setAction("import")}>导入流水</Button>}
         </>}
       >
-        {canFilterInclusion && <Select id="cash-inclusion-filter" aria-label="筛选记账状态" allowClear placeholder="记账状态" value={inclusionState} onChange={handleInclusionChange} className="cash-journal-inclusion" options={[{ value: "PENDING_REVIEW", label: "待核对" }, { value: "POSTED", label: "已记账" }, { value: "EXCLUDED", label: "不计入资金" }]} />}
+        {canFilterInclusion && <Select<InclusionState> id="cash-inclusion-filter" aria-label="筛选记账状态" allowClear placeholder="记账状态" value={visibleInclusion} onChange={handleInclusionChange} className="cash-journal-inclusion" options={[
+          { value: "PENDING_REVIEW", label: "待核对" },
+          ...(canFilterPosted ? [{ value: "POSTED" as const, label: "已记账" }] : []),
+          { value: "EXCLUDED", label: "不计入资金" },
+        ]} />}
         {canFilterUnallocated && <Select id="cash-unallocated-filter" aria-label="筛选未关联收支" allowClear placeholder="关联筛选" value={unallocatedDirection} onChange={handleUnallocatedChange} className="cash-journal-inclusion" options={[{ value: "income", label: "未关联收入" }, { value: "expense", label: "未关联支出" }]} />}
       </CashFilters>}
       render={slots => <CashRecords pager={slots.pager} query={listQuery} page={page} onPageChange={handlePageChange} canManage={canAllocate} journalView />} />

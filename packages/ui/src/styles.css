@@ -585,6 +585,9 @@ body {
 .erp-scroll-list-table .ant-table-pagination {
   padding-inline: 16px;
 }
+.erp-shell .ant-table-wrapper .ant-table-cell-fix-end-shadow-show::after {
+  box-shadow: inset -10px 0 8px -8px rgb(25 42 70 / 20%);
+}
 .erp-scroll-list-table .ant-table-tbody > tr > td.ant-table-cell-fix-end,
 .erp-scroll-list-table .ant-table-tbody > tr > td.ant-table-cell-fix-right,
 .erp-scroll-list-table .ant-table-tbody > tr > td.ant-table-cell-fix-start,

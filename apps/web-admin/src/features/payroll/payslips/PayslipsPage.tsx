@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Descriptions, Drawer, Empty, Input, InputNumber, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Empty, Grid, Input, InputNumber, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import { MonthInput, PageState, ScrollableListPage } from '@mmos/ui';
 import dayjs from 'dayjs';
 import { employmentTypeLabel } from '../../hr/employmentTypeLabels';
@@ -181,6 +181,7 @@ function Entries({
   const [format, setFormat] = useState<'PDF' | 'PNG'>('PDF');
   const [notice, setNotice] = useState('');
   const mounted = useRef(false);
+  const screens = Grid.useBreakpoint();
   const trial = mode === 'trial';
   const latest = mode === 'latest';
   const historyVersion = mode === 'history' ? version : undefined;
@@ -329,7 +330,7 @@ function Entries({
           size="small"
           rowKey="id"
           dataSource={ledger.data.items}
-          scroll={{ x: 1100 }}
+          scroll={{ x: 1220 }}
           locale={{ emptyText: trial ? '暂无试算数据' : '暂无工资条' }}
           pagination={{
             current: page,
@@ -342,7 +343,7 @@ function Entries({
             },
           }}
           columns={[
-            { title: '员工编号', dataIndex: 'employee_no' },
+            { title: '员工编号', dataIndex: 'employee_no', width: 160, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
             { title: '姓名', dataIndex: 'name' },
             { title: '部门', dataIndex: 'department' },
             { title: '在职状态', render: (_, r) => employment[r.employment_status] ?? r.employment_status },
@@ -363,6 +364,8 @@ function Entries({
             { title: '更正原因', render: (_, r) => r.correction_reason || '—' },
             {
               title: '操作',
+              width: trial ? 116 : 264,
+              fixed: screens.lg ? 'right' : undefined,
               render: (_, r) =>
                 trial ? (
                   <Button size="small" onClick={() => setSelected({ entry: r, internal: false })}>

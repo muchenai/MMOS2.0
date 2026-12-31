@@ -53,6 +53,28 @@ it.each([422, 500])('retains input after %s and does not fabricate a successful 
   fireEvent.change(dialog.getByLabelText('备注'), { target: { value: '保留草稿' } }); fireEvent.click(dialog.getByRole('button', { name: '保存类型' }));
   await screen.findByText('保存未完成'); expect(dialog.getByLabelText('备注')).toHaveValue('保留草稿');
 });
+it('offers placeholders and cancels creation without saving, preserving edits until discarded', async () => {
+  mount();
+  const add = await screen.findByRole('button', { name: '新增类型' });
+  fireEvent.click(add);
+  const editor = within(screen.getByRole('dialog'));
+  expect(editor.getByLabelText('类型名称')).toHaveAttribute('placeholder', '请输入类型名称');
+  await waitFor(() => expect(editor.getByText('请输入别名')).toBeVisible());
+  expect(editor.getByLabelText('备注')).toHaveAttribute('placeholder', '请输入备注');
+  fireEvent.click(editor.getByRole('button', { name: /取\s*消/ }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  fireEvent.click(add);
+  const input = screen.getByLabelText('类型名称');
+  fireEvent.change(input, { target: { value: '待核对类型' } });
+  fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
+  expect(input).toHaveValue('待核对类型');
+  fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '放弃修改' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(post).not.toHaveBeenCalled();
+});
 it('creates with the captured registry version and never triggers a reclassification automatically', async () => {
   post.mockResolvedValue(ok(row)); mount(); fireEvent.click(await screen.findByRole('button', { name: '新增类型' }));
   fireEvent.change(screen.getByLabelText('类型名称'), { target: { value: '新增类型甲' } }); fireEvent.click(screen.getByRole('button', { name: '保存类型' }));

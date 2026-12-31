@@ -42,12 +42,16 @@
   margin-top: 48px;
 }
 
+.finance-home .commercial-stat-amount {
+  min-width: min-content;
+}
+
+.finance-home .commercial-stat-amount strong {
+  white-space: nowrap;
+}
+
 @media (max-width: 767px) {
   .finance-home-figures .commercial-stat {
     flex-basis: 100%;
-  }
-
-  .finance-home-figures .commercial-stat-amount strong {
-    white-space: nowrap;
   }
 }

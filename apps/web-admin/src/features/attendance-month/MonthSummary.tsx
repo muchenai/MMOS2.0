@@ -3,7 +3,7 @@ import { Alert, Table } from "antd";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { useClampPage, usePersistedState } from "../../shared/navigation/usePersistedState";
-import { displayValue } from "./presentation";
+import { displayValue, employeeNoColumn } from "./presentation";
 import { monthApi } from "./api";
 
 function normalizePage(raw: unknown): number {
@@ -87,7 +87,7 @@ export function MonthSummary({
             onChange: setPage,
           }}
           columns={[
-            { title: "工号", dataIndex: "employee_no" },
+            employeeNoColumn,
             { title: "姓名", dataIndex: "name" },
             {
               title: "项目出勤天数",
