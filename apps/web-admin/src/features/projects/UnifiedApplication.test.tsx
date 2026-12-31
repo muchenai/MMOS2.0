@@ -71,6 +71,9 @@ it("keeps a bound inline original read-only after a return", () => {
   }} />);
   expect(screen.queryByRole("radio", { name: "引用历史" })).toBeNull();
   expect(screen.getByLabelText("需求原文")).toHaveAttribute("readonly");
+  const [requirementPricing, projectPricing] = screen.getAllByLabelText("计价方式");
+  expect(requirementPricing).not.toHaveAttribute("aria-required", "true");
+  expect(projectPricing).toHaveAttribute("aria-required", "true");
   expect(screen.getByRole("button", { name: "提交审核" })).toBeEnabled();
 });
 
@@ -100,6 +103,43 @@ it("keeps PMO choices on reopening, including a cancelled group", async () => {
   await waitFor(() => expect(post).toHaveBeenCalledWith(expect.any(String), {
     body:expect.objectContaining({ auto_create_feishu_group:false, requires_trial:false,
       quotation_timing:"DEFERRED_BEFORE_ACCEPTANCE",version:2 }),
+  }));
+});
+
+it("requires project pricing even with deferred quotation and confirms only after correction", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  render(<UnifiedApplication navigate={vi.fn()} pmo application={{
+    ...application, initiation_entry: "PMO", can_direct_initiate: true,
+    snapshot: { ...application.snapshot, start_date: today, plan_end_date: today, security_level: "L2" },
+  }} />);
+  const submit = screen.getByRole("button", { name: "确认立项" });
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.getByText("请选择计价方式", { selector: ".ant-form-item-explain-error" })).toBeVisible());
+  expect(screen.queryByText("确认直接立项？")).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalled();
+
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "计价方式" }));
+  fireEvent.click(await screen.findByText("计件"));
+  fireEvent.click(submit);
+  const confirm = await screen.findByRole("button", { name: /^(OK|确\s*定)$/ });
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/applications/unified", {
+    body: expect.objectContaining({ action: "DIRECT", pricing_method: "计件", plan_end_date: today, security_level: "L2" }),
+  }));
+});
+
+it.each(["REQUIREMENT_CLAIM", ""])("allows a claimed requirement to submit without direct-only fields (source %s)", async initiation_source => {
+  render(<UnifiedApplication navigate={vi.fn()} application={{
+    ...application, initiation_source, requirement_id: 27, can_submit: true,
+    snapshot: { ...application.snapshot, start_date: new Date().toISOString().slice(0, 10) },
+  }} />);
+  for (const label of ["密级", "计价方式", "计划结束日期"]) {
+    expect(screen.getByLabelText(label)).not.toHaveAttribute("aria-required", "true");
+  }
+  fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/annotation-projects/applications/unified", {
+    body: expect.objectContaining({ action: "SUBMIT", initiation_entry: "PM" }),
   }));
 });
 
@@ -385,13 +425,19 @@ it("blocks PMO draft save and direct submit when 责任 PM is empty, then clears
   expect(post).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "确认立项" }));
-  fireEvent.click(await screen.findByRole("button", { name: /^(OK|确\s*定)$/ }));
   expect(await screen.findByText("请填写项目名称")).toBeInTheDocument();
   expect(screen.getByText("请选择责任 PM")).toBeInTheDocument();
+  for (const label of ["密级", "计价方式", "计划结束日期"]) {
+    expect(screen.getByText(label, { selector: "label" })).toHaveClass("ant-form-item-required");
+    expect(screen.getByLabelText(label)).toHaveAttribute("aria-required", "true");
+    await waitFor(() => expect(screen.getByText("请选择" + label, { selector: ".ant-form-item-explain-error" })).toBeVisible());
+  }
+  expect(screen.queryByText("确认直接立项？")).not.toBeInTheDocument();
   expect(post).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "带入主项目" }));
   await waitFor(() => expect(screen.queryByText("请选择责任 PM")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText("请选择密级", { selector: ".ant-form-item-explain-error" })).not.toBeInTheDocument());
   expect(screen.getByText("张经理 · E042")).toBeVisible();
 
   fireEvent.click(saveButton);

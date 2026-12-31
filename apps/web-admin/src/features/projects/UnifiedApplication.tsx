@@ -65,10 +65,14 @@ export function ApplicationSource({ application }: { application: ApplicationDat
   </>;
 }
 
-export function ProjectPlanFields() {
+export function ProjectPlanFields({ required = false }: { required?: boolean }) {
   return <>
-    <Form.Item name="pricing_method" label="计价方式"><Select allowClear options={pricing} placeholder="请选择计价方式" /></Form.Item>
-    <Form.Item name="plan_end_date" label="计划结束日期"><DateInput /></Form.Item>
+    <Form.Item name="pricing_method" label="计价方式" rules={[{ required, message: "请选择计价方式" }]}>
+      <Select allowClear options={pricing} placeholder="请选择计价方式" />
+    </Form.Item>
+    <Form.Item name="plan_end_date" label="计划结束日期" rules={[{ required, message: "请选择计划结束日期" }]}>
+      <DateInput placeholder="请选择计划结束日期" />
+    </Form.Item>
     <Form.Item name="rule_document_url" label="规则文档"><Input maxLength={2000} placeholder="请输入 http(s) 规则文档链接，如飞书文档地址" /></Form.Item>
     <Form.Item name="purpose" label="立项背景"><Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} maxLength={1000} placeholder="简述项目立项背景、客户业务诉求与交付目标" /></Form.Item>
     <Form.Item name="execution_plan" label="执行方案"><Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} maxLength={20000} placeholder="说明人员分工、排期节奏、质检标准与风险预案" /></Form.Item>
@@ -159,6 +163,7 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
   allowChildren?: boolean; canSubmitNew?: boolean; reload?: () => void; deny?: (error: Error) => void;
 }) {
   const [form] = Form.useForm<FormValues>();
+  const [confirmDirect, setConfirmDirect] = useState(false);
   const [withdraw, setWithdraw] = useState(false);
   const [reason, setReason] = useState("");
   const [reviewedVersion, setReviewedVersion] = useState<number>();
@@ -172,8 +177,8 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
   const fixed = parentId ?? row?.entry_parent_id ?? undefined;
   // The detail response also puts a historical reference in requirement_id.
   const boundRequirementId = row?.source_requirement_id ? null : row?.requirement_id;
-  const original = row?.initiation_source === "REQUIREMENT_CLAIM" || (!row?.initiation_source && !!boundRequirementId);
-  const initialSource: Source = original ? "claim" : row?.source_requirement_id ? "reference" : pmo && !row?.requirement_input ? "none" : "inline";
+  const isClaim = row?.initiation_source === "REQUIREMENT_CLAIM" || (!row?.initiation_source && !!boundRequirementId);
+  const initialSource: Source = isClaim ? "claim" : row?.source_requirement_id ? "reference" : pmo && !row?.requirement_input ? "none" : "inline";
   const source: Source = Form.useWatch("source", form) ?? initialSource;
   const type = Form.useWatch("project_type", form) ?? (child ? "SUBPROJECT" : "ORDINARY");
   const requiresTrial = Form.useWatch("requires_trial", form);
@@ -238,7 +243,10 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
       return;
     }
     void form.validateFields()
-      .then(() => mutation.run(() => write(action), refresh))
+      .then(() => {
+        if (action === "DIRECT") setConfirmDirect(true);
+        else void mutation.run(() => write(action), refresh);
+      })
       .catch((error: { errorFields?: { name: (string | number)[] }[] }) => {
         const first = error?.errorFields?.[0];
         if (first) form.scrollToField(first.name, { block: "center" });
@@ -292,7 +300,11 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
         {(row?.can_withdraw || row?.can_force_withdraw) && <Button danger onClick={() => { setReason(""); setWithdraw(true); }}>{row.can_withdraw ? "撤回申请" : "强制撤回申请"}</Button>}
         {editable && <>
           <Button disabled={disableWrite} onClick={() => submit("SAVE")}>保存草稿</Button>
-          {canSubmit && (pmo ? <Popconfirm title="确认直接立项？" onConfirm={() => submit("DIRECT")}><Button type="primary" disabled={disableWrite}>确认立项</Button></Popconfirm>
+          {canSubmit && (pmo ? <Popconfirm title="确认直接立项？" open={confirmDirect} disabled={disableWrite}
+            onOpenChange={open => open ? submit("DIRECT") : setConfirmDirect(false)}
+            onConfirm={() => void mutation.run(() => write("DIRECT"), refresh)}>
+            <Button type="primary" disabled={disableWrite}>确认立项</Button>
+          </Popconfirm>
             : <Button type="primary" disabled={disableWrite} onClick={() => submit("SUBMIT")}>提交审核</Button>)}
         </>}
       </Space>}>
@@ -322,9 +334,10 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
         <FieldDetails values={readonlyValues} fields={Object.entries(fieldLabels).filter(([name]) => !["project_type","pm_id","parent_id","quotation"].includes(name)).map(([name,label]) => ({name,label}))} />
         {row.quotation && <Typography.Text>随单报价 {changeDisplay(row.quotation)}</Typography.Text>}
         <ApplicationSource application={row} />
-      </> : <Form form={form} layout="vertical" initialValues={initial} className="application-detail-form" disabled={mutation.pending}>
+      </> : <Form form={form} layout="vertical" initialValues={initial} className="application-detail-form" disabled={mutation.pending}
+        onValuesChange={() => setConfirmDirect(false)}>
         <Typography.Title level={4}>原始需求</Typography.Title>
-        <Form.Item name="source" hidden={original || !!boundRequirementId}>
+        <Form.Item name="source" hidden={isClaim || !!boundRequirementId}>
           <Radio.Group options={[{value:"inline",label:"同单新填"},{value:"reference",label:"引用历史"},...(pmo ? [{value:"none",label:"无来源"}] : [])]} />
         </Form.Item>
         {source === "inline" ? <>
@@ -384,8 +397,8 @@ export function UnifiedApplication({ application: row, navigate, pmo = false, ch
           }}>带入主项目</Button></Form.Item>}
           {pmo && <Form.Item name="pm_id" label="责任 PM" rules={[{required:true,message:"请选择责任 PM"}]}><PmoPmSelect initialLabel={pmInitialLabel} /></Form.Item>}
           <Form.Item name="project_name" label="项目名称" rules={[{required:true,whitespace:true,message:"请填写项目名称"}]}><Input maxLength={200} placeholder="请输入项目名称" /></Form.Item>
-          <ApplicationBusinessFields applicationId={row?.id} snapshot={snapshot} peopleInherited={peopleInherited} loadPeople={loadPeople} tagMaxLength={1000} />
-          <ProjectPlanFields />
+          <ApplicationBusinessFields applicationId={row?.id} snapshot={snapshot} peopleInherited={peopleInherited} loadPeople={loadPeople} tagMaxLength={1000} securityLevelRequired={!isClaim} />
+          <ProjectPlanFields required={!isClaim} />
         </div>
         <Typography.Title level={4}>流程安排</Typography.Title>
         {!row && <Form.Item label="预设"><Radio.Group value={presetValue} onChange={event => {
