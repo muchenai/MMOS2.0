@@ -66,6 +66,8 @@ def is_valid_mainland_id_number(value: str) -> bool:
 
 
 def normalize_and_validate_identity_number(value: str, identity_type: str | None) -> str:
+    if value is None:
+        value = ""
     normalized = re.sub(r"\s+", "", value.strip()).upper()
     if identity_type == "中国大陆居民":
         if not is_valid_mainland_id_number(normalized):
