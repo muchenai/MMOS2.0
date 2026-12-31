@@ -57,13 +57,14 @@ test("revision7 pause requires a reason and delivery remains separate from final
   await expect(page.getByRole("button", { name: "阶段交付", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "最终交付", exact: true })).toHaveCount(0);
   await clickMoreAction(page, "项目暂停");
+  const confirmPause = page.getByRole("dialog", { name: "项目暂停" }).getByRole("button", { name: "确定", exact: true });
   await expect(page.getByLabel("暂停原因")).toBeVisible();
   await page.getByLabel("暂停原因").fill("   ");
-  await page.getByRole("button", { name: "确 定" }).click();
+  await confirmPause.click();
   await expect(page.getByText("请填写暂停原因")).toBeVisible();
   expect(commands).toHaveLength(0);
   await page.getByLabel("暂停原因").fill("客户调整交付计划");
-  await page.getByRole("button", { name: "确 定" }).click();
+  await confirmPause.click();
   await expect.poll(() => project.status).toBe("PAUSED");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("已暂停", { exact: true })).toBeVisible();

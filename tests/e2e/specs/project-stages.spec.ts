@@ -66,7 +66,10 @@ test("project stage dots navigate by mouse and keyboard, preserve context and su
   await expect(page).toHaveURL(/\/projects\/12\/finance$/);
   await expect(page.getByText("当前无权访问或记录不存在，已清除页面资料。")).toBeVisible();
   await expect(page.getByRole("tab", { name: "阶段资料" })).toHaveCount(0);
-  await page.getByRole("link", { name: "项目详情", exact: true }).click();
+  await expect(page.getByRole("region", { name: "项目摘要" })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/projects(?:\?.*)?$/);
+  await row.getByRole("button", { name: project.project_name, exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/12$/);
   const lifecycleTab = page.getByRole("tab", { name: "生命周期与风险", exact: true });
   await lifecycleTab.scrollIntoViewIfNeeded();

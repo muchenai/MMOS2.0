@@ -114,6 +114,67 @@ class ProjectJobsTests(unittest.TestCase):
                 self.assertNotIn("consumer-started", result.stdout)
 
     @unittest.skipUnless(shutil.which("docker"), "Docker Compose CLI is not installed")
+    def test_runtime_overlay_supervises_existing_services_with_one_shared_config(self):
+        compose = self.helper_path().parents[1] / "compose"
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder, "project-settings.json")
+            config.write_text("{}", encoding="utf-8")
+            result = subprocess.run(
+                [
+                    "docker",
+                    "compose",
+                    "-f",
+                    str(compose / "compose.yaml"),
+                    "-f",
+                    str(compose / "compose.runtime.yaml"),
+                    "config",
+                    "--format",
+                    "json",
+                ],
+                env={
+                    **os.environ,
+                    "PROJECT_JOBS_SETTINGS_DIR": folder,
+                    "PROJECT_JOBS_QUEUES": "celery,other",
+                    "PROJECT_JOBS_WORKER_NODE": "celery@runtime-test",
+                    "PROJECT_JOBS_BEAT_SCHEDULE": "/state/retained-schedule",
+                },
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+        spec = json.loads(result.stdout)
+        services = spec["services"]
+        self.assertFalse({"project-worker", "project-beat"} & services.keys())
+        for name in ("erp-server", "celery-worker", "celery-beat"):
+            service = services[name]
+            path = service["environment"]["FEISHU_PROJECT_APP_CONFIG_FILE"]
+            mounts = {item["target"]: item["source"] for item in service["configs"]}
+            self.assertEqual(mounts[path], "project_app_settings")
+            media = [v for v in service.get("volumes", []) if v["target"] == "/app/media"]
+            self.assertEqual(len(media), 1, name)
+            self.assertEqual(media[0]["source"], "django-media")
+            self.assertFalse(media[0].get("read_only", False))
+            if name == "erp-server":
+                continue
+            role = name.removeprefix("celery-")
+            cmd = service["command"]
+            self.assertEqual(mounts[cmd[1]], "project_runtime_checks")
+            self.assertEqual(cmd[2:5], ["run", "--role", role])
+            self.assertEqual(cmd[cmd.index("--queues") + 1], "celery,other")
+            child = cmd[cmd.index("--") + 1 :]
+            self.assertIn(role, child)
+            if role == "worker":
+                self.assertEqual(child[child.index("-n") + 1], cmd[cmd.index("--node") + 1])
+                self.assertEqual(child[child.index("-Q") + 1], "celery,other")
+                self.assertIn("--concurrency=2", child)
+            else:
+                self.assertIn("--schedule=/state/retained-schedule", child)
+                self.assertEqual(
+                    service["depends_on"]["celery-worker"]["condition"],
+                    "service_healthy",
+                )
+
+    @unittest.skipUnless(shutil.which("docker"), "Docker Compose CLI is not installed")
     def test_compose_delivers_app_env_and_guards_both_services(self):
         with tempfile.TemporaryDirectory() as folder:
             app_env = Path(folder, "app.env")
