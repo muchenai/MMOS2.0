@@ -451,7 +451,7 @@ export function PayrollProfilesPage() {
                 onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
                 render: (value: string | null) =>
                   value ? (
-                    <Typography.Text ellipsis={{ tooltip: value }} style={{ maxWidth: '100%' }}>
+                    <Typography.Text ellipsis={{ tooltip: value }} style={{ display: 'block', maxWidth: '100%' }}>
                       {value}
                     </Typography.Text>
                   ) : (

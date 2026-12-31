@@ -320,8 +320,7 @@
   margin-inline-end: auto;
 }
 
-/* Keep table header and body cells vertically centered across HR and payroll lists. */
-.ant-table-wrapper .ant-table-tbody > tr > td.ant-table-cell,
-.ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell {
+/* Keep table header and body cells vertically centered across HR and payroll lists without overriding page-specific rules. */
+:where(.ant-table-wrapper) .ant-table-cell {
   vertical-align: middle;
 }
