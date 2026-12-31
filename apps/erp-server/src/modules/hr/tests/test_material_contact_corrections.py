@@ -95,18 +95,18 @@ def case_file(staff):
             "identity_type": "中国大陆居民",
             "gender": "女",
             "has_previous_name": False,
-            "identity_number": "测试证件",
+            "identity_number": "110101199001011237",
             "address": "测试原地址",
             "emergency_name": "测试联系人",
             "emergency_relationship": "朋友",
-            "emergency_phone": "102",
+            "emergency_phone": "13900139002",
             "education": "本科",
             "school": "测试学校",
             "major": "测试专业",
             "graduation": "2026年6月",
             "english": "无",
             "bank": "其他银行",
-            "bank_account": "测试账号",
+            "bank_account": "6222021234567890123",
             "bank_branch": "测试开户行",
         },
     )
@@ -122,7 +122,7 @@ def request_data(**updates):
     return {
         "request_id": str(uuid4()),
         "expected_version": 0,
-        "changes": {"phone": "当前号-002"},
+        "changes": {"phone": "13800138002"},
         "reason": "本人核实后的测试更正",
         **updates,
     }
@@ -163,7 +163,7 @@ def test_correct_one_contact_updates_both_views_and_replays_without_touching_evi
     assert send(request_data(expected_version=1)).status_code == 422
     detail = client.get(url(intake)).json()
     assert detail["material_check"] == check
-    assert {r["label"]: r["value"] for r in detail["fields"]}["当前联系电话"] == "当前号-002"
+    assert {r["label"]: r["value"] for r in detail["fields"]}["当前联系电话"] == "13800138002"
     assert (
         client.get("/api/v1/hr/onboarding-materials/submissions", {"status": "all"}).json()[
             "items"
@@ -179,14 +179,16 @@ def test_correct_one_contact_updates_both_views_and_replays_without_touching_evi
     assert history["Cache-Control"] == "private, no-store"
     event = history.json()["items"][0]
     assert history.json()["count"] == 1 and event["actor_id"] == actor.pk and event["created_at"]
-    assert event["changes"] == [{"label": "当前联系电话", "before": None, "after": "当前号-002"}]
+    assert event["changes"] == [{"label": "当前联系电话", "before": None, "after": "13800138002"}]
     assert event["reason"] == payload["reason"]
-    second = request_data(expected_version=1, changes={"phone": "再次核实", "address": " 新地址 "})
+    second = request_data(
+        expected_version=1, changes={"phone": "13800138003", "address": " 新地址 "}
+    )
     assert send(second).json()["version"] == 2
     events = client.get(endpoint).json()["items"]
     assert events[0]["changes"] and events[1]["version"] == 1
     assert {e["label"]: (e["before"], e["after"]) for e in events[0]["changes"]} == {
-        "当前联系电话": ("当前号-002", "再次核实"),
+        "当前联系电话": ("13800138002", "13800138003"),
         "当前联系地址": ("测试原地址", "新地址"),
     }
     assert send(payload).json() == saved.json()
@@ -301,7 +303,7 @@ def test_profile_corrections_are_scoped_and_keep_submission_evidence(staff, case
     ]
     reviewed = client.get(url(intake)).json()
     assert reviewed["bank_correction"] is None
-    assert "测试账号" not in repr(reviewed) and "测试开户行" not in repr(reviewed)
+    assert "6222021234567890123" not in repr(reviewed) and "测试开户行" not in repr(reviewed)
     assert client.get(endpoint + "bank").status_code == 403
     assert client.post(endpoint + "bank", bank, content_type="application/json").status_code == 403
     for grant in employee_grants:
@@ -311,7 +313,7 @@ def test_profile_corrections_are_scoped_and_keep_submission_evidence(staff, case
     assert not correction["blocked_reason"]
     assert {item["key"]: item["value"] for item in correction["fields"]} == {
         "bank": "其他银行",
-        "bank_account": "测试账号",
+        "bank_account": "6222021234567890123",
         "bank_branch": "测试开户行",
     }
     saved_bank = client.post(endpoint + "bank", bank, content_type="application/json").json()
@@ -568,7 +570,7 @@ def test_only_contact_fields_and_nonblank_reason_accepted(staff, case_file):
                 changes={
                     "emergency_name": "样本乙",
                     "emergency_relationship": "朋友甲",
-                    "emergency_phone": "003",
+                    "emergency_phone": "13900139003",
                 }
             ),
             content_type="application/json",
@@ -642,7 +644,7 @@ def test_postgres_concurrent_edits_and_replays(settings, staff, case_file, same_
     schema = EducationCorrectionInput if education else ContactCorrectionInput
     first = request_data(changes={"major": "测试新专业"}) if education else request_data()
     second = request_data(
-        changes={"school": "测试新学校"} if education else {"phone": "另一个号码"}
+        changes={"school": "测试新学校"} if education else {"phone": "13800138009"}
     )
 
     def edit(pair):

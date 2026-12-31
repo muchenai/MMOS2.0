@@ -48,7 +48,7 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
   const state = useResource(useCallback((signal: AbortSignal) => result(erpApi.GET(
     "/api/v1/integrations/feishu/outing-approvals/{record_id}",
     { params: { path: { record_id: id } }, signal },
-  )), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  )), [id]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnPermissionRefresh: true });
   const action = useMutation(state.deny);
   useEffect(() => {
     if (!(state.error instanceof ApiError)) return;
@@ -202,7 +202,7 @@ export function OutingApprovalPage() {
       },
     },
     signal,
-  })), [offset, q, feishuStatus, readStatus, occurredFrom, occurredTo]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true });
+  })), [offset, q, feishuStatus, readStatus, occurredFrom, occurredTo]), { refreshOnPermissionsChanged: true, preserveDataOnReload: true, preserveDataOnPermissionRefresh: true });
   const currentPage = Math.floor(offset / 20) + 1;
   const handleClampPage = useCallback((nextPage: number) => {
     const nextOffset = (nextPage - 1) * 20;

@@ -193,4 +193,11 @@ it('filters work locations by status and selectable flag and resets cleanly', as
   fireEvent.click(screen.getByRole('button', { name: /重\s*置/ }));
   expect(screen.getByText('金山职场')).toBeInTheDocument();
   expect(screen.getByText('筹备职场')).toBeInTheDocument();
+
+  // L-05: live search on input change without requiring Enter
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索工作地点' }), {
+    target: { value: '筹备' },
+  });
+  expect(screen.queryByText('金山职场')).not.toBeInTheDocument();
+  expect(screen.getByText('筹备职场')).toBeInTheDocument();
 });

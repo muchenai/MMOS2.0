@@ -33,6 +33,12 @@ def _safe_return_to(value):
     return "/hr/onboarding-materials"
 
 
+def _is_authenticated_request(request) -> bool:
+    return (
+        bool(getattr(request.user, "is_authenticated", False)) or current_actor(request) is not None
+    )
+
+
 @never_cache
 @csrf_protect
 @require_http_methods(["GET", "POST"])
@@ -47,7 +53,8 @@ def material_intake(request):
         if intake_id is None:
             request.session.pop(SESSION_KEY, None)
             return _page(request, error="填写链接无效或已过期，请联系人事。", status=403)
-        request.session.cycle_key()
+        if not _is_authenticated_request(request):
+            request.session.cycle_key()
         request.session[SESSION_KEY] = intake_id
         request.session[RETURN_TO_KEY] = _safe_return_to(
             return_to or request.session.get(RETURN_TO_KEY)
@@ -58,7 +65,8 @@ def material_intake(request):
         if intake_id is None:
             request.session.pop(SESSION_KEY, None)
             return _page(request, error="填写链接无效或已过期，请联系人事。", status=403)
-        request.session.cycle_key()
+        if not _is_authenticated_request(request):
+            request.session.cycle_key()
         request.session[SESSION_KEY] = intake_id
         request.session[RETURN_TO_KEY] = _safe_return_to(
             return_to or request.session.get(RETURN_TO_KEY)
@@ -104,6 +112,7 @@ def material_intake(request):
 
 def _page(request, *, status=200, **context):
     context.setdefault("return_to", request.session.get(RETURN_TO_KEY, "/hr/onboarding-materials"))
+    context.setdefault("show_return_button", current_actor(request) is not None)
     if request.headers.get("Accept") == "application/json":
         form = context.get("form")
         return JsonResponse(

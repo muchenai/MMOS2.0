@@ -42,7 +42,11 @@ if (materials) {
   const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
   const PASTE_MIME_TO_EXT = { "image/png": ".png", "image/jpeg": ".jpg" };
   const GENERIC_PASTE_NAME = /^(?:image|blob|clipboard|screenshot|pasted[-_ ]?image)(?:\.[a-z0-9]+)?$/i;
-  const shortcut = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || "") ? "⌘V" : "Ctrl+V";
+  const isTouchOrMobile =
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(hover: none) and (pointer: coarse)").matches) ||
+    /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || "");
+  const shortcut = /mac/i.test(navigator.platform || navigator.userAgent || "") ? "⌘V" : "Ctrl+V";
 
   function pad2(value) {
     return String(value).padStart(2, "0");
@@ -154,6 +158,7 @@ if (materials) {
   }
 
   for (const fieldName of ["identity_file", "education_file"]) {
+    if (isTouchOrMobile) break;
     const input = materials.elements[fieldName];
     if (!input || input.type !== "file") continue;
     const pasteZoneLabel = fieldName === "identity_file" ? "证件粘贴上传区" : "学历证明粘贴上传区";
@@ -270,9 +275,91 @@ if (materials) {
     feedback.focus();
   }
 
+  const MAINLAND_PHONE_RE = /^1[3-9]\d{9}$/;
+  const INTERNATIONAL_PHONE_RE = /^\+[1-9]\d{6,14}$/;
+  const MAINLAND_ID_RE = /^[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dX]$/;
+  const MAINLAND_ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+  const MAINLAND_ID_CHECK_CHARS = "10X98765432";
+  const NON_MAINLAND_ID_RE = /^[A-Z0-9()\-]{5,30}$/;
+  const BANK_ACCOUNT_RE = /^\d{12,30}$/;
+
+  function isValidPhone(raw) {
+    const compact = String(raw || "").trim().replace(/[\s-]+/g, "");
+    return MAINLAND_PHONE_RE.test(compact) || INTERNATIONAL_PHONE_RE.test(compact);
+  }
+
+  function isValidMainlandId(raw) {
+    const normalized = String(raw || "").trim().replace(/\s+/g, "").toUpperCase();
+    if (!MAINLAND_ID_RE.test(normalized)) return false;
+    const year = Number(normalized.slice(6, 10));
+    const month = Number(normalized.slice(10, 12));
+    const day = Number(normalized.slice(12, 14));
+    const dt = new Date(Date.UTC(year, month - 1, day));
+    if (
+      dt.getUTCFullYear() !== year ||
+      dt.getUTCMonth() + 1 !== month ||
+      dt.getUTCDate() !== day
+    ) {
+      return false;
+    }
+    let total = 0;
+    for (let i = 0; i < 17; i += 1) {
+      total += Number(normalized[i]) * MAINLAND_ID_WEIGHTS[i];
+    }
+    return normalized[17] === MAINLAND_ID_CHECK_CHARS[total % 11];
+  }
+
+  function validateClientFields() {
+    const errors = {};
+    const addError = (name, message) => {
+      if (!errors[name]) errors[name] = [];
+      errors[name].push({ message });
+    };
+    const phoneVal = materials.elements.phone?.value || "";
+    if (!isValidPhone(phoneVal)) {
+      addError("phone", "请输入有效的 11 位大陆手机号，或以 + 开头的国际号码（如 +85291234567）。");
+    }
+    const emergencyPhoneVal = materials.elements.emergency_phone?.value || "";
+    if (!isValidPhone(emergencyPhoneVal)) {
+      addError(
+        "emergency_phone",
+        "请输入有效的 11 位大陆手机号，或以 + 开头的国际号码（如 +85291234567）。",
+      );
+    }
+    const idType = materials.elements.identity_type?.value || "";
+    const idNumber = String(materials.elements.identity_number?.value || "")
+      .trim()
+      .replace(/\s+/g, "")
+      .toUpperCase();
+    if (idType === "中国大陆居民") {
+      if (!isValidMainlandId(idNumber)) {
+        addError("identity_number", "请输入有效的 18 位中国大陆居民身份证号码。");
+      }
+    } else if (idType) {
+      if (!(NON_MAINLAND_ID_RE.test(idNumber) && /\d/.test(idNumber))) {
+        addError("identity_number", "请输入 5～30 位有效证件号码（仅支持字母、数字及连字符/括号）。");
+      }
+    }
+    if (!materials.elements.graduation?.value) {
+      addError("graduation", "请选择毕业年月。");
+    }
+    const bankAccount = String(materials.elements.bank_account?.value || "")
+      .trim()
+      .replace(/\s+/g, "");
+    if (!BANK_ACCOUNT_RE.test(bankAccount)) {
+      addError("bank_account", "请输入 12～30 位纯数字银行卡号。");
+    }
+    return errors;
+  }
+
   materials.addEventListener("submit", async event => {
     event.preventDefault();
     if (submit.disabled) return;
+    const clientErrors = validateClientFields();
+    if (Object.keys(clientErrors).length) {
+      showFeedback("请修正以下项目，其他已选文件会保留。", clientErrors);
+      return;
+    }
     submit.disabled = true;
     feedback.hidden = true;
     try {

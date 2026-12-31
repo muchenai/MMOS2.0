@@ -322,14 +322,16 @@ export function OrganizationPage({ capabilities = EMPTY_CAPABILITIES }: { capabi
         </FilterPanel>
         {can("create_position") && <Button type="primary" onClick={() => open({ kind: "position", category: "data" })}>新建职位</Button>}
       </div>
-      <Table scroll={{ x: 1200 }} rowKey="position_id" dataSource={filteredPositions} pagination={{ current: positionsPage, pageSize: 10, showSizeChanger: false, onChange: nextPage => setOrgState(prev => ({ ...prev, positionsPage: nextPage })) }} columns={[
-        { title: "职位编码", dataIndex: "position_code", render: (value: string) => <CodeValue value={value} /> }, { title: "职位名称", dataIndex: "position_name" },
-        { title: "所属部门", dataIndex: "department_name", render: (name: string | null) => name ?? "部门待核对" },
-        { title: "有效性", dataIndex: "validity_mode", render: (value: string) => ({ DATE_RANGE: "时间段", ALWAYS_ENABLED: "永久启用", ALWAYS_DISABLED: "永久停用" }[value] ?? "待核对") },
-        { title: "启用时间", dataIndex: "valid_from", render: (value: string | null | undefined) => value || "—" },
-        { title: "截止日期", dataIndex: "valid_until", render: (value: string | null | undefined) => value || "—" },
-        { title: "所属公司", dataIndex: "company_name", render: (name: string | null) => name ?? "公司归属待确认" },
-        { title: "状态", dataIndex: "status", render: (value: string) => <EnumTag domain="organization" value={value} /> }, { title: "操作", render: positionActions },
+      <Table tableLayout="fixed" scroll={{ x: 1256 }} rowKey="position_id" dataSource={filteredPositions} pagination={{ current: positionsPage, pageSize: 10, showSizeChanger: false, onChange: nextPage => setOrgState(prev => ({ ...prev, positionsPage: nextPage })) }} columns={[
+        { title: "职位编码", dataIndex: "position_code", width: 156, render: (value: string) => <CodeValue value={value} /> },
+        { title: "职位名称", dataIndex: "position_name", width: 156, ellipsis: true },
+        { title: "所属部门", dataIndex: "department_name", width: 140, ellipsis: true, render: (name: string | null) => name ?? "部门待核对" },
+        { title: "有效性", dataIndex: "validity_mode", width: 92, render: (value: string) => ({ DATE_RANGE: "时间段", ALWAYS_ENABLED: "永久启用", ALWAYS_DISABLED: "永久停用" }[value] ?? "待核对") },
+        { title: "启用时间", dataIndex: "valid_from", width: 112, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value || "—" },
+        { title: "截止日期", dataIndex: "valid_until", width: 112, onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: string | null | undefined) => value || "—" },
+        { title: "所属公司", dataIndex: "company_name", width: 168, ellipsis: true, render: (name: string | null) => name ?? "公司归属待确认" },
+        { title: "状态", dataIndex: "status", width: 84, render: (value: string) => <EnumTag domain="organization" value={value} /> },
+        { title: "操作", width: 236, fixed: "right", onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: positionActions },
       ]} />
     </> }] : []),
     ...(can("view_work_locations") ? [{ key: "locations", label: "工作地点", children: <WorkLocationsPage capabilities={capabilities} embedded /> }] : []),

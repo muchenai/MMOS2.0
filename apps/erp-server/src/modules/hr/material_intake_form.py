@@ -2,10 +2,12 @@
 
 import re
 from collections import Counter
+from datetime import datetime
 from pathlib import PurePosixPath
 
 from django import forms
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.views.decorators.debug import sensitive_variables
 
 from modules.integration.services import validate_direct_contract_pdf
@@ -21,10 +23,78 @@ MATERIAL_UPLOAD_FIELDS = {
     "bank_file": frozenset({".pdf"}),
 }
 
+IMAGE_OR_PDF_ACCEPT = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+PDF_ONLY_ACCEPT = ".pdf,application/pdf"
+
+MAINLAND_PHONE_RE = re.compile(r"^1[3-9]\d{9}$")
+INTERNATIONAL_PHONE_RE = re.compile(r"^\+[1-9]\d{6,14}$")
+MAINLAND_ID_RE = re.compile(
+    r"^[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dX]$"
+)
+MAINLAND_ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
+MAINLAND_ID_CHECK_CHARS = "10X98765432"
+NON_MAINLAND_ID_RE = re.compile(r"^[A-Z0-9()\-]{5,30}$")
+BANK_ACCOUNT_RE = re.compile(r"^\d{12,30}$")
+
+
+def normalize_and_validate_phone(value: str) -> str:
+    compact = re.sub(r"[\s-]+", "", value.strip())
+    if not (MAINLAND_PHONE_RE.fullmatch(compact) or INTERNATIONAL_PHONE_RE.fullmatch(compact)):
+        raise ValidationError(
+            "请输入有效的 11 位大陆手机号，或以 + 开头的国际号码（如 +85291234567）。"
+        )
+    return compact
+
+
+def is_valid_mainland_id_number(value: str) -> bool:
+    if not MAINLAND_ID_RE.fullmatch(value):
+        return False
+    try:
+        datetime.strptime(value[6:14], "%Y%m%d")
+    except ValueError:
+        return False
+    total = sum(
+        int(ch) * weight for ch, weight in zip(value[:17], MAINLAND_ID_WEIGHTS, strict=True)
+    )
+    return value[17] == MAINLAND_ID_CHECK_CHARS[total % 11]
+
+
+def normalize_and_validate_bank_account(value: str) -> str:
+    compact = re.sub(r"\s+", "", value.strip())
+    if not BANK_ACCOUNT_RE.fullmatch(compact):
+        raise ValidationError("请输入 12～30 位纯数字银行卡号。")
+    return compact
+
+
+class PhoneCharField(forms.CharField):
+    def clean(self, value):
+        cleaned = super().clean(value)
+        if not cleaned:
+            return cleaned
+        return normalize_and_validate_phone(cleaned)
+
+
+class BankAccountCharField(forms.CharField):
+    def clean(self, value):
+        cleaned = super().clean(value)
+        if not cleaned:
+            return cleaned
+        return normalize_and_validate_bank_account(cleaned)
+
 
 class MaterialIntakeForm(forms.Form):
-    name = forms.CharField(label="姓名", max_length=128)
-    phone = forms.CharField(label="当前联系电话", max_length=40)
+    name = forms.CharField(
+        label="姓名",
+        max_length=128,
+        widget=forms.TextInput(attrs={"placeholder": "请输入真实姓名（与证件一致）"}),
+    )
+    phone = PhoneCharField(
+        label="当前联系电话",
+        max_length=40,
+        widget=forms.TextInput(
+            attrs={"inputmode": "tel", "placeholder": "请输入 11 位手机号（港澳台/外籍可填 +区号）"}
+        ),
+    )
     identity_type = forms.ChoiceField(
         label="人员类别", choices=choices("中国大陆居民", "港澳居民", "台胞居民", "外籍人士")
     )
@@ -93,14 +163,28 @@ class MaterialIntakeForm(forms.Form):
             ),
         ],
     )
-    native_place = forms.CharField(label="籍贯", required=False, max_length=180)
+    native_place = forms.CharField(
+        label="籍贯",
+        required=False,
+        max_length=180,
+        widget=forms.TextInput(attrs={"placeholder": "例如 重庆市渝北区（选填）"}),
+    )
     has_previous_name = forms.TypedChoiceField(
         label="是否有曾用名",
         choices=[("0", "没有"), ("1", "有")],
         coerce=lambda value: value == "1",
     )
-    previous_name = forms.CharField(label="曾用名", max_length=128, required=False)
-    identity_number = forms.CharField(label="证件号码", max_length=64)
+    previous_name = forms.CharField(
+        label="曾用名",
+        max_length=128,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "如有曾用名请填写"}),
+    )
+    identity_number = forms.CharField(
+        label="证件号码",
+        max_length=64,
+        widget=forms.TextInput(attrs={"placeholder": "请输入 18 位身份证号或对应证件号码"}),
+    )
     entered_on = forms.DateField(
         label="首次入境日期",
         required=False,
@@ -117,19 +201,49 @@ class MaterialIntakeForm(forms.Form):
             attrs={"type": "text", "inputmode": "numeric", "placeholder": "例如 2026-06-30"}
         ),
     )
-    identity_file = forms.FileField(label="证件附件")
-    address = forms.CharField(label="当前联系地址", max_length=300)
-    emergency_name = forms.CharField(label="紧急联系人", max_length=128)
-    emergency_relationship = forms.CharField(label="紧急联系关系", max_length=80)
-    emergency_phone = forms.CharField(label="紧急联系人电话", max_length=40)
+    identity_file = forms.FileField(
+        label="证件附件",
+        widget=forms.FileInput(attrs={"accept": IMAGE_OR_PDF_ACCEPT}),
+    )
+    address = forms.CharField(
+        label="当前联系地址",
+        max_length=300,
+        widget=forms.TextInput(attrs={"placeholder": "请输入当前实际居住/通讯地址"}),
+    )
+    emergency_name = forms.CharField(
+        label="紧急联系人",
+        max_length=128,
+        widget=forms.TextInput(attrs={"placeholder": "请输入紧急联系人姓名"}),
+    )
+    emergency_relationship = forms.CharField(
+        label="紧急联系关系",
+        max_length=80,
+        widget=forms.TextInput(attrs={"placeholder": "例如 父母、配偶、兄弟姐妹"}),
+    )
+    emergency_phone = PhoneCharField(
+        label="紧急联系人电话",
+        max_length=40,
+        widget=forms.TextInput(attrs={"inputmode": "tel", "placeholder": "请输入紧急联系人手机号"}),
+    )
     education = forms.ChoiceField(
         label="学历", choices=choices("大专", "成人本科", "本科", "硕士研究生", "博士研究生")
     )
-    school = forms.CharField(label="学校", max_length=180)
-    major = forms.CharField(label="专业", max_length=180)
+    school = forms.CharField(
+        label="学校",
+        max_length=180,
+        widget=forms.TextInput(attrs={"placeholder": "请输入毕业或就读院校全称"}),
+    )
+    major = forms.CharField(
+        label="专业",
+        max_length=180,
+        widget=forms.TextInput(attrs={"placeholder": "请输入所学专业名称"}),
+    )
     graduation = forms.ChoiceField(
         label="毕业年月",
-        choices=choices(*(f"{year}年6月" for year in range(2029, 2019, -1)), "2019年及往届"),
+        choices=[
+            ("", "请选择"),
+            *choices(*(f"{year}年6月" for year in range(2029, 2019, -1)), "2019年及往届"),
+        ],
     )
     english = forms.ChoiceField(
         label="英语水平",
@@ -144,17 +258,51 @@ class MaterialIntakeForm(forms.Form):
             "俄语专业八级",
         ),
     )
-    education_file = forms.FileField(label="学历证明附件")
+    education_file = forms.FileField(
+        label="学历证明附件",
+        widget=forms.FileInput(attrs={"accept": IMAGE_OR_PDF_ACCEPT}),
+    )
     bank = forms.ChoiceField(label="银行", choices=choices("招商银行", "浙商银行", "其他银行"))
-    bank_account = forms.CharField(label="银行卡号", max_length=64)
-    bank_branch = forms.CharField(label="开户行（其他银行请包含银行名称）", max_length=200)
-    bank_file = forms.FileField(label="银行卡附件（正反面 PDF）")
+    bank_account = BankAccountCharField(
+        label="银行卡号",
+        max_length=64,
+        widget=forms.TextInput(
+            attrs={"inputmode": "numeric", "placeholder": "请输入本人纯数字银行卡号（12～30位）"}
+        ),
+    )
+    bank_branch = forms.CharField(
+        label="开户行（其他银行请包含银行名称）",
+        max_length=200,
+        widget=forms.TextInput(
+            attrs={"placeholder": "例如 招商银行重庆两江支行（其他银行含银行全称）"}
+        ),
+    )
+    bank_file = forms.FileField(
+        label="银行卡附件（正反面 PDF）",
+        widget=forms.FileInput(attrs={"accept": PDF_ONLY_ACCEPT}),
+    )
 
     def clean(self):
         data = super().clean()
         if data.get("has_previous_name") and not data.get("previous_name"):
             self.add_error("previous_name", "请填写曾用名。")
-        if data.get("identity_type") not in (None, "中国大陆居民"):
+        identity_type = data.get("identity_type")
+        identity_number = data.get("identity_number")
+        if identity_number:
+            normalized_id = re.sub(r"\s+", "", identity_number).upper()
+            data["identity_number"] = normalized_id
+            if identity_type == "中国大陆居民":
+                if not is_valid_mainland_id_number(normalized_id):
+                    self.add_error("identity_number", "请输入有效的 18 位中国大陆居民身份证号码。")
+            elif identity_type and not (
+                NON_MAINLAND_ID_RE.fullmatch(normalized_id)
+                and any(ch.isdigit() for ch in normalized_id)
+            ):
+                self.add_error(
+                    "identity_number",
+                    "请输入 5～30 位有效证件号码（仅支持字母、数字及连字符/括号）。",
+                )
+        if identity_type not in (None, "中国大陆居民"):
             for field in ("entered_on", "leaves_on"):
                 if not data.get(field):
                     self.add_error(field, "当前证件类别需要填写此日期。")

@@ -1,7 +1,7 @@
 import { canViewSettlements } from '../features/part-time-settlements/access';
 import { projectPaymentPath } from '../features/part-time-settlements/paths';
 import { PilotNavigationProvider } from "../shared/navigation/PilotNavigationProvider";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Badge, Button } from "antd";
 import { SettingOutlined, UserOutlined } from "@ant-design/icons";
 import { AppShell, PageState } from "@mmos/ui";
@@ -11,7 +11,12 @@ import { todoApi, TODO_CHANGED } from "../features/todos/api";
 import { ReminderCenter } from "../features/reminders/ReminderCenter";
 import { ApiError, api } from "../features/projects/api";
 import { hrApi } from "../features/hr/api";
-import { APPROVAL_RETURN_PATH_CHANGED_EVENT } from "../features/hr/approvalSections";
+import {
+  APPROVAL_RETURN_PATH_CHANGED_EVENT,
+  clearCachedApprovalDirectory,
+  readCachedApprovalDirectory,
+  writeCachedApprovalDirectory,
+} from "../features/hr/approvalSections";
 import { PERMISSION_VIEW_CHANGED_EVENT } from "../features/permissions/viewEvents";
 import { SYNC_CENTER_VIEW_CHANGED_EVENT } from "../features/organization-sync/presentation";
 import { canReadApprovals } from "../features/hr/permissions";
@@ -75,13 +80,49 @@ export function AuthenticatedApp({
   const historyIndex = useRef<number>(window.history.state?.mmosNavigationIndex ?? 0);
   const restoringHistory = useRef(false);
   const user = auth.session?.user;
+  const userId = user?.id;
+  const initialCachedApprovalDirectory = useMemo(
+    () => (userId != null ? readCachedApprovalDirectory(userId) : undefined),
+    [userId],
+  );
   const canReadHrApprovals = canReadApprovals(capabilities.data ?? EMPTY_CAPABILITIES);
   const loadApprovalDirectory = useCallback((signal: AbortSignal) =>
     canReadHrApprovals ? hrApi.approvalDefinitions(signal) : Promise.resolve(undefined), [canReadHrApprovals]);
   const approvalDirectory = useResource(loadApprovalDirectory, {
     refreshOnPermissionsChanged: true,
     preserveDataOnReload: true,
+    preserveDataOnPermissionRefresh: true,
   });
+  const approvalDenied =
+    approvalDirectory.error instanceof ApiError &&
+    [401, 403].includes(approvalDirectory.error.status);
+  useEffect(() => {
+    if (userId == null) return;
+    if (approvalDenied || (!capabilities.loading && !capabilities.error && !canReadHrApprovals)) {
+      clearCachedApprovalDirectory(userId);
+      return;
+    }
+    if (approvalDirectory.data) {
+      writeCachedApprovalDirectory(userId, approvalDirectory.data);
+    }
+  }, [
+    userId,
+    approvalDenied,
+    capabilities.loading,
+    capabilities.error,
+    canReadHrApprovals,
+    approvalDirectory.data,
+  ]);
+  const approvalCacheAllowed =
+    !approvalDenied && (capabilities.loading || (canReadHrApprovals && approvalDirectory.loading));
+  const effectiveApprovalData = approvalDenied
+    ? undefined
+    : approvalDirectory.data ??
+      (approvalCacheAllowed ? initialCachedApprovalDirectory : undefined);
+  const effectiveApprovalDirectory = useMemo(
+    () => ({ ...approvalDirectory, data: effectiveApprovalData }),
+    [approvalDirectory, effectiveApprovalData],
+  );
 
   useEffect(() => {
     window.history.replaceState({ ...window.history.state, mmosNavigationIndex: historyIndex.current }, "", window.location.href);
@@ -138,8 +179,7 @@ export function AuthenticatedApp({
   const items = buildNavigation({
     capabilities: capabilities.data ?? EMPTY_CAPABILITIES,
     canReadAudit,
-    approvalDefinitions: approvalDirectory.error instanceof ApiError && [401, 403].includes(approvalDirectory.error.status)
-      ? null : approvalDirectory.data?.items,
+    approvalDefinitions: approvalDenied ? null : effectiveApprovalData?.items,
   });
   const navigateWithSearch = (destination: string) => {
     const previousPath = window.location.pathname;
@@ -178,7 +218,9 @@ export function AuthenticatedApp({
       wordmarkSrc="/brand/mmos-2.0-logo.svg"
       breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search, {
         unifiedDirectInitiation,
-        loading: capabilities.loading || (canReadHrApprovals && approvalDirectory.loading),
+        loading:
+          capabilities.loading ||
+          (canReadHrApprovals && approvalDirectory.loading && !effectiveApprovalData),
       })}
       headerActions={(
         <>
@@ -218,7 +260,7 @@ export function AuthenticatedApp({
             capabilitiesLoading={capabilities.loading}
             capabilitiesFailed={Boolean(capabilities.error)}
             canReadAudit={canReadAudit}
-            approvalDirectory={approvalDirectory}
+            approvalDirectory={effectiveApprovalDirectory}
             navigate={navigate}
           />
           <RouteReadyMarker path={path} />

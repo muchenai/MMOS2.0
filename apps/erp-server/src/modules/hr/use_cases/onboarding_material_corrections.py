@@ -301,8 +301,19 @@ def _clean_changes(changes, category):
             result[key] = value.isoformat() if isinstance(value, date) else value
         except ValidationError as exc:
             limit = getattr(field, "max_length", None)
-            message = f"必填，最多 {limit} 字" if limit else "请选择表单中的有效选项"
-            raise HttpError(422, f"请核对{field.label}（{message}）") from exc
+            default_msg = f"必填，最多 {limit} 字" if limit else "请选择表单中的有效选项"
+            custom = next(
+                (
+                    msg
+                    for msg in exc.messages
+                    if msg
+                    and not msg.startswith("This field")
+                    and not msg.startswith("Ensure this")
+                    and not msg.startswith("Select a valid")
+                ),
+                None,
+            )
+            raise HttpError(422, f"请核对{field.label}（{custom or default_msg}）") from exc
     return result
 
 

@@ -65,7 +65,7 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         == path
     )
     form = browser.get(path).content
-    assert b'id="return-to-hr"' in form
+    assert b'id="return-to-hr"' not in form
     assert all(
         f'name="{field}"'.encode() in form
         for field in ("political_status", "ethnicity", "native_place")
@@ -83,25 +83,25 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     data = {
         "intake_id": str(intake.pk),
         "name": "Synthetic applicant",
-        "phone": "100",
+        "phone": "13800138000",
         "identity_type": "中国大陆居民",
         "gender": "女",
         "political_status": "群众",
         "ethnicity": "汉族",
         "native_place": "测试籍贯",
         "has_previous_name": "0",
-        "identity_number": "SYNTHETIC",
+        "identity_number": "110101199001011237",
         "address": "Synthetic address",
         "emergency_name": "Contact",
         "emergency_relationship": "Friend",
-        "emergency_phone": "101",
+        "emergency_phone": "13900139000",
         "education": "本科",
         "school": "School",
         "major": "Major",
         "graduation": "2026年6月",
         "english": "无",
         "bank": "其他银行",
-        "bank_account": "0012",
+        "bank_account": "6222021234567890123",
         "bank_branch": "Synthetic bank",
         **{
             key: SimpleUploadedFile(f"{key}.pdf", buffer.getvalue(), content_type="application/pdf")
@@ -115,7 +115,7 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
     intake.refresh_from_db()
     assert intake.receipt.recruitment_number == "MATERIAL-INTAKE"
     assert intake.receipt.onboarding_id is None
-    assert intake.materials["bank_account"] == "0012"
+    assert intake.materials["bank_account"] == "6222021234567890123"
     assert intake.materials["political_status"] == "群众"
     assert intake.materials["ethnicity"] == "汉族"
     assert intake.materials["native_place"] == "测试籍贯"
@@ -162,7 +162,7 @@ def test_candidate_link_accepts_one_csrf_protected_submission_and_links_onboardi
         ).json()
         assert roster["count"] == 1
         assert roster["items"][0]["name"] == "Synthetic applicant"
-        assert roster["items"][0]["phone"] == "100"
+        assert roster["items"][0]["phone"] == "13800138000"
         assert roster["items"][0]["employee_no"] == "MATERIAL-EMPLOYEE"
         assert roster["items"][0]["enterprise_account_linked"] is None
     staff_detail = browser.get(staff_path).json()
@@ -732,8 +732,8 @@ def test_material_intake_public_page_labels_required_marks_and_custom_file_contr
     browser.post(path, {"intent": "exchange", "token": token}, HTTP_X_CSRFTOKEN=csrf)
     html = browser.get(path).content.decode("utf-8")
 
-    assert "material_intake.css?v=5" in html
-    assert "material_intake.js?v=5" in html
+    assert "material_intake.css?v=6" in html
+    assert "material_intake.js?v=6" in html
 
     labels = re.findall(r"<label[^>]*>(.*?)</label>", html, flags=re.S)
     assert len(labels) >= 20
@@ -759,3 +759,251 @@ def test_material_intake_public_page_labels_required_marks_and_custom_file_contr
         assert f'name="{field_name}"' in html
     assert 'class="file-input-sr"' in html
     assert 'style="display:none"' not in html.replace(" ", "").lower()
+
+
+@pytest.mark.django_db
+def test_l01_and_onb02_authenticated_admin_keeps_session_and_sees_return_button(
+    settings, django_user_model
+):
+    """L-01 & ONB-02: authenticated admin visiting public intake link keeps session key intact
+    and sees return button, whereas external anonymous candidate gets cycled session without it.
+    """
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    settings.FEISHU_SSO_ENABLED = True
+    settings.FEISHU_CLIENT_ID = "material-session-app"
+    settings.FEISHU_ALLOWED_TENANT_KEYS = ["materials-session-tenant"]
+
+    hr = django_user_model.objects.create_superuser(username="material-session-hr")
+    LoginGrant.objects.create(
+        user=hr,
+        tenant_key="materials-session-tenant",
+        employee_no="MATERIAL-S-HR",
+        display_name="Session HR",
+    )
+    identity = FeishuIdentity.objects.create(
+        user=hr,
+        app_id="material-session-app",
+        tenant_key="materials-session-tenant",
+        open_id="ou_materials_session_hr",
+        employee_no="MATERIAL-S-HR",
+    )
+    link = services.issue_manual_material_link(hr)
+    path, _, token = link["path"].partition("#")
+
+    admin_client = Client(enforce_csrf_checks=True)
+    admin_client.force_login(hr)
+    session = admin_client.session
+    session["iam_identity_id"] = identity.pk
+    session["iam_auth_version"] = hr.auth_version
+    session.save()
+    original_key = admin_client.session.session_key
+    assert original_key
+    assert admin_client.get("/api/v1/hr/onboarding-materials/submissions").status_code == 200
+
+    # GET ?token=... MUST NOT cycle/invalidate the authenticated admin's session
+    res_get = admin_client.get(path, {"token": token})
+    assert res_get.status_code == 302 and res_get["Location"] == path
+    assert admin_client.session.session_key == original_key
+    assert admin_client.get("/api/v1/hr/onboarding-materials/submissions").status_code == 200
+    admin_html = admin_client.get(path).content.decode("utf-8")
+    assert 'id="return-to-hr"' in admin_html
+
+    # POST intent=exchange MUST also preserve the authenticated admin's session
+    csrf = admin_client.cookies[settings.CSRF_COOKIE_NAME].value
+    res_post = admin_client.post(
+        path, {"intent": "exchange", "token": token}, HTTP_X_CSRFTOKEN=csrf
+    )
+    assert res_post.status_code == 302 and res_post["Location"] == path
+    assert admin_client.session.session_key == original_key
+    assert admin_client.get("/api/v1/hr/onboarding-materials/submissions").status_code == 200
+
+    # Anonymous candidate session DOES cycle key and MUST NOT see internal return button
+    guest = Client(enforce_csrf_checks=True)
+    guest.get(path)
+    guest_initial_key = guest.session.session_key
+    res_guest = guest.get(path, {"token": token})
+    assert res_guest.status_code == 302
+    assert guest.session.session_key != guest_initial_key
+    guest_html = guest.get(path).content.decode("utf-8")
+    assert 'id="return-to-hr"' not in guest_html
+
+
+@pytest.mark.django_db
+def test_onb01_onb03_onb04_onb06_validation_accept_placeholders_and_graduation_default(
+    settings, django_user_model
+):
+    """ONB-01/03/04/06: strict format validation in form and saved_material_check, file accept
+    attrs, all 13 text placeholders, and empty default option on graduation dropdown.
+    """
+    import re
+
+    settings.ONBOARDING_MATERIALS_ENABLED = True
+    settings.STORAGES = {
+        **settings.STORAGES,
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    }
+    hr = django_user_model.objects.create_superuser(username="material-onb-hr")
+    link = services.issue_manual_material_link(hr)
+    path, _, token = link["path"].partition("#")
+
+    browser = Client(enforce_csrf_checks=True)
+    assert browser.get(path, {"token": token}).status_code == 302
+    html = browser.get(path).content.decode("utf-8")
+    csrf = browser.cookies[settings.CSRF_COOKIE_NAME].value
+
+    # ONB-03: file inputs specify explicit accept attributes
+    for file_field in ("identity_file", "education_file"):
+        tag_match = re.search(rf'<input[^>]*name="{file_field}"[^>]*>', html)
+        assert tag_match is not None
+        assert ".pdf,.png,.jpg,.jpeg" in tag_match.group(0)
+    bank_tag = re.search(r'<input[^>]*name="bank_file"[^>]*>', html)
+    assert bank_tag is not None
+    assert 'accept=".pdf,application/pdf"' in bank_tag.group(0)
+
+    # ONB-04: all 13 text inputs include non-empty placeholders
+    for text_field in (
+        "name",
+        "phone",
+        "native_place",
+        "previous_name",
+        "identity_number",
+        "address",
+        "emergency_name",
+        "emergency_relationship",
+        "emergency_phone",
+        "school",
+        "major",
+        "bank_account",
+        "bank_branch",
+    ):
+        tag_match = re.search(rf'<input[^>]*name="{text_field}"[^>]*>', html)
+        assert tag_match is not None, f"Missing input for {text_field}"
+        assert 'placeholder="' in tag_match.group(0), f"Missing placeholder on {text_field}"
+
+    # ONB-06: graduation dropdown defaults to blank "请选择"
+    grad_select = re.search(r'<select[^>]*name="graduation"[^>]*>(.*?)</select>', html, flags=re.S)
+    assert grad_select is not None
+    first_option = re.search(r"<option[^>]*>.*?</option>", grad_select.group(1), flags=re.S)
+    assert first_option is not None
+    assert 'value=""' in first_option.group(0) and "请选择" in first_option.group(0)
+
+    intake = OnboardingMaterialIntake.objects.get(pk=services.exchange_material_link(token))
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    pdf_buf = BytesIO()
+    writer.write(pdf_buf)
+    pdf_bytes = pdf_buf.getvalue()
+
+    def build_payload(**overrides):
+        base = {
+            "intake_id": str(intake.pk),
+            "name": "格式校验测试人",
+            "phone": "138 0013-8000",
+            "identity_type": "中国大陆居民",
+            "gender": "男",
+            "has_previous_name": "0",
+            "identity_number": "11010119900101127x",
+            "address": "重庆市渝北区测试路 1 号",
+            "emergency_name": "张紧急",
+            "emergency_relationship": "父母",
+            "emergency_phone": "13900139000",
+            "education": "本科",
+            "school": "重庆测试大学",
+            "major": "计算机科学与技术",
+            "graduation": "2026年6月",
+            "english": "CET6",
+            "bank": "招商银行",
+            "bank_account": "6222 0212 3456 7890 123",
+            "bank_branch": "招商银行重庆两江支行",
+            "identity_file": SimpleUploadedFile(
+                "id.pdf", pdf_bytes, content_type="application/pdf"
+            ),
+            "education_file": SimpleUploadedFile(
+                "edu.pdf", pdf_bytes, content_type="application/pdf"
+            ),
+            "bank_file": SimpleUploadedFile("bank.pdf", pdf_bytes, content_type="application/pdf"),
+        }
+        base.update(overrides)
+        return base
+
+    # ONB-01 & ONB-06 invalid formats must be rejected with 422
+    bad_resp = browser.post(
+        path,
+        build_payload(
+            phone="12345",
+            emergency_phone="not-a-phone",
+            identity_number="110101199001011238",
+            bank_account="中文银行卡号123456789012",
+            graduation="",
+        ),
+        HTTP_X_CSRFTOKEN=csrf,
+        HTTP_ACCEPT="application/json",
+    )
+    assert bad_resp.status_code == 422
+    bad_fields = bad_resp.json()["fields"]
+    assert {"phone", "emergency_phone", "identity_number", "bank_account", "graduation"} <= set(
+        bad_fields
+    )
+
+    # Impossible calendar date in 18-digit mainland ID is also rejected
+    bad_date_resp = browser.post(
+        path,
+        build_payload(identity_number="11010119900230123X"),
+        HTTP_X_CSRFTOKEN=csrf,
+        HTTP_ACCEPT="application/json",
+    )
+    assert bad_date_resp.status_code == 422
+    assert "identity_number" in bad_date_resp.json()["fields"]
+
+    # Valid mainland payload with spaces/lowercase x succeeds and normalizes values
+    ok_resp = browser.post(
+        path,
+        build_payload(),
+        HTTP_X_CSRFTOKEN=csrf,
+        HTTP_ACCEPT="application/json",
+    )
+    assert ok_resp.status_code == 302
+    intake.refresh_from_db()
+    assert intake.materials["phone"] == "13800138000"
+    assert intake.materials["identity_number"] == "11010119900101127X"
+    assert intake.materials["bank_account"] == "6222021234567890123"
+    assert saved_material_check(intake) == {"state": "COMPLETE", "missing_fields": []}
+
+    # saved_material_check enforces the same format rules for legacy/corrupted rows
+    intake.materials.update(
+        phone="not-a-phone",
+        identity_number="110101199001011238",
+        bank_account="中文卡号",
+    )
+    intake.save(update_fields=["materials"])
+    rechecked = saved_material_check(intake)
+    assert rechecked["state"] == "INCOMPLETE"
+    assert {"当前联系电话", "证件号码", "银行卡号"} <= set(rechecked["missing_fields"])
+
+    # International phone + Hong Kong ID accepted for 港澳居民
+    link_hk = services.issue_manual_material_link(hr)
+    hk_path, _, hk_token = link_hk["path"].partition("#")
+    hk_browser = Client(enforce_csrf_checks=True)
+    assert hk_browser.get(hk_path, {"token": hk_token}).status_code == 302
+    hk_browser.get(hk_path)
+    hk_csrf = hk_browser.cookies[settings.CSRF_COOKIE_NAME].value
+    hk_intake = OnboardingMaterialIntake.objects.get(pk=services.exchange_material_link(hk_token))
+    hk_resp = hk_browser.post(
+        hk_path,
+        build_payload(
+            intake_id=str(hk_intake.pk),
+            identity_type="港澳居民",
+            phone="+852 9123 4567",
+            emergency_phone="+852-6123-4567",
+            identity_number="A123456(7)",
+            entered_on="2026-01-10",
+            leaves_on="2026-12-31",
+        ),
+        HTTP_X_CSRFTOKEN=hk_csrf,
+        HTTP_ACCEPT="application/json",
+    )
+    assert hk_resp.status_code == 302
+    hk_intake.refresh_from_db()
+    assert hk_intake.materials["phone"] == "+85291234567"
+    assert hk_intake.materials["identity_number"] == "A123456(7)"
+    assert saved_material_check(hk_intake) == {"state": "COMPLETE", "missing_fields": []}

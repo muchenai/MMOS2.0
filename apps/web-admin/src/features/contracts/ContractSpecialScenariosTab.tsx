@@ -108,6 +108,17 @@ interface SocialSecurityBatchFormValues {
   note?: string;
 }
 
+const SS_FORM_INITIAL_VALUES: Partial<SocialSecurityBatchFormValues> = {
+  person_ids: [],
+  company_id: undefined,
+  labor_relation_stage: 'ESTABLISHED',
+  reason_code: 'PRIOR_EMPLOYER_NOT_STOPPED',
+  other_reason_detail: '',
+  material_deadline: undefined,
+  template_id: undefined,
+  note: '',
+};
+
 interface PastePeopleResultState {
   matched: ResolvedBatchPerson[];
   ambiguous: Array<{ token: string; candidates: ResolvedBatchPerson[] }>;
@@ -442,7 +453,6 @@ export function ContractSpecialScenariosTab({
 
   // --- 2. 社保专项确认书（支持 1–100 人批量登记） ---
   const [ssForm] = Form.useForm<SocialSecurityBatchFormValues>();
-  const [ssFormKey, setSsFormKey] = useState(0);
   const ssSelectedPersonIds = Form.useWatch('person_ids', ssForm) ?? [];
   const ssReasonCode = Form.useWatch('reason_code', ssForm);
   const ssCreateMut = useMutation();
@@ -491,17 +501,6 @@ export function ContractSpecialScenariosTab({
           );
           setSsBatchResult(null);
           ssForm.resetFields();
-          ssForm.setFields([
-            { name: 'person_ids', value: [], errors: [] },
-            { name: 'company_id', value: undefined, errors: [] },
-            { name: 'labor_relation_stage', value: 'ESTABLISHED', errors: [] },
-            { name: 'reason_code', value: 'PRIOR_EMPLOYER_NOT_STOPPED', errors: [] },
-            { name: 'other_reason_detail', value: '', errors: [] },
-            { name: 'material_deadline', value: undefined, errors: [] },
-            { name: 'template_id', value: undefined, errors: [] },
-            { name: 'note', value: '', errors: [] },
-          ]);
-          setSsFormKey(k => k + 1);
           ssListState.reload();
         } else {
           setSsBatchResult(res);
@@ -1061,7 +1060,7 @@ export function ContractSpecialScenariosTab({
                     }
                   }}
                 >
-                  <Row gutter={12}>
+                  <Row gutter={12} align="bottom">
                     <Col xs={24} md={16}>
                       <Form.Item
                         label={
@@ -1137,7 +1136,7 @@ export function ContractSpecialScenariosTab({
                         />
                       </Form.Item>
                     </Col>
-                    <Col xs={24} md={6}>
+                    <Col xs={24} md={12} xxl={6}>
                       <Form.Item
                         label="新合同甲方公司（公司 B）"
                         name="new_company_id"
@@ -1149,7 +1148,7 @@ export function ContractSpecialScenariosTab({
                         />
                       </Form.Item>
                     </Col>
-                    <Col xs={24} md={6}>
+                    <Col xs={24} md={12} xxl={6}>
                       <Form.Item
                         label="新合同生效日（旧约于前一日止）"
                         name="new_starts_on"
@@ -1158,7 +1157,7 @@ export function ContractSpecialScenariosTab({
                         <DatePicker style={{ width: '100%' }} />
                       </Form.Item>
                     </Col>
-                    <Col xs={24} md={6}>
+                    <Col xs={24} md={12} xxl={6}>
                       <Form.Item
                         label="解除协议模板（公司 A）"
                         name="termination_template_id"
@@ -1173,7 +1172,7 @@ export function ContractSpecialScenariosTab({
                         />
                       </Form.Item>
                     </Col>
-                    <Col xs={24} md={6}>
+                    <Col xs={24} md={12} xxl={6}>
                       <Form.Item
                         label="新劳动合同模板（公司 B）"
                         name="new_contract_template_id"
@@ -1392,20 +1391,10 @@ export function ContractSpecialScenariosTab({
                     />
                   )}
                   <Form
-                    key={ssFormKey}
                     form={ssForm}
                     layout="vertical"
                     disabled={!canDispatch || ssCreateMut.pending}
-                    initialValues={{
-                      person_ids: [],
-                      company_id: undefined,
-                      labor_relation_stage: 'ESTABLISHED',
-                      reason_code: 'PRIOR_EMPLOYER_NOT_STOPPED',
-                      other_reason_detail: '',
-                      material_deadline: undefined,
-                      template_id: undefined,
-                      note: '',
-                    }}
+                    initialValues={SS_FORM_INITIAL_VALUES}
                     onFinish={handleSsSubmit}
                   >
                     <Row gutter={12}>
@@ -1424,7 +1413,7 @@ export function ContractSpecialScenariosTab({
                                   style={{ padding: 0, height: 'auto' }}
                                   disabled={!canDispatch || ssCreateMut.pending}
                                   onClick={() => {
-                                    ssForm.setFieldValue('person_ids', []);
+                                    ssForm.setFields([{ name: 'person_ids', value: [], errors: [] }]);
                                     setSsBatchResult(null);
                                   }}
                                 >
