@@ -41,6 +41,80 @@ def test_scanner_allows_read_only_queries_and_public_services(source):
     assert not violations(source, module="integration", filename="services.py")
 
 
+@pytest.mark.parametrize(
+    ("filename", "entry"),
+    [
+        ("api.py", ""),
+        ("tasks.py", ""),
+        ("foundation_api.py", ""),
+        ("handlers.py", "from ninja import Router as R\nviews = R()\n@views.patch('/item')\n"),
+        ("handlers.py", "from ninja.router import Router as R\nviews = R()\n@views.get('/')\n"),
+        ("routes.py", "from ninja.main import NinjaAPI as API\nweb = API()\n@web.post('/')\n"),
+        ("coverage_tasks.py", "from celery import shared_task as job\n@job(max_retries=2)\n"),
+        ("jobs.py", "from celery import Celery as Queue\nworker = Queue()\n@worker.task\n"),
+        ("worker.py", "import celery as queue\n@queue.shared_task\n"),
+        ("jobs.py", "from project import app\n@app.task()\n"),
+    ],
+)
+def test_entry_modules_use_local_services_even_with_aliases(filename, entry):
+    from tests.architecture.boundary_scan import violations
+
+    source = (
+        "from modules.hr import services as people\n"
+        "from .models import Event as E\n"
+        f"{entry}"
+        "async def handle():\n"
+        "    rows = E.objects.filter(ready=True)\n"
+        "    rows.update(done=True)\n"
+    )
+    errors = violations(source, module="integration", filename=filename)
+    assert any("路由和任务必须经本模块 services 调用" in message for message in errors)
+    assert any("路由和任务禁止直接写入模型" in message for message in errors)
+
+
+def test_split_router_can_use_public_types_and_own_services():
+    from tests.architecture.boundary_scan import violations
+
+    source = (
+        "from modules.hr.types import Payload\n"
+        "from . import services\n"
+        "@router.post('/items')\n"
+        "def add(request, data: Payload):\n"
+        "    return services.add(request.auth, data)\n"
+    )
+    assert not violations(source, module="integration", filename="items_api.py")
+
+
+def test_business_tasks_without_celery_decorators_are_not_task_entrypoints():
+    from tests.architecture.boundary_scan import violations
+
+    source = (
+        "from modules.hr import services as people\n"
+        "from modules.integration.models import Event\n"
+        "def update_tasks():\n"
+        "    return Event.objects.create(actor=people.current())\n"
+    )
+    assert not violations(source, module="integration", filename="coverage_tasks.py")
+
+
+@pytest.mark.parametrize("method", ["task", "shared_task"])
+def test_local_decorator_method_does_not_make_a_service_a_celery_task(method):
+    from tests.architecture.boundary_scan import violations
+
+    source = (
+        "from modules.hr import services as people\n"
+        "from .models import Event\n"
+        "class Helper:\n"
+        f"    def {method}(self, fn): return fn\n"
+        "local = Helper()\n"
+        f"@local.{method}\n"
+        "def record():\n"
+        "    return Event.objects.create(actor=people.current())\n"
+    )
+    assert not violations(source, module="integration", filename="services.py")
+    assert violations(source, module="integration", filename="tasks.py")
+
+
 def test_runtime_modules_respect_service_boundaries():
     from tests.architecture.boundary_scan import violations
 

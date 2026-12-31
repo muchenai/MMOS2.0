@@ -16,8 +16,7 @@ TIMINGS_SCHEMA_VERSION = 1
 BACKEND_ROUNDS = ("non-transactional", "transactional")
 SUMMARY_LIMIT = 20
 
-# Markdown is documentation everywhere. Other files under docs/ or diagrams/ are documentation
-# unless a rule below claims them, because some tests read data files kept beside design notes.
+# The UI guide contains type-checked TSX. Other Markdown uses the stdlib changes job.
 _MARKDOWN = re.compile(r"\.md$")
 _DOC_TREES = re.compile(r"^(docs|diagrams)/")
 _WORKFLOWS = r"^\.github/"
@@ -82,6 +81,8 @@ def _everything():
 
 def path_scopes(path):
     """Scopes one changed path affects: () for documentation, None for an unrecognized path."""
+    if path == "docs/standards/frontend/ui-standards.md":
+        return ("frontend",)
     if _MARKDOWN.search(path):
         return ()
     matched = tuple(scope for scope in SCOPES if any(r.search(path) for r in _COMPILED[scope]))

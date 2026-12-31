@@ -2,18 +2,24 @@
 
 ## 日常使用
 
-在仓库根目录执行：
+在仓库根目录执行下列命令，按 [前端工程规范](../standards/frontend/development.md#7-测试与交付) 记录实际范围。
 
 | 场景 | 命令 | 范围 |
 | --- | --- | --- |
 | 日常编辑后快速检查 | `pnpm test:web:changed` | Vitest 按未提交改动和模块依赖选择受影响用例 |
 | 指定页面回归 | `pnpm --filter @mmos/web-admin test src/features/projects/GranularPermissions.test.tsx` | 指定测试文件 |
-| 提交、合并与 CI | `pnpm verify:frontend` | ESLint、TypeScript、全部 Vitest、构建 |
-| 查看测试耗时 | `pnpm test:web:profile` | 全部 Vitest，并输出 JSON 报告 |
+| 公共组件定向回归 | `pnpm --filter @mmos/web-admin test src/test/SummaryCards.test.tsx` | 只验证该文件实际执行的用例 |
+| 管理端完整回归 | `pnpm test:web:verified` | 全量 Vitest 并检查必跑用例 |
+| 本地前端交付 | `pnpm verify:frontend` | ESLint、TypeScript、上述完整回归、生产构建 |
+| 查看测试耗时 | `pnpm test:web:profile` | 管理端 Vitest 并输出 JSON 报告 |
 
-受影响测试没有匹配到用例，不代表全量测试通过。修改依赖、测试底座、共享配置，或发布前，运行完整回归。
-修改 Vitest 配置会触发全量运行，即使使用 `--changed` 也不会跳过这种底座变更。
-CI 的默认全量检查保持启用；`test:web` 不筛选用例，不增加重试，不延长 15 秒超时。
+**确认测试已执行**　根命令 `pnpm test:web` 只启动 `@mmos/web-admin` 的 Vitest。修改 `packages/ui` 时在 `apps/web-admin/src/test/` 编写公共组件用例，并检查调用页。运行后核对目标文件名和目标用例是否出现在结果中，记录收集数、通过数、失败数及跳过或被筛掉的数量。未匹配、未执行或被跳过不能记作通过，需修正路径、筛选条件或测试配置后再验。
+
+**必跑用例**　[校验清单](../../apps/web-admin/build/requiredTests.ts)按文件和用例名核对汇总卡金额、请求错误和乱序响应。任一指定用例缺失，或这三个文件中已收集的用例有跳过、失败，完整回归就会失败。其他用例的删除仍需评审核对。移动文件或调整用例名时，同步核对清单和测试覆盖。日常定向运行用 `pnpm test:web`，不附加必跑检查。
+
+修改依赖、测试底座、共享配置或发布前，执行完整回归。按 [CI 运行手册](ci-pipeline.md) 确认目标提交是否触发前端测试，跳过任务不得计入通过。不要增加重试或放宽超时来掩盖失败。
+
+**浏览器验收**　Playwright 仅作为自动化回归证据。依据 [项目工程规则](../../AGENTS.md)，页面展示、交互和响应式验收使用 ChatGPT 内置浏览器。不可用时记录阻塞，不能用独立浏览器或自动化报告替代。用 [提测自查清单](../standards/frontend/ui-checklist.md) 分开登记自动化与实际操作结果。
 
 ## 耗时报告
 
@@ -42,7 +48,7 @@ jsdom 30.1.0 的 Node 要求为 `^22.22.2 || ^24.15.0 || >=26.0.0`。
 
 这组交互耗时减少约 86%，不能直接外推为所有测试均加速相同比例。
 未关闭样式、可访问性或隐藏元素检查，未 mock Ant Design 组件，未删减业务断言。
-布局、窄屏与真实浏览器交互继续由已有 Playwright 验证。
+当时使用 Playwright 验证布局、窄屏和交互。该记录只说明当次自动化范围，当前实页验收遵循上方约定。
 
 更快的 DOM 暴露了原有动画时序依赖，测试调整如下：
 
@@ -50,7 +56,7 @@ jsdom 30.1.0 的 Node 要求为 `^22.22.2 || ^24.15.0 || >=26.0.0`。
 - 三项权限撤销关闭弹窗测试先验证真实退出阶段，再模拟 CSS `animationend`，最后保留原弹窗消失与禁止写请求断言。
   jsdom 没有动画引擎，不能依赖它自动发出该事件；不因此放宽全局超时或删除权限测试。
 
-## 最终验收记录
+## 2026-10-10 历史验收记录
 
 2026-10-10 本机实际执行：
 

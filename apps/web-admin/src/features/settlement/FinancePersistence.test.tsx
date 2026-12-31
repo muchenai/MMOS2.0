@@ -11,6 +11,7 @@ import { financeApprovalSections } from "../finance-approvals/presentation";
 import PartTimeSettlementsPage from "../part-time-settlements/PartTimeSettlementsPage";
 import { PartTimeSettlementDetail } from "../part-time-settlements/PartTimeSettlementDetail";
 import { projectPaymentPath } from "../part-time-settlements/paths";
+import type { CostGradeStandardsOut } from "../position-costs/costGradeCenterApi";
 import PositionCostsPage from "../position-costs/PositionCostsPage";
 import { CashOverview } from "../operations/CashOverview";
 import { fillDateInput } from "../../test/dateInput";
@@ -409,11 +410,20 @@ it("persists PositionCostsPage mode, list search and CostGradeRates month across
     finance_fields: { position_cost: fullFinanceAccess("position_cost") },
     position_costs: { view_position_costs: true },
   };
+  const standardsEndpoint = "/api/v1/payroll/cost-grade-center/standards";
   get.mockImplementation((path: string, opts?: { params?: { query?: { month?: string } } }) =>
     Promise.resolve(
       ok(
-        path.endsWith("/cost-grade-rates")
-          ? { month: opts?.params?.query?.month ?? "2026-12", can_edit: false, items: [{ label: "L1", daily_rate: "100.00", hourly_rate: "12.50", effective_month: "2026-12", version: "v1" }] }
+        path === standardsEndpoint
+          ? {
+              month: opts?.params?.query?.month ?? "2026-12",
+              can_edit_rates: false, can_edit_standards: false, can_publish_reevaluation: false, can_retry_recalculation: false,
+              items: [{
+                label: "L1", display_name: "一级", is_grade_band: true, median_unit: "MONTHLY", persona: "", positioning: "",
+                daily_rate: "100.00", hourly_rate: "12.50", rate_effective_month: "2026-12", rate_version: "v1",
+                standard_effective_month: "2026-12", standard_version: "std1",
+              }],
+            } satisfies CostGradeStandardsOut
           : { items: [], total: 0, offset: 0, limit: 20, mode: "current", month: "2026-11" },
       ),
     ),
@@ -431,16 +441,24 @@ it("persists PositionCostsPage mode, list search and CostGradeRates month across
   fillDateInput(monthInput, "2027-02");
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith(
-      "/api/v1/payroll/cost-grade-rates",
+      standardsEndpoint,
       expect.objectContaining({ params: { query: { month: "2027-02" } } }),
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: "历史岗位标准" }));
+  const historyMonth = await screen.findByLabelText("适用月份");
+  expect(historyMonth).toHaveValue("2026-11");
+  fireEvent.focus(historyMonth);
+  fireEvent.click(historyMonth);
+  fillDateInput(historyMonth, "2026-12");
+  await waitFor(() => expect(historyMonth).toHaveValue("2026-11"));
   fireEvent.change(await screen.findByLabelText("搜索岗位"), { target: { value: "标注员" } });
   await waitFor(() =>
     expect(get).toHaveBeenCalledWith(
       "/api/v1/payroll/position-costs",
-      expect.objectContaining({ params: { query: expect.objectContaining({ search: "标注员" }) } }),
+      expect.objectContaining({
+        params: { query: expect.objectContaining({ month: "2026-11", search: "标注员" }) },
+      }),
     ),
   );
   first.unmount();
@@ -454,9 +472,10 @@ it("persists PositionCostsPage mode, list search and CostGradeRates month across
   );
   expect(await screen.findByLabelText("搜索岗位")).toHaveValue("标注员");
   fireEvent.click(screen.getByRole("button", { name: "返回成本级别" }));
+  await waitFor(() => expect(screen.getByLabelText("适用月份")).toHaveValue("2027-02"));
   await waitFor(() =>
     expect(get).toHaveBeenLastCalledWith(
-      "/api/v1/payroll/cost-grade-rates",
+      standardsEndpoint,
       expect.objectContaining({ params: { query: { month: "2027-02" } } }),
     ),
   );

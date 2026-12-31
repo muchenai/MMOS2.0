@@ -1,6 +1,6 @@
 # 数据库评审与验收清单
 
-> **状态：已被2026-09-03范围收敛决策替代。** 本文件保留为历史设计草案，包含当前不建设的CRM、合同、财务、考勤等范围，不得据此创建Model或Migration；当前范围以[`docs/domain/scope.md`](../domain/scope.md)和ADR-0003为准。
+> **历史草案，已于 2026-09-03 被范围收敛决策替代。** 下列风险与勾选项只反映当时的方案，不能用于当前建表、迁移或验收。请改用 [数据库变更检查清单](../standards/database/checklist.md)，并查阅 [数据库开发规范](../standards/database/development.md) 和 [迁移与恢复规范](../standards/database/migration.md)。历史背景见 [范围收敛记录](../domain/scope.md) 和 ADR-0003。
 
 ## 风险清单
 

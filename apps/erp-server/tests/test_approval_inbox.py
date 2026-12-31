@@ -81,8 +81,9 @@ def test_same_event_id_different_payload_is_conflict_without_overwrite(approval_
 
 
 def test_concurrent_duplicate_insert_is_idempotent(approval_config, monkeypatch):
-    existing = ingest(*request(event_id="concurrent"))
+    # Reuse the same event. Rebuilding it across a second boundary changes operate_time.
     body, h = request(event_id="concurrent")
+    existing = ingest(body, h)
     manager = IntegrationInboxEvent.objects
     real_filter = manager.filter
     calls = 0

@@ -72,6 +72,8 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(ci.classify_changes([]), NOTHING)
 
     def test_documentation_data_read_by_tests_enables_those_tests(self):
+        self.assertEqual(ci.path_scopes("docs/standards/frontend/ui-standards.md"), ("frontend",))
+        self.assertEqual(ci.path_scopes("docs/standards/backend/development.md"), ())
         self.assertEqual(
             ci.path_scopes("docs/superpowers/specs/2026-10-26-operating-position-cost-history.csv"),
             ("backend",),
