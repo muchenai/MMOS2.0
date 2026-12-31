@@ -375,6 +375,8 @@ def list_submitted_materials(actor, *, status, search, offset):
         row.receipt_id
         for row in selected
         if row.receipt_id is not None
+        and row.candidate_id is None
+        and row.receipt.candidate_id is None
         and row.receipt.onboarding_id is None
         and row.receipt.bound_person_id is None
     ]
@@ -397,7 +399,9 @@ def list_submitted_materials(actor, *, status, search, offset):
                 "has_registered_binding": intake.receipt.bound_person_id is not None,
                 "can_delete": bool(
                     user_can_delete
+                    and intake.candidate_id is None
                     and intake.receipt_id is not None
+                    and intake.receipt.candidate_id is None
                     and intake.receipt.onboarding_id is None
                     and intake.receipt.bound_person_id is None
                     and intake.receipt_id not in referenced_receipt_ids
@@ -668,12 +672,16 @@ def delete_unlinked_onboarding_material(actor, intake_id: int, *, reason: str) -
             if intake.receipt_id is not None
             else None
         )
-        if receipt is not None and (
-            receipt.onboarding_id is not None
-            or receipt.bound_person_id is not None
-            or receipt.pk in _receipt_ids_referenced_by_onboarding_cases([receipt.pk])
+        if intake.candidate_id is not None or (
+            receipt is not None
+            and (
+                receipt.candidate_id is not None
+                or receipt.onboarding_id is not None
+                or receipt.bound_person_id is not None
+                or receipt.pk in _receipt_ids_referenced_by_onboarding_cases([receipt.pk])
+            )
         ):
-            raise HttpError(409, "该入职资料已关联入职清单或人员档案，禁止删除")
+            raise HttpError(409, "该入职资料已关联候选人、入职清单或人员档案，禁止删除")
 
         if isinstance(intake.attachment_paths, dict):
             for raw_path in intake.attachment_paths.values():

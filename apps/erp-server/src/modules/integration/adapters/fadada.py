@@ -346,7 +346,7 @@ class FadadaClient:
             safe_code = code if isinstance(code, str) else None
             raise FadadaError("Fadada rejected the request", code=safe_code, request_id=request_id)
         data = envelope.get("data")
-        if data is None and path == "/sign-task/start":
+        if data is None and path in {"/sign-task/start", "/sign-task/cancel"}:
             return {}
         if isinstance(data, list) and path in {
             "/file/get-keyword-positions",

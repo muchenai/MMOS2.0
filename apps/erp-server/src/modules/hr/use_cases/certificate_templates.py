@@ -524,7 +524,12 @@ def list_certificate_templates(
         r.updated_by_id or r.created_by_id for r in rows if (r.updated_by_id or r.created_by_id)
     }
     names = iam.user_display_names(uids)
-    blocked_delete_ids = _certificate_template_blocked_delete_ids(rows)
+    can_manage_cert_templates = permits_contract_template_action(
+        actor, "hr.manage_certificate_templates"
+    )
+    blocked_delete_ids = (
+        _certificate_template_blocked_delete_ids(rows) if can_manage_cert_templates else set()
+    )
     return {
         "total": total,
         "offset": offset,
@@ -534,7 +539,7 @@ def list_certificate_templates(
                 r,
                 names=names,
                 version_count=ver_counts.get(r.pk, 0),
-                can_delete=r.pk not in blocked_delete_ids,
+                can_delete=can_manage_cert_templates and r.pk not in blocked_delete_ids,
             )
             for r in rows
         ],
@@ -596,13 +601,18 @@ def get_certificate_template_detail(actor, template_id: int) -> dict[str, Any]:
     )
     uids = {tpl.created_by_id, tpl.updated_by_id} | {v.created_by_id for v in versions}
     names = iam.user_display_names({uid for uid in uids if uid})
-    blocked_delete_ids = _certificate_template_blocked_delete_ids([tpl])
+    can_manage_cert_templates = permits_contract_template_action(
+        actor, "hr.manage_certificate_templates"
+    )
+    blocked_delete_ids = (
+        _certificate_template_blocked_delete_ids([tpl]) if can_manage_cert_templates else set()
+    )
     return {
         "template": _serialize_template(
             tpl,
             names=names,
             version_count=len(versions),
-            can_delete=tpl.pk not in blocked_delete_ids,
+            can_delete=can_manage_cert_templates and tpl.pk not in blocked_delete_ids,
         ),
         "versions": [_serialize_version(v, names) for v in versions],
     }

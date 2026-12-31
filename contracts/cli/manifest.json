@@ -264091,86 +264091,6 @@
       "cli_path": [
         "hr",
         "onboarding-material",
-        "delete"
-      ],
-      "command_id": "hr.onboarding-material.delete",
-      "confirmation_mode": "none",
-      "domain": "hr",
-      "domain_idempotency_key": null,
-      "group": "hr",
-      "http_reference": "POST /api/v1/hr/onboarding-materials/{intake_id}/delete",
-      "idempotency_key_schema": {
-        "maxLength": 128,
-        "minLength": 1,
-        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
-        "type": "string"
-      },
-      "idempotency_mode": "required",
-      "input_schema": {
-        "additionalProperties": false,
-        "properties": {
-          "intake_id": {
-            "exclusiveMinimum": 0,
-            "title": "Intake Id",
-            "type": "integer"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "intake_id",
-          "reason"
-        ],
-        "title": "OnboardingMaterialDeleteCliInput",
-        "type": "object"
-      },
-      "minimum_protocol_version": "1",
-      "operation_revision": "1",
-      "output_schema": {
-        "properties": {
-          "deleted": {
-            "default": true,
-            "title": "Deleted",
-            "type": "boolean"
-          },
-          "intake_id": {
-            "title": "Intake Id",
-            "type": "integer"
-          },
-          "offer_source_deleted": {
-            "default": false,
-            "title": "Offer Source Deleted",
-            "type": "boolean"
-          },
-          "receipt_deleted": {
-            "default": false,
-            "title": "Receipt Deleted",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "intake_id"
-        ],
-        "title": "OnboardingMaterialDeleteOut",
-        "type": "object"
-      },
-      "pagination_mode": "none",
-      "reason": null,
-      "reason_code": null,
-      "risk": "write",
-      "scope": "hr:onboarding-material:write",
-      "title_zh": "删除未关联入职清单和人员档案的孤立入职资料"
-    },
-    {
-      "audit_action": "cli_command",
-      "availability": "available",
-      "cli_path": [
-        "hr",
-        "onboarding-material",
         "contact-corrections",
         "list"
       ],
@@ -270274,6 +270194,86 @@
       "risk": "write",
       "scope": "hr:onboarding-material:write",
       "title_zh": "重试入职材料匹配并返回详细结果"
+    },
+    {
+      "audit_action": "cli_command",
+      "availability": "available",
+      "cli_path": [
+        "hr",
+        "onboarding-material",
+        "delete"
+      ],
+      "command_id": "hr.onboarding-material.delete",
+      "confirmation_mode": "none",
+      "domain": "hr",
+      "domain_idempotency_key": null,
+      "group": "hr",
+      "http_reference": "POST /api/v1/hr/onboarding-materials/{intake_id}/delete",
+      "idempotency_key_schema": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+        "type": "string"
+      },
+      "idempotency_mode": "required",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "intake_id": {
+            "exclusiveMinimum": 0,
+            "title": "Intake Id",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intake_id",
+          "reason"
+        ],
+        "title": "OnboardingMaterialDeleteCliInput",
+        "type": "object"
+      },
+      "minimum_protocol_version": "1",
+      "operation_revision": "1",
+      "output_schema": {
+        "properties": {
+          "deleted": {
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "intake_id": {
+            "title": "Intake Id",
+            "type": "integer"
+          },
+          "offer_source_deleted": {
+            "default": false,
+            "title": "Offer Source Deleted",
+            "type": "boolean"
+          },
+          "receipt_deleted": {
+            "default": false,
+            "title": "Receipt Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "intake_id"
+        ],
+        "title": "OnboardingMaterialDeleteOut",
+        "type": "object"
+      },
+      "pagination_mode": "none",
+      "reason": null,
+      "reason_code": null,
+      "risk": "write",
+      "scope": "hr:onboarding-material:write",
+      "title_zh": "删除未关联入职清单和人员档案的孤立入职资料"
     },
     {
       "audit_action": "cli_command",

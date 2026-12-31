@@ -529,16 +529,6 @@ _READ_SPECS: tuple[OperationSpec, ...] = (
         group="hr",
         title_zh="受控查看入职材料证件号与银行卡号明文（敏感）",
     ),
-    write_spec(
-        "hr.onboarding-material.delete",
-        "hr:onboarding-material:write",
-        OnboardingMaterialDeleteCliInput,
-        OnboardingMaterialDeleteOut,
-        f"POST {_PREFIX}onboarding-materials/{{intake_id}}/delete",
-        domain="hr",
-        group="hr",
-        title_zh="删除未关联入职清单和人员档案的孤立入职资料",
-    ),
     read_spec(
         "hr.onboarding-material.contact-corrections.list",
         "hr:onboarding-material:sensitive:read",
@@ -877,6 +867,16 @@ _WRITE_SPECS: tuple[OperationSpec, ...] = (
         domain="hr",
         group="hr",
         title_zh="重试入职材料匹配并返回详细结果",
+    ),
+    write_spec(
+        "hr.onboarding-material.delete",
+        "hr:onboarding-material:write",
+        OnboardingMaterialDeleteCliInput,
+        OnboardingMaterialDeleteOut,
+        f"POST {_PREFIX}onboarding-materials/{{intake_id}}/delete",
+        domain="hr",
+        group="hr",
+        title_zh="删除未关联入职清单和人员档案的孤立入职资料",
     ),
     write_spec(
         "hr.onboarding-material.contact-corrections.create",

@@ -8,7 +8,7 @@ from typing import Any
 from ninja import Schema
 from pydantic import Field
 
-from erp_server.business import StrictSchema
+from erp_server.business import NonEmpty, StrictSchema
 
 
 class ContractBatchItemIn(Schema):
@@ -217,7 +217,7 @@ class ContractSigningUrlOut(Schema):
 
 
 class ContractSigningCancelIn(StrictSchema):
-    reason: str = Field(..., min_length=1, max_length=500)
+    reason: NonEmpty = Field(..., max_length=500)
 
 
 class ContractSigningCancelOut(Schema):

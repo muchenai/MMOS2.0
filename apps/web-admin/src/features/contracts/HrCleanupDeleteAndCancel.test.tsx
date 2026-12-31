@@ -530,4 +530,60 @@ describe('人员合同管理：在途法大大合同一键撤销签署', () => {
     );
     await waitFor(() => expect(onboardingContractsSpy).toHaveBeenCalledTimes(2));
   });
+
+  it('keeps modal open and shows error Alert when cancel API rejects, and hides cancel button without permission', async () => {
+    onboardingContractsSpy.mockResolvedValue({
+      total: 1,
+      page: 1,
+      page_size: 20,
+      filter_options: { contract_types: ['劳动合同'] },
+      items: [
+        {
+          id: 703,
+          onboarding_id: 73,
+          person_name: '报错测试员工',
+          recruitment_number: 'R-703',
+          contract_type: '劳动合同',
+          task_id: 'fdd-task-703',
+          launch_status: 'launched',
+          contract_status: 'unsigned',
+          can_cancel_signing: true,
+          is_revoked: false,
+          can_verify_retry: false,
+          can_relaunch: false,
+          can_view_original: false,
+        },
+      ],
+    });
+    cancelSigningSpy.mockRejectedValueOnce(new Error('法大大侧已完成签署，无法撤销，请刷新同步'));
+
+    const { unmount } = render(
+      <AppProviders>
+        <OnboardingContracts navigate={vi.fn()} canDispatchContracts />
+      </AppProviders>,
+    );
+
+    const row = (await screen.findByText('报错测试员工')).closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: '撤销签署' }));
+    const modal = (await screen.findByText('撤销法大大签署任务')).closest('[role="dialog"]') as HTMLElement;
+    fireEvent.change(within(modal).getByLabelText('撤销原因（必填）'), {
+      target: { value: '并发报错测试' },
+    });
+    fireEvent.click(within(modal).getByRole('button', { name: '确认撤销签署' }));
+
+    expect(
+      await within(modal).findByText('法大大侧已完成签署，无法撤销，请刷新同步'),
+    ).toBeInTheDocument();
+    expect(modal).toBeInTheDocument();
+    unmount();
+
+    // Without permission -> cancel button hidden
+    render(
+      <AppProviders>
+        <OnboardingContracts navigate={vi.fn()} canDispatchContracts={false} />
+      </AppProviders>,
+    );
+    const readonlyRow = (await screen.findByText('报错测试员工')).closest('tr')!;
+    expect(within(readonlyRow).queryByRole('button', { name: '撤销签署' })).not.toBeInTheDocument();
+  });
 });

@@ -4844,6 +4844,14 @@ def get_contract_signing_url(
 REMOTE_TERMINAL_UNSIGNED_STATUSES = frozenset(
     {"revoked", "task_terminated", "terminated", "cancelled", "expired", "abolished"}
 )
+_PROVIDER_TERMINAL_STATUS_LABELS: dict[str, str] = {
+    "revoked": "已撤销",
+    "expired": "已过期",
+    "terminated": "已终止",
+    "task_terminated": "已终止",
+    "abolished": "已作废",
+    "cancelled": "已取消",
+}
 
 
 @sensitive_variables()
@@ -4961,6 +4969,8 @@ def cancel_fadada_contract(
         )
         if locked is None:
             raise HttpError(404, "合同记录不存在")
+        if locked.status != "ACTIVE":
+            raise HttpError(409, "该合同已失效或已终止，无法撤销")
         locked_details = dict(locked.details or {})
         locked_state = str(locked_details.get("state") or "").strip().lower()
         if (
@@ -4969,6 +4979,15 @@ def cancel_fadada_contract(
             or str(locked_details.get("signing_status") or "").strip().lower() == "signed"
         ):
             raise HttpError(409, "法大大侧已完成签署，无法撤销，请刷新同步")
+        if _is_terminal_unsigned_contract(locked_details) or locked_state in {
+            "failed",
+            "revoked",
+            "cancelled",
+            "terminated",
+            "expired",
+            "abolished",
+        }:
+            raise HttpError(409, "该合同已撤销或已终止，无需重复撤销")
 
         prev_state = locked_state or "unknown"
         prev_provider_status = str(locked_details.get("provider_status") or "")
@@ -4991,6 +5010,7 @@ def cancel_fadada_contract(
         batch_id: int | None = None
         if item is not None:
             batch_id = item.batch_id
+            status_label = _PROVIDER_TERMINAL_STATUS_LABELS.get(final_provider_status, "已终止")
             item.item_status = ContractDispatchBatchItem.ItemStatus.FAILED
             item.error_code = (
                 f"FADADA_{final_provider_status.upper()}"[:64]
@@ -4998,7 +5018,7 @@ def cancel_fadada_contract(
                 else "FADADA_REVOKED"
             )
             item.error_message = (
-                f"法大大侧已撤销/终止（{final_provider_status}），已同步终态"
+                f"法大大侧{status_label}，已同步终态"
                 if already_revoked_remotely
                 else f"已撤销签署：{clean_reason}"
             )

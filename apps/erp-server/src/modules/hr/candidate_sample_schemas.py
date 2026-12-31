@@ -5,7 +5,7 @@ from uuid import UUID
 from ninja import Schema
 from pydantic import AwareDatetime, Field
 
-from erp_server.business import StrictSchema
+from erp_server.business import NonEmpty, StrictSchema
 
 
 class CandidateSampleConfirmationInput(Schema):
@@ -667,7 +667,7 @@ class MaterialReviewRow(Schema):
 
 
 class OnboardingMaterialDeleteIn(StrictSchema):
-    reason: str = Field(min_length=1, max_length=500)
+    reason: NonEmpty = Field(..., max_length=500)
 
 
 class OnboardingMaterialDeleteOut(Schema):

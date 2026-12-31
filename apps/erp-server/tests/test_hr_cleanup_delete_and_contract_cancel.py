@@ -16,6 +16,7 @@ from tests.granular_helpers import grant_operation
 
 from modules.audit.models import BusinessOperation
 from modules.hr.models import (
+    Candidate,
     CertificateDispatchBatch,
     CertificateRecord,
     CertificateTemplate,
@@ -325,6 +326,40 @@ def test_delete_onboarding_material_blocks_linked_and_unauthorized(settings):
     assert "禁止删除" in resp_p.json()["detail"]
     assert OnboardingMaterialIntake.objects.filter(pk=bound_intake.pk).exists()
 
+    # Matched to Candidate (even without onboarding or bound person) -> can_delete=False & 409
+    candidate = Candidate.objects.create(
+        source_key="cleanup-test-cand-1",
+        status="ACTIVE",
+        details={"recruitment_number": "RN-CAND-1", "name": "已匹配候选人"},
+    )
+    cand_receipt = OnboardingMaterialReceipt.objects.create(
+        source_submission_key="public-form:cand-1",
+        recruitment_number="RN-CAND-1",
+        candidate=candidate,
+        match_status=OnboardingMaterialReceipt.MatchStatus.PENDING,
+    )
+    cand_intake = OnboardingMaterialIntake.objects.create(
+        offer_source=offer_source,
+        receipt=cand_receipt,
+        recruitment_number="RN-CAND-1",
+        token_digest="f" * 64,
+        issued_by=hr_user,
+        submitted_at=timezone.now(),
+        materials={"name": "已匹配候选人"},
+    )
+    hr_list = hr_client.get("/api/v1/hr/onboarding-materials/submissions?status=all")
+    assert hr_list.status_code == 200
+    cand_row = next(it for it in hr_list.json()["items"] if it["id"] == cand_intake.pk)
+    assert cand_row["can_delete"] is False
+    resp_cand = hr_client.post(
+        f"/api/v1/hr/onboarding-materials/{cand_intake.pk}/delete",
+        data=json.dumps({"reason": "误点删已匹配候选人"}),
+        content_type="application/json",
+    )
+    assert resp_cand.status_code == 409
+    assert "禁止删除" in resp_cand.json()["detail"]
+    assert OnboardingMaterialIntake.objects.filter(pk=cand_intake.pk).exists()
+
 
 # ---------------------------------------------------------------------------
 # 2. 合同模板库 & 证明模板库：删除从未发布 0 引用纯草稿
@@ -400,6 +435,15 @@ def test_delete_contract_template_draft_and_guards(settings):
     assert by_id[draft_tpl.pk]["can_delete"] is True
     assert by_id[pub_tpl.pk]["can_delete"] is False
     assert by_id[ref_draft.pk]["can_delete"] is False
+
+    # Read-only viewer gets can_delete=False on list and detail
+    ro_list_resp = ro_client.get("/api/v1/hr/contract-templates")
+    assert ro_list_resp.status_code == 200
+    ro_by_id = {item["id"]: item for item in ro_list_resp.json()["items"]}
+    assert ro_by_id[draft_tpl.pk]["can_delete"] is False
+    ro_detail_resp = ro_client.get(f"/api/v1/hr/contract-templates/{draft_tpl.pk}")
+    assert ro_detail_resp.status_code == 200
+    assert ro_detail_resp.json()["can_delete"] is False
 
     # Unauthorized -> 403
     resp_403 = ro_client.post(
@@ -533,6 +577,15 @@ def test_delete_certificate_template_draft_and_guards(settings):
     assert by_id[pub_cert.pk]["can_delete"] is False
     assert by_id[ref_cert.pk]["can_delete"] is False
 
+    # Read-only viewer gets can_delete=False on list and detail
+    ro_list_resp = ro_client.get("/api/v1/hr/certificate-templates")
+    assert ro_list_resp.status_code == 200
+    ro_by_id = {item["id"]: item for item in ro_list_resp.json()["items"]}
+    assert ro_by_id[draft_cert.pk]["can_delete"] is False
+    ro_detail_resp = ro_client.get(f"/api/v1/hr/certificate-templates/{draft_cert.pk}")
+    assert ro_detail_resp.status_code == 200
+    assert ro_detail_resp.json()["template"]["can_delete"] is False
+
     # Unauthorized -> 403
     resp_403 = ro_client.post(
         f"/api/v1/hr/certificate-templates/{draft_cert.pk}/delete",
@@ -611,6 +664,67 @@ def test_fadada_client_cancel_task_posts_fasc_v51_endpoint():
     assert captured[0][0].endswith("/sign-task/cancel")
     assert "task-abc-1" in captured[0][1]
     assert "terminationNote" in captured[0][1]
+
+
+def test_fadada_client_cancel_task_handles_null_data_envelope_and_updates_local_state(settings):
+    """FASC v5.1 /sign-task/cancel returns data: null on success; must not raise 502."""
+    company, _, hr_person = _make_org_and_person("CANNU")
+    _, _, emp_person = _make_org_and_person("CANNUE")
+    emp_person.company = company
+    emp_person.save(update_fields=["company"])
+    _, hr_user = _login_user(
+        settings,
+        "hr_dispatcher_null_data",
+        hr_person,
+        ["hr.dispatch_contracts", "hr.view_people"],
+    )
+    contract, _, item = _make_active_fadada_contract_and_batch(
+        company, emp_person, hr_user, task_id="fdd-null-data-01"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/service/get-access-token"):
+            return httpx.Response(
+                200, json={"code": "100000", "data": {"accessToken": "tok-null", "expiresIn": 3600}}
+            )
+        if request.url.path.endswith("/sign-task/get-detail"):
+            return httpx.Response(
+                200,
+                json={
+                    "code": "100000",
+                    "data": {"signTaskId": "fdd-null-data-01", "signTaskStatus": "sign_progress"},
+                },
+            )
+        if request.url.path.endswith("/sign-task/cancel"):
+            return httpx.Response(200, json={"code": "100000", "msg": "success", "data": None})
+        return httpx.Response(404)
+
+    from modules.hr.use_cases.contract_batch_dispatch import cancel_fadada_contract
+
+    FadadaClient.clear_token_cache()
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http:
+        fadada = FadadaClient(
+            service_url="https://api.fadada.com/api/v5",
+            app_id="app-null-test",
+            app_secret="secret-null-test",
+            http=http,
+        )
+        assert (
+            fadada.cancel_task(
+                "tok-null", {"signTaskId": "fdd-null-data-01", "terminationNote": "测试"}
+            )
+            == {}
+        )
+        out = cancel_fadada_contract(
+            hr_user, contract.pk, reason="测试 data=null 成功撤销", fadada_client=fadada
+        )
+
+    assert out["state"] == "revoked"
+    assert out["provider_status"] == "revoked"
+    contract.refresh_from_db()
+    item.refresh_from_db()
+    assert contract.details["state"] == "revoked"
+    assert item.item_status == ContractDispatchBatchItem.ItemStatus.FAILED
 
 
 def _make_active_fadada_contract_and_batch(
@@ -856,3 +970,53 @@ def test_cancel_fadada_contract_remote_signed_409_and_remote_failure_preserves_s
     it_remote_already.refresh_from_db()
     assert c_remote_already.details["state"] == "revoked"
     assert it_remote_already.item_status == ContractDispatchBatchItem.ItemStatus.FAILED
+    assert "已撤销" in it_remote_already.error_message
+    assert "revoked" not in it_remote_already.error_message
+
+    # 6. Concurrent revoke race inside select_for_update -> 409, no overwrite or duplicate audit
+    c_race, _, _ = _make_active_fadada_contract_and_batch(
+        company, emp_person, hr_user, task_id="fdd-race-05"
+    )
+    audit_before = BusinessOperation.objects.filter(
+        action="employment_contract.signing_task_cancelled",
+        object_id=str(c_race.pk),
+    ).count()
+
+    def simulate_concurrent_revoke(*, sign_task_id: str, reason: str, client=None):
+        EmploymentContract.objects.filter(pk=c_race.pk).update(
+            details={
+                **c_race.details,
+                "state": "revoked",
+                "provider_status": "revoked",
+                "provider_terminal": True,
+                "revoked_reason": "首次并发撤销原因",
+                "revoked_at": "2026-12-31T00:00:00+00:00",
+            }
+        )
+        return {"sign_task_id": sign_task_id, "raw_status": "revoked"}
+
+    with (
+        patch(
+            "modules.integration.services.fadada_get_task_detail",
+            return_value={"signTaskId": "fdd-race-05", "signTaskStatus": "sign_progress"},
+        ),
+        patch(
+            "modules.integration.services.fadada_cancel_sign_task",
+            side_effect=simulate_concurrent_revoke,
+        ),
+    ):
+        resp_race = hr_client.post(
+            f"/api/v1/hr/contracts/{c_race.pk}/cancel",
+            data=json.dumps({"reason": "第二次并发撤销尝试"}),
+            content_type="application/json",
+        )
+    assert resp_race.status_code == 409
+    c_race.refresh_from_db()
+    assert c_race.details["revoked_reason"] == "首次并发撤销原因"
+    assert (
+        BusinessOperation.objects.filter(
+            action="employment_contract.signing_task_cancelled",
+            object_id=str(c_race.pk),
+        ).count()
+        == audit_before
+    )

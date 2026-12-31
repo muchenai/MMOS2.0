@@ -367,7 +367,10 @@ def list_contract_templates(
         uid for row in rows for uid in (row.updated_by_id, row.created_by_id) if uid is not None
     }
     names = iam.user_display_names(user_ids)
-    blocked_delete_ids = _contract_template_blocked_delete_ids(rows)
+    can_manage_templates = permits_contract_template_action(actor, "hr.manage_contract_templates")
+    blocked_delete_ids = (
+        _contract_template_blocked_delete_ids(rows) if can_manage_templates else set()
+    )
     items = [
         _serialize_template(
             row,
@@ -375,7 +378,7 @@ def list_contract_templates(
             active_rule_count=row.active_rule_count,
             total_rule_count=row.total_rule_count,
             version_count=row.version_count,
-            can_delete=row.pk not in blocked_delete_ids,
+            can_delete=can_manage_templates and row.pk not in blocked_delete_ids,
         )
         for row in rows
     ]
@@ -416,14 +419,17 @@ def get_contract_template_detail(actor, template_id: int) -> dict[str, Any]:
         if uid is not None
     }
     names = iam.user_display_names(user_ids)
-    blocked_delete_ids = _contract_template_blocked_delete_ids([template])
+    can_manage_templates = permits_contract_template_action(actor, "hr.manage_contract_templates")
+    blocked_delete_ids = (
+        _contract_template_blocked_delete_ids([template]) if can_manage_templates else set()
+    )
     base = _serialize_template(
         template,
         names=names,
         active_rule_count=active_rule_count,
         total_rule_count=total_rule_count,
         version_count=len(versions),
-        can_delete=template.pk not in blocked_delete_ids,
+        can_delete=can_manage_templates and template.pk not in blocked_delete_ids,
     )
     serialized_versions = [_serialize_version(v, names) for v in versions]
     current_v = next(
