@@ -1060,7 +1060,7 @@ export function ContractSpecialScenariosTab({
                     }
                   }}
                 >
-                  <Row gutter={12} align="bottom">
+                  <Row gutter={12}>
                     <Col xs={24} md={16}>
                       <Form.Item
                         label={

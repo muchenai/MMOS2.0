@@ -700,7 +700,7 @@ function LoadedMasterDataPage({
       title: "操作",
       ...(kind === "customers"
         ? { width: 160 }
-        : { fixed: "right" as const, width: legacyPeopleWrite ? 268 : 116 }),
+        : { fixed: "right" as const, width: legacyPeopleWrite ? 268 : 132 }),
       render: renderRowActions,
     },
   ];

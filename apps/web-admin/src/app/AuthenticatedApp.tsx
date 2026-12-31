@@ -20,7 +20,13 @@ import {
 import { PERMISSION_VIEW_CHANGED_EVENT } from "../features/permissions/viewEvents";
 import { SYNC_CENTER_VIEW_CHANGED_EVENT } from "../features/organization-sync/presentation";
 import { canReadApprovals } from "../features/hr/permissions";
-import { EMPTY_CAPABILITIES, PERMISSIONS_CHANGED_EVENT } from "../features/projects/permissions";
+import {
+  clearCachedCapabilities,
+  EMPTY_CAPABILITIES,
+  PERMISSIONS_CHANGED_EVENT,
+  readCachedCapabilities,
+  writeCachedCapabilities,
+} from "../features/projects/permissions";
 import { useResource } from "../features/projects/useResource";
 import { buildNavigation } from "./navigation";
 import { buildBreadcrumbs } from "./breadcrumbs";
@@ -81,11 +87,28 @@ export function AuthenticatedApp({
   const restoringHistory = useRef(false);
   const user = auth.session?.user;
   const userId = user?.id;
+  const initialCachedCapabilities = useMemo(
+    () => (userId != null ? readCachedCapabilities(userId) : undefined),
+    [userId],
+  );
   const initialCachedApprovalDirectory = useMemo(
     () => (userId != null ? readCachedApprovalDirectory(userId) : undefined),
     [userId],
   );
-  const canReadHrApprovals = canReadApprovals(capabilities.data ?? EMPTY_CAPABILITIES);
+  useEffect(() => {
+    if (userId == null) return;
+    if (capabilities.error) {
+      clearCachedCapabilities(userId);
+      return;
+    }
+    if (capabilities.data) {
+      writeCachedCapabilities(userId, capabilities.data);
+    }
+  }, [userId, capabilities.data, capabilities.error]);
+  const effectiveCapabilities = capabilities.error
+    ? undefined
+    : capabilities.data ?? (capabilities.loading ? initialCachedCapabilities : undefined);
+  const canReadHrApprovals = canReadApprovals(effectiveCapabilities ?? EMPTY_CAPABILITIES);
   const loadApprovalDirectory = useCallback((signal: AbortSignal) =>
     canReadHrApprovals ? hrApi.approvalDefinitions(signal) : Promise.resolve(undefined), [canReadHrApprovals]);
   const approvalDirectory = useResource(loadApprovalDirectory, {
@@ -114,7 +137,9 @@ export function AuthenticatedApp({
     approvalDirectory.data,
   ]);
   const approvalCacheAllowed =
-    !approvalDenied && (capabilities.loading || (canReadHrApprovals && approvalDirectory.loading));
+    !approvalDenied &&
+    ((capabilities.loading && (!effectiveCapabilities || canReadHrApprovals)) ||
+      (canReadHrApprovals && approvalDirectory.loading));
   const effectiveApprovalData = approvalDenied
     ? undefined
     : approvalDirectory.data ??
@@ -173,11 +198,11 @@ export function AuthenticatedApp({
       document.getElementById("page-title")?.focus(),
     );
   };
-  const canReadAudit = capabilities.data?.permissions_mode === "LEGACY"
+  const canReadAudit = effectiveCapabilities?.permissions_mode === "LEGACY"
     ? user.permissions.includes("audit.view_auditevent")
-    : capabilities.data?.operations?.["audit.view_auditevent"] === true || capabilities.data?.operations?.["audit.view_all_audit_events"] === true;
+    : effectiveCapabilities?.operations?.["audit.view_auditevent"] === true || effectiveCapabilities?.operations?.["audit.view_all_audit_events"] === true;
   const items = buildNavigation({
-    capabilities: capabilities.data ?? EMPTY_CAPABILITIES,
+    capabilities: effectiveCapabilities ?? EMPTY_CAPABILITIES,
     canReadAudit,
     approvalDefinitions: approvalDenied ? null : effectiveApprovalData?.items,
   });
@@ -205,8 +230,8 @@ export function AuthenticatedApp({
   };
 
   const unifiedDirectInitiation = Boolean(
-    capabilities.data?.unified_initiation_enabled === true &&
-    capabilities.data?.operations?.["annotation.assign_application_pm"] === true,
+    effectiveCapabilities?.unified_initiation_enabled === true &&
+    effectiveCapabilities?.operations?.["annotation.assign_application_pm"] === true,
   );
 
   return (
@@ -219,7 +244,7 @@ export function AuthenticatedApp({
       breadcrumbs={buildBreadcrumbs(path, PRODUCT_NAME, items, window.location.search, {
         unifiedDirectInitiation,
         loading:
-          capabilities.loading ||
+          (capabilities.loading && !effectiveCapabilities) ||
           (canReadHrApprovals && approvalDirectory.loading && !effectiveApprovalData),
       })}
       headerActions={(
@@ -237,7 +262,7 @@ export function AuthenticatedApp({
         { key: "/settings", label: "我的设置", icon: <SettingOutlined aria-hidden /> },
       ]}
       items={items}
-      activeKey={activeNavigationKey(path, canGroupFinanceApprovals(capabilities.data ?? EMPTY_CAPABILITIES) || (path.startsWith(projectPaymentPath) && canViewSettlements(capabilities.data ?? EMPTY_CAPABILITIES)))}
+      activeKey={activeNavigationKey(path, canGroupFinanceApprovals(effectiveCapabilities ?? EMPTY_CAPABILITIES) || (path.startsWith(projectPaymentPath) && canViewSettlements(effectiveCapabilities ?? EMPTY_CAPABILITIES)))}
       routePath={path}
       onNavigate={navigateWithSearch}
       onLogout={() => { if (canLeavePage()) void auth.logout(); }}
@@ -256,8 +281,8 @@ export function AuthenticatedApp({
           <AppRoutes
             path={path}
             user={user}
-            capabilities={capabilities.data ?? null}
-            capabilitiesLoading={capabilities.loading}
+            capabilities={effectiveCapabilities ?? null}
+            capabilitiesLoading={capabilities.loading && !effectiveCapabilities}
             capabilitiesFailed={Boolean(capabilities.error)}
             canReadAudit={canReadAudit}
             approvalDirectory={effectiveApprovalDirectory}

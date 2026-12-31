@@ -34,9 +34,13 @@ def _safe_return_to(value):
 
 
 def _is_authenticated_request(request) -> bool:
-    return (
-        bool(getattr(request.user, "is_authenticated", False)) or current_actor(request) is not None
-    )
+    # current_actor() re-validates the interactive identity and returns None for a
+    # revoked / expired session, which is the correct signal for whether the browser
+    # still holds a live backend login. request.user.is_authenticated alone would
+    # misclassify a stale Django session as authenticated and skip cycle_key(),
+    # leaving a soon-to-be-logged-out session that wipes the freshly written intake
+    # session on the very next render.
+    return current_actor(request, renew=False) is not None
 
 
 @never_cache
@@ -112,7 +116,7 @@ def material_intake(request):
 
 def _page(request, *, status=200, **context):
     context.setdefault("return_to", request.session.get(RETURN_TO_KEY, "/hr/onboarding-materials"))
-    context.setdefault("show_return_button", current_actor(request) is not None)
+    context.setdefault("show_return_button", current_actor(request, renew=False) is not None)
     if request.headers.get("Accept") == "application/json":
         form = context.get("form")
         return JsonResponse(

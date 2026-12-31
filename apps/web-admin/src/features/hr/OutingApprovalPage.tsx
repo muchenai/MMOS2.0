@@ -337,9 +337,15 @@ export function OutingApprovalPage() {
       ]}
     />
   );
+  const isClampingPage = Boolean(
+    state.data &&
+    state.data.count > 0 &&
+    state.data.items.length === 0 &&
+    offset >= state.data.count,
+  );
   return <>
     <EntityListPage title="外出申请" description="可查看审批记录" showHeader={false} className="erp-sticky-list" filters={filters} summary={summary}>
-      {!state.data ? <ResourceState error={state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
+      {!state.data || isClampingPage ? <ResourceState error={isClampingPage ? undefined : state.error} reload={state.reload} /> : <Space orientation="vertical" style={{ width: "100%" }}>
         {sync.error && <Alert type="error" showIcon title={sync.error.message} />}
         {rematchRow.error && <Alert type="error" showIcon title={rematchRow.error.message} />}
         {!state.data.feishu_configured && <Alert type="warning" showIcon title="飞书外出审批读取未配置" description={feishuReadinessMessages[state.data.feishu_readiness]} />}
@@ -377,7 +383,7 @@ export function OutingApprovalPage() {
           />
         )}
         {!showProgressBanner && state.data.feishu_pending_reads && <Alert type="info" showIcon title="有飞书外出审批等待读取" />}
-        <Table<Schema["OutingRecord"]> sticky bordered rowKey="id" dataSource={state.data.items} scroll={{ x: 1180 }}
+        <Table<Schema["OutingRecord"]> sticky bordered rowKey="id" loading={state.loading} dataSource={state.data.items} scroll={{ x: 1180 }}
           locale={{ emptyText: state.data.feishu_configured ? "暂无已读取且在当前权限范围内的外出记录" : "暂无本地测试记录" }}
           pagination={{ current: currentPage, total: state.data.count, pageSize: 20, showSizeChanger: false, onChange: page => setFiltersState(prev => ({ ...prev, offset: (page - 1) * 20 })) }}
           columns={[

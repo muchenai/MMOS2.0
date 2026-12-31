@@ -732,8 +732,8 @@ def test_material_intake_public_page_labels_required_marks_and_custom_file_contr
     browser.post(path, {"intent": "exchange", "token": token}, HTTP_X_CSRFTOKEN=csrf)
     html = browser.get(path).content.decode("utf-8")
 
-    assert "material_intake.css?v=6" in html
-    assert "material_intake.js?v=6" in html
+    assert "material_intake.css?v=7" in html
+    assert "material_intake.js?v=7" in html
 
     labels = re.findall(r"<label[^>]*>(.*?)</label>", html, flags=re.S)
     assert len(labels) >= 20
@@ -954,6 +954,16 @@ def test_onb01_onb03_onb04_onb06_validation_accept_placeholders_and_graduation_d
     )
     assert bad_date_resp.status_code == 422
     assert "identity_number" in bad_date_resp.json()["fields"]
+
+    # A malformed mainland number behind the +86 country code must not pass as international
+    plus86_bad_resp = browser.post(
+        path,
+        build_payload(phone="+86 12345", emergency_phone="+8612345"),
+        HTTP_X_CSRFTOKEN=csrf,
+        HTTP_ACCEPT="application/json",
+    )
+    assert plus86_bad_resp.status_code == 422
+    assert {"phone", "emergency_phone"} <= set(plus86_bad_resp.json()["fields"])
 
     # Valid mainland payload with spaces/lowercase x succeeds and normalizes values
     ok_resp = browser.post(

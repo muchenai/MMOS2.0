@@ -39,7 +39,13 @@ BANK_ACCOUNT_RE = re.compile(r"^\d{12,30}$")
 
 def normalize_and_validate_phone(value: str) -> str:
     compact = re.sub(r"[\s-]+", "", value.strip())
-    if not (MAINLAND_PHONE_RE.fullmatch(compact) or INTERNATIONAL_PHONE_RE.fullmatch(compact)):
+    if compact.startswith("+86"):
+        valid = bool(MAINLAND_PHONE_RE.fullmatch(compact[3:]))
+    else:
+        valid = bool(
+            MAINLAND_PHONE_RE.fullmatch(compact) or INTERNATIONAL_PHONE_RE.fullmatch(compact)
+        )
+    if not valid:
         raise ValidationError(
             "请输入有效的 11 位大陆手机号，或以 + 开头的国际号码（如 +85291234567）。"
         )
@@ -57,6 +63,18 @@ def is_valid_mainland_id_number(value: str) -> bool:
         int(ch) * weight for ch, weight in zip(value[:17], MAINLAND_ID_WEIGHTS, strict=True)
     )
     return value[17] == MAINLAND_ID_CHECK_CHARS[total % 11]
+
+
+def normalize_and_validate_identity_number(value: str, identity_type: str | None) -> str:
+    normalized = re.sub(r"\s+", "", value.strip()).upper()
+    if identity_type == "中国大陆居民":
+        if not is_valid_mainland_id_number(normalized):
+            raise ValidationError("请输入有效的 18 位中国大陆居民身份证号码。")
+    elif identity_type and not (
+        NON_MAINLAND_ID_RE.fullmatch(normalized) and any(ch.isdigit() for ch in normalized)
+    ):
+        raise ValidationError("请输入 5～30 位有效证件号码（仅支持字母、数字及连字符/括号）。")
+    return normalized
 
 
 def normalize_and_validate_bank_account(value: str) -> str:
@@ -289,19 +307,12 @@ class MaterialIntakeForm(forms.Form):
         identity_type = data.get("identity_type")
         identity_number = data.get("identity_number")
         if identity_number:
-            normalized_id = re.sub(r"\s+", "", identity_number).upper()
-            data["identity_number"] = normalized_id
-            if identity_type == "中国大陆居民":
-                if not is_valid_mainland_id_number(normalized_id):
-                    self.add_error("identity_number", "请输入有效的 18 位中国大陆居民身份证号码。")
-            elif identity_type and not (
-                NON_MAINLAND_ID_RE.fullmatch(normalized_id)
-                and any(ch.isdigit() for ch in normalized_id)
-            ):
-                self.add_error(
-                    "identity_number",
-                    "请输入 5～30 位有效证件号码（仅支持字母、数字及连字符/括号）。",
+            try:
+                data["identity_number"] = normalize_and_validate_identity_number(
+                    identity_number, identity_type
                 )
+            except ValidationError as exc:
+                self.add_error("identity_number", exc)
         if identity_type not in (None, "中国大陆居民"):
             for field in ("entered_on", "leaves_on"):
                 if not data.get(field):

@@ -286,7 +286,7 @@ export function CandidateArrivals({
             <Form.Item name="first_day_status" label="第一天状态">
               <Select allowClear placeholder="全部状态" options={statusOptions} />
             </Form.Item>
-            <div className="formal-candidates-filter-actions">
+            <div className="formal-candidates-filter-actions formal-candidates-filter-actions--span3">
               <Button type="primary" htmlType="submit" aria-label="查询应到名单">
                 查询
               </Button>

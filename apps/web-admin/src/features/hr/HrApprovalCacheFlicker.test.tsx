@@ -8,7 +8,10 @@ import { clearAllPersistedPageStates, createAccountPageStore } from '../../share
 import { PilotNavigationProvider } from '../../shared/navigation/PilotNavigationProvider';
 import { legacyCapabilities } from '../../test/fixtures';
 import { ApiError } from '../projects/api';
-import { PERMISSIONS_CHANGED_EVENT } from '../projects/permissions';
+import {
+  PERMISSIONS_CHANGED_EVENT,
+  writeCachedCapabilities,
+} from '../projects/permissions';
 import { useResource } from '../projects/useResource';
 import { ApprovalDetailPage } from './ApprovalDetailPage';
 import { ApprovalListPage } from './ApprovalListPage';
@@ -327,6 +330,96 @@ describe('HR Approval Cache Flicker Prevention', () => {
       });
     });
     await waitFor(() => expect(readCachedApprovalDirectory(42)).toBeUndefined());
+  });
+
+  it('hydrates capabilities from sessionStorage on F5 so the HR approval submenu stays open', async () => {
+    // Seed cached capabilities (GRANULAR + hr.view_people + integration.view_approval_events)
+    // and a cached approval directory for user 42 before an F5 reload.
+    writeCachedCapabilities(42, {
+      ...legacyCapabilities,
+      permissions_mode: 'GRANULAR',
+      operations: {
+        'hr.view_people': true,
+        'integration.view_approval_events': true,
+      },
+    });
+    const cachedDefs = {
+      items: [
+        {
+          category: 'LEAVE_REQUEST',
+          name: '请假',
+          route: '/hr-approvals/types/LEAVE_REQUEST',
+          records_status: 'SUPPORTED',
+          can_read_records: true,
+          records_query_type: 'LEAVE',
+          reason_text: '',
+        },
+      ],
+    } as NonNullable<ApprovalDirectory['data']>;
+    writeCachedApprovalDirectory(42, cachedDefs);
+    window.history.replaceState(null, '', '/hr-approvals/types/LEAVE_REQUEST');
+
+    // Keep the capabilities request pending to simulate the F5 window before the shell resolves.
+    let resolveCapabilities!: (value: unknown) => void;
+    get.mockImplementation((url: string) => {
+      if (url === '/api/v1/annotation-projects/capabilities') {
+        return new Promise(resolve => { resolveCapabilities = resolve; });
+      }
+      if (url === '/api/v1/integrations/feishu/hr-approval-definitions') {
+        return Promise.resolve({ data: cachedDefs, response: new Response() });
+      }
+      if (url === '/api/v1/todos/count') {
+        return Promise.resolve({ data: { count: 0 }, response: new Response() });
+      }
+      if (url === '/api/v1/reminders/unread-count') {
+        return Promise.resolve({ data: { count: 0 }, response: new Response() });
+      }
+      return Promise.resolve({ data: { items: [], count: 0 }, response: new Response() });
+    });
+
+    const auth = {
+      session: {
+        authenticated: true,
+        user: {
+          id: 42,
+          display_name: '测试人事',
+          employee_no: 'MCE042',
+          permissions: [],
+          avatar_url: null,
+          avatar_refresh_pending: false,
+        },
+      },
+      loading: false,
+      error: '',
+      loggingOut: false,
+      login: vi.fn(),
+      logout: vi.fn(),
+    } as unknown as Parameters<typeof AuthenticatedApp>[0]['auth'];
+
+    render(
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <AuthenticatedApp auth={auth} />
+      </ConfigProvider>,
+    );
+
+    // While capabilities are still pending, cached capabilities keep the submenu rendered
+    // (the sidebar must not collapse and then re-expand after the shell resolves).
+    expect((await screen.findAllByText('请假')).length).toBeGreaterThan(0);
+
+    await act(async () => {
+      resolveCapabilities({
+        data: {
+          ...legacyCapabilities,
+          permissions_mode: 'GRANULAR',
+          operations: {
+            'hr.view_people': true,
+            'integration.view_approval_events': true,
+          },
+        },
+        response: new Response(),
+      });
+    });
+    await waitFor(() => expect(screen.getAllByText('请假').length).toBeGreaterThan(0));
   });
 
   it('suppresses empty-table flash when persisted ApprovalListPage offset exceeds count before clamping', async () => {

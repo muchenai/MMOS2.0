@@ -355,6 +355,45 @@ def test_profile_corrections_are_scoped_and_keep_submission_evidence(staff, case
 
 
 @pytest.mark.django_db
+def test_profile_correction_rejects_invalid_mainland_identity_number(staff, case_file):
+    """ONB-01: the HR profile-correction entry must reuse the same mainland ID checksum
+    rule as the public form, so an invalid 18-digit ID cannot be written through it."""
+    actor, person = staff
+    intake, _, _ = case_file
+    grant_operation(person, PERSONAL, "department")
+    client = login(actor)
+    endpoint = url(intake) + "profile-corrections/personal"
+
+    # A 18-digit-looking ID with a bad checksum must be rejected (not silently persisted).
+    bad = client.post(
+        endpoint,
+        request_data(changes={"identity_number": "110101199001011238"}),
+        content_type="application/json",
+    )
+    assert bad.status_code == 422, bad.content
+
+    # A valid mainland ID (different from the stored one) still corrects successfully.
+    ok = client.post(
+        endpoint,
+        request_data(changes={"identity_number": "110101199003071233"}),
+        content_type="application/json",
+    )
+    assert ok.status_code == 200, ok.content
+
+    # saved_material_check re-validates the stored ID against the effective identity_type,
+    # so an invalid mainland ID surfaced by a type change can never read as "齐全".
+    intake.refresh_from_db()
+    intake.personal_overrides["identity_number"] = "110101199001011238"
+    intake.personal_overrides["identity_type"] = "中国大陆居民"
+    intake.save(update_fields=["personal_overrides"])
+    from modules.hr.material_intake_form import saved_material_check
+
+    rechecked = saved_material_check(intake)
+    assert rechecked["state"] == "INCOMPLETE"
+    assert "证件号码" in rechecked["missing_fields"]
+
+
+@pytest.mark.django_db
 def test_registered_bank_history_requires_both_grants_for_the_verified_intake(settings, staff):
     from tests.test_person_dossier import bound_intake
 

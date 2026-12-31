@@ -225,7 +225,7 @@ if (materials) {
       const normalized = normalizeIntakeFile(raw);
       const mime = (normalized.type || "").toLowerCase();
       const allowedMime = mime === "image/png" || mime === "image/jpeg" || mime === "application/pdf";
-      if (!allowedMime || !/\.(pdf|png|jpg)$/i.test(normalized.name)) {
+      if (!allowedMime || !/\.(pdf|png|jpe?g)$/i.test(normalized.name)) {
         err.textContent = "请上传或粘贴有效 PDF、PNG 或 JPG 文件。";
         err.hidden = false;
         return;
@@ -285,6 +285,9 @@ if (materials) {
 
   function isValidPhone(raw) {
     const compact = String(raw || "").trim().replace(/[\s-]+/g, "");
+    if (compact.startsWith("+86")) {
+      return MAINLAND_PHONE_RE.test(compact.slice(3));
+    }
     return MAINLAND_PHONE_RE.test(compact) || INTERNATIONAL_PHONE_RE.test(compact);
   }
 
