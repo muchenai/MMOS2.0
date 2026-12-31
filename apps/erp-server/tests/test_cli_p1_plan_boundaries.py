@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 
 import pytest
 from django.core.cache import cache
@@ -11,9 +12,10 @@ from tests.test_cli_auth import pair, post
 from tests.test_organization_scope import roster as roster
 
 from modules.assistant.models import CommandExecution, CommandPlan
+from modules.audit.models import BusinessOperation
 from modules.integration import services as integration
 from modules.integration.models import ContractSource, ContractSyncJob
-from modules.organization.models import Organization
+from modules.organization.models import Organization, WorkLocation
 
 pytestmark = pytest.mark.django_db(transaction=True)
 PLANS = "/api/v1/assistant/plans"
@@ -24,10 +26,10 @@ PROFILE = "org.structure.department.update"
 DELETE = "org.structure.department.delete"
 
 
-def headers_for(client, browser, settings, *scopes):
+def headers_for(client, browser, settings, *scopes, confirm_high_risk=True):
     settings.MMOS_CLI_INSTANCE_ID = "cli-plan-boundaries"
     cache.clear()
-    _, tokens = pair(client, browser, list(scopes))
+    _, tokens = pair(client, browser, list(scopes), confirm_high_risk=confirm_high_risk)
     return {"HTTP_AUTHORIZATION": "Bearer " + tokens["access_token"]}
 
 
@@ -147,6 +149,73 @@ def test_sync_plan_requires_current_company_and_operation(client, roster, contra
     grant.save(update_fields=["is_active"])
     assert execute(client, headers, url, params["idempotency_key"]).status_code == 403
     assert not ContractSyncJob.objects.exists()
+
+
+def test_work_location_update_plan_requires_current_edit_permission(client, settings, roster):
+    location = WorkLocation.objects.create(
+        code="fixture-site",
+        name="测试中心",
+        address="测试路 1 号",
+        status="PREPARING",
+        validity_mode="ALWAYS_DISABLED",
+        creation_key=uuid4(),
+        created_by=roster.actor,
+    )
+    command = "org.work-location.update"
+    params = {
+        "location_id": location.pk,
+        "expected_version": location.version,
+        "name": location.name,
+        "address": location.address,
+        "status": "IN_USE",
+        "validity_mode": "ALWAYS_ENABLED",
+    }
+    headers = headers_for(
+        client,
+        roster.client,
+        settings,
+        "organization:read",
+        "organization:write",
+        confirm_high_risk=False,
+    )
+    view = grant_operation(roster.person, "organization.view_work_locations")
+    denied = plan(client, headers, command, params)
+    assert denied.status_code == 403 and denied.json()["error"]["code"] == "FORBIDDEN"
+    assert not CommandPlan.objects.exists()
+
+    edit = grant_operation(roster.person, "organization.edit_work_location")
+    planned = data(plan(client, headers, command, params))
+    url = f"{PLANS}/{planned['id']}"
+    assert data(client.get(url, **headers))["status"] == "PENDING"
+    assert data(post(roster.client, url + "/confirmation", {}))["status"] == "CONFIRMED"
+
+    edit.is_active = False
+    edit.save(update_fields=["is_active"])
+    assert client.get(url, **headers).status_code == 403
+    assert execute(client, headers, url, "enable-site").status_code == 403
+    assert not CommandExecution.objects.exists()
+    location.refresh_from_db()
+    assert location.version == params["expected_version"]
+
+    edit.is_active = True
+    edit.save(update_fields=["is_active"])
+    result = data(execute(client, headers, url, "enable-site"))
+    assert result["selectable"] is True
+    assert data(execute(client, headers, url, "enable-site")) == result
+    location.refresh_from_db()
+    assert location.status == "IN_USE" and location.validity_mode == "ALWAYS_ENABLED"
+    assert location.address == params["address"]
+    assert location.version == params["expected_version"] + 1
+    assert plan(client, headers, command, params).status_code == 409
+    updates = BusinessOperation.objects.filter(
+        command_id=command, object_id=location.pk, action="work_location.updated"
+    )
+    assert updates.count() == 1
+
+    view.is_active = False
+    view.save(update_fields=["is_active"])
+    assert client.get(url, **headers).status_code == 403
+    assert receipt(client, headers, command, "enable-site").status_code == 403
 
 
 @pytest.mark.parametrize("command", [UPDATE, PROFILE, DELETE])
