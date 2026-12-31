@@ -138,7 +138,6 @@ export function buildNavigation({
   if (canViewCommissionLedgers(capabilities)) payrollItems.push({ key: '/payroll/commissions', label: '提成与保底' });
   if (can("organization.view_companies") || can("organization.view_departments") || can("organization.view_positions") || can("organization.view_work_locations")) organizationItems.push({ key: "/organization", label: "组织与职位维护" });
   if (can("organization.manage_operating_calendar")) organizationItems.push({ key: "/company-calendar", label: "公司工作日历" });
-  if (can('integration.view_sync') || can('integration.configure_hr_approvals')) hrItems.push({ key: "/directory-sync", label: "飞书同步中心" });
 
   if (capabilities.operations?.["iam.view_system_status"] === true) {
     systemItems.push({ key: "/system-status", label: "运行状态" });
@@ -209,7 +208,6 @@ const navigationIcons = {
   "/external-people": TeamOutlined,
   "/organization": ApartmentOutlined,
   "/position-costs": WalletOutlined,
-  "/directory-sync": SyncOutlined,
   "/audit": AuditOutlined,
   "/permissions": SafetyOutlined,
   "/account": UserOutlined,

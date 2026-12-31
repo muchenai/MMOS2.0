@@ -16,12 +16,12 @@ const emergency = [
   ['emergency_name', '紧急联系人', '紧急联系人'], ['emergency_relationship', '紧急联系人关系', '紧急联系人关系'],
   ['emergency_phone', '紧急联系人电话', '紧急联系人电话号码'],
 ] as const;
-const identity = [
-  ['identity_type', '证照类别', '人员（证照）类别'], ['identity_number', '证件号码', ''],
-  ['identity_card_number', '身份证号', '身份证号'], ['return_permit_number', '回乡证', '港澳通行证'],
-  ['taiwan_permit_number', '台胞证', '台胞证'], ['passport_number', '护照号', '护照号'],
-  ['entered_on', '首次入境时间', '首次入境时间'], ['leaves_on', '预计离境时间', '预计离境时间'],
-] as const;
+const identityExtraFields: readonly [Exclude<RevealableIdentityField, 'identity_number'>, string, readonly string[]][] = [
+  ['identity_card_number', '身份证号', ['身份证号']],
+  ['return_permit_number', '回乡证', ['港澳通行证', '回乡证']],
+  ['taiwan_permit_number', '台胞证', ['台胞证']],
+  ['passport_number', '护照号', ['护照号']],
+];
 const education = [
   ['education', '学历', '学历'], ['school', '学校', '学校'], ['institution_tier', '院校等级', '院校等级'],
   ['major', '专业', '专业'], ['major_type', '专业类型', '专业类型'], ['graduation', '毕业年月', '毕业年月'],
@@ -47,6 +47,38 @@ const REVEALABLE_IDENTITY_FIELDS = new Set<RevealableIdentityField>([
 
 function isRevealableIdentityField(key: string): key is RevealableIdentityField {
   return REVEALABLE_IDENTITY_FIELDS.has(key as RevealableIdentityField);
+}
+
+function hasFieldValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string') return value.trim() !== '';
+  return true;
+}
+
+function normalizeIdentityType(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim();
+  if (!cleaned) return '';
+  if (cleaned.includes('港澳') || cleaned.includes('回乡证')) return '回乡证';
+  if (cleaned.includes('台湾') || cleaned.includes('台胞')) return '台胞证';
+  if (cleaned.includes('护照') || cleaned.includes('外籍')) return '护照';
+  if (cleaned.includes('居民身份证') || cleaned.includes('大陆') || cleaned === '身份证') {
+    return '身份证';
+  }
+  return cleaned;
+}
+
+function pickSourceField(
+  source: Schema['PersonFeishuSource'] | null | undefined,
+  canReadSource: boolean,
+  names: readonly string[],
+): unknown {
+  if (!canReadSource) return undefined;
+  for (const name of names) {
+    const val = personnelSourceValue(source, name);
+    if (hasFieldValue(val)) return val;
+  }
+  return undefined;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -245,6 +277,97 @@ export function PersonDossierPanel({
       )}
     </Space>;
   };
+  const localValues = (values as Record<string, unknown> | null | undefined) ?? undefined;
+  const readDossierField = (key: string, sourceNames: readonly string[]): unknown => {
+    const local = localValues?.[key];
+    if (hasFieldValue(local)) return local;
+    return pickSourceField(source, canReadSource, sourceNames);
+  };
+
+  const identityEntries: { key: string; fieldKey: string; label: string; value: unknown }[] = [];
+  if (canViewSensitive) {
+    const rawIdentityType = readDossierField('identity_type', ['人员（证照）类别', '证件类别', '证照类别']);
+    const idValues: Record<RevealableIdentityField, unknown> = {
+      identity_number: localValues?.identity_number,
+      identity_card_number: readDossierField('identity_card_number', ['身份证号']),
+      return_permit_number: readDossierField('return_permit_number', ['港澳通行证', '回乡证']),
+      taiwan_permit_number: readDossierField('taiwan_permit_number', ['台胞证']),
+      passport_number: readDossierField('passport_number', ['护照号']),
+    };
+
+    let identityType = normalizeIdentityType(rawIdentityType);
+    if (!identityType) {
+      if (hasFieldValue(idValues.identity_card_number)) identityType = '身份证';
+      else if (hasFieldValue(idValues.return_permit_number)) identityType = '回乡证';
+      else if (hasFieldValue(idValues.taiwan_permit_number)) identityType = '台胞证';
+      else if (hasFieldValue(idValues.passport_number)) identityType = '护照';
+    }
+
+    const preferredByType: Partial<Record<string, RevealableIdentityField>> = {
+      身份证: 'identity_card_number',
+      回乡证: 'return_permit_number',
+      台胞证: 'taiwan_permit_number',
+      护照: 'passport_number',
+    };
+    const preferred = preferredByType[identityType];
+    let primaryKey: RevealableIdentityField = 'identity_number';
+    let primaryValue: unknown;
+    if (preferred) {
+      if (hasFieldValue(idValues[preferred])) {
+        primaryKey = preferred;
+        primaryValue = idValues[preferred];
+      } else if (hasFieldValue(idValues.identity_number)) {
+        primaryKey = 'identity_number';
+        primaryValue = idValues.identity_number;
+      } else {
+        primaryKey = preferred;
+        primaryValue = undefined;
+      }
+    } else {
+      const fallbackOrder: readonly RevealableIdentityField[] = [
+        'identity_number',
+        'identity_card_number',
+        'return_permit_number',
+        'taiwan_permit_number',
+        'passport_number',
+      ];
+      for (const candidate of fallbackOrder) {
+        if (hasFieldValue(idValues[candidate])) {
+          primaryKey = candidate;
+          primaryValue = idValues[candidate];
+          break;
+        }
+      }
+    }
+
+    identityEntries.push(
+      { key: 'identity_type', fieldKey: 'identity_type', label: '证件类别', value: identityType || undefined },
+      { key: `primary:${primaryKey}`, fieldKey: primaryKey, label: '证件号码', value: primaryValue },
+    );
+
+    for (const [extraKey, extraLabel] of identityExtraFields) {
+      if (extraKey === primaryKey) continue;
+      if (hasFieldValue(idValues[extraKey])) {
+        identityEntries.push({
+          key: extraKey,
+          fieldKey: extraKey,
+          label: extraLabel,
+          value: idValues[extraKey],
+        });
+      }
+    }
+
+    const enteredOn = readDossierField('entered_on', ['首次入境时间']);
+    const leavesOn = readDossierField('leaves_on', ['预计离境时间']);
+    const isNonMainland = Boolean(identityType) && identityType !== '身份证';
+    if (isNonMainland || hasFieldValue(enteredOn) || hasFieldValue(leavesOn)) {
+      identityEntries.push(
+        { key: 'entered_on', fieldKey: 'entered_on', label: '首次入境时间', value: enteredOn },
+        { key: 'leaves_on', fieldKey: 'leaves_on', label: '预计离境时间', value: leavesOn },
+      );
+    }
+  }
+
   return <div className="person-dossier">
     <Space className="person-dossier__source" size={8} wrap>
       {dossier.submitted_at && <><Typography.Text type="secondary">来源为已核验的入职资料，提交时间 {formatDateTime(dossier.submitted_at)}</Typography.Text>
@@ -268,17 +391,23 @@ export function PersonDossierPanel({
     <div className="person-dossier__grid">{[
       { title: '个人资料', fields: personal },
       { title: '紧急联系', fields: emergency },
-      ...(canViewSensitive ? [{ title: '证件资料', fields: identity }] : []),
+      ...(canViewSensitive ? [{ title: '证件资料', fields: null }] : []),
       { title: '教育资料', fields: education },
       { title: '履历资料', fields: resume },
       { title: '能力资料', fields: ability },
     ].map(({ title, fields }) => <section className="person-dossier__section" key={title}><Descriptions title={title}
       column={{ xs: 1, sm: 2, lg: 3 }} layout="horizontal"
-      items={fields.map(([key, label, sourceName]) => {
-        const local = (values as Record<string, unknown> | null | undefined)?.[key];
-        const historical = sourceName && canReadSource ? personnelSourceValue(source, sourceName) : undefined;
-        return { key, label, children: fieldContent(key, local ?? historical) };
-      })} />
+      items={fields
+        ? fields.map(([key, label, sourceName]) => {
+            const local = localValues?.[key];
+            const historical = sourceName && canReadSource ? personnelSourceValue(source, sourceName) : undefined;
+            return { key, label, children: fieldContent(key, local ?? historical) };
+          })
+        : identityEntries.map(entry => ({
+            key: entry.key,
+            label: entry.label,
+            children: fieldContent(entry.fieldKey, entry.value),
+          }))} />
       {canViewAttachments && !!historicalAttachments[title]?.length && <Space wrap>
         {historicalAttachments[title].map(file => <PersonnelAttachmentLink key={file.download_url} file={file} />)}
       </Space>}

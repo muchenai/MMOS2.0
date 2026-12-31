@@ -148,11 +148,11 @@ it("groups same-kind anomalies across multiple recipients into one card and coll
     expect(hrApi.resolveOnboardingAnomaly).toHaveBeenCalledWith(502);
   });
 
-  // 建档条件与合同区提供快捷引导入口
+  // 建档条件与合同区提供快捷引导入口，且不再跳转飞书同步中心
   const checksSection = within(dialog.getByRole("region", { name: "建档条件" }));
   expect(checksSection.getByRole("button", { name: "办理/核对账号" })).toBeInTheDocument();
-  const dirSyncLink = checksSection.getByRole("link", { name: "去飞书同步中心" });
-  expect(dirSyncLink).toHaveAttribute("href", "/directory-sync");
+  expect(checksSection.queryByRole("link", { name: /飞书同步中心/ })).not.toBeInTheDocument();
+  expect(checksSection.getByText("请联系管理员核对飞书账号映射")).toBeInTheDocument();
   expect(checksSection.getByRole("button", { name: "去发起电子合同" })).toBeInTheDocument();
   const contractSection = within(dialog.getByRole("region", { name: "合同" }));
   expect(contractSection.getByRole("button", { name: "发起电子合同" })).toBeInTheDocument();

@@ -194,13 +194,13 @@ it.each(["LEGACY", "GRANULAR"] as const)("gates group settings by the explicit o
 });
 
 describe("buildNavigation", () => {
-  it('shows the sync center for an explicit HR approval configuration grant', () => {
-    const items = buildNavigation({ capabilities: { ...base, permissions_mode: 'GRANULAR', operations: { 'integration.configure_hr_approvals': true } }, canReadAudit: false });
-    expect(JSON.stringify(items)).toContain('directory-sync');
-  });
-  it('shows sync center for the exact granular read permission, not coarse administration', () => {
+  it('hides /directory-sync from navigation even when sync or HR approval configuration grants exist', () => {
+    const configure = JSON.stringify(buildNavigation({ capabilities: { ...base, permissions_mode: 'GRANULAR', operations: { 'integration.configure_hr_approvals': true } }, canReadAudit: false }));
+    expect(configure).not.toContain('directory-sync');
+    expect(configure).not.toContain('飞书同步中心');
     const read = JSON.stringify(buildNavigation({ capabilities: { ...base, permissions_mode: 'GRANULAR', manage_directory_sync: false, operations: { 'integration.view_sync': true } }, canReadAudit: false }));
-    expect(read).toContain('飞书同步中心');
+    expect(read).not.toContain('directory-sync');
+    expect(read).not.toContain('飞书同步中心');
     const coarse = JSON.stringify(buildNavigation({ capabilities: { ...base, manage_directory_sync: true }, canReadAudit: false }));
     expect(coarse).not.toContain('directory-sync');
   });

@@ -105,7 +105,7 @@ function BusinessRoute({
     }} navigate={navigate} />;
   }
   if (path === "/people" && can("hr.view_people"))
-    return <MasterDataPage key="people" kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} manageDirectorySync={can('integration.view_sync')} />;
+    return <MasterDataPage key="people" kind="people" capabilities={capabilities} navigate={navigate} manageAssignments={capabilities.manage_assignments} />;
   const person = /^\/people\/(\d+)$/.exec(path);
   if (person && canReadPersonDetail(capabilities)) return <PersonDetailPage key={path} id={Number(person[1])} capabilities={capabilities} navigate={navigate} />;
   if (canReadApprovals(capabilities)) {

@@ -360,7 +360,7 @@ export function ApprovalDetailPage({ instanceCode, capabilities, navigate }: { i
                 {refParts.length > 0 && (
                   <div>飞书原单参考：{refParts.join(' / ')}（仅作核对参考，未自动绑定人员主库）</div>
                 )}
-                <div>系统不会按姓名自动绑定人员，请在人事主库或飞书同步中心核对后点击「重新匹配」。</div>
+                <div>系统不会按姓名自动绑定人员，请在人事主库核对或联系管理员核对后点击「重新匹配」。</div>
                 {rematch.error && <Alert type="error" showIcon title={rematch.error.message} />}
               </Space>
             }
