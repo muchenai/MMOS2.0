@@ -41,3 +41,7 @@ coverage/
 htmlcov/
 logs/
 *.log
+
+# Generated diagrams and document drafts
+/diagrams/
+/draft_*_folder/
