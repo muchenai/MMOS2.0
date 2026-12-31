@@ -6,6 +6,7 @@ import { AppProviders } from "../../app/AppProviders";
 import { PilotNavigationProvider } from "../../shared/navigation/PilotNavigationProvider";
 import { clearAllPersistedPageStates } from "../../shared/navigation/pageStateStore";
 import { MasterDataPage } from "./MasterDataPage";
+import { HistoricalPersonCheck } from "../hr/HistoricalPersonCheck";
 import { HistoricalPersonImport } from "../hr/HistoricalPersonImport";
 
 import { fullFinanceAccess } from "../../test/financeFixtures";
@@ -510,11 +511,7 @@ it("checks a historical employee number without creating a personnel record", as
     data: path.includes("historical-person-check") ? { already_recorded: true } : { count: 0, items: [] },
     response: new Response(),
   }));
-  render(<AppProviders><MasterDataPage kind="people" capabilities={{
-    ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true, "hr.create_person": true },
-  }} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: /维护工具/ }));
-  fireEvent.click(await screen.findByText("历史人员补录预检"));
+  render(<AppProviders><HistoricalPersonCheck onClose={vi.fn()} onImported={vi.fn()} /></AppProviders>);
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("原员工编号"), { target: { value: "MCE00000123" } });
   fireEvent.click(dialog.getByRole("button", { name: "核对主库" }));
@@ -582,20 +579,21 @@ it("offers STUDENT_INTERN, FORMER_INTERN, PART_TIME_LABOR, and CONTRACTOR option
   }
 });
 
-it("triggers batch Feishu personnel source sync from the personnel master header", async () => {
+it("keeps only refresh action in granular personnel master header without sync or maintenance tools", async () => {
   post.mockReset();
   get.mockResolvedValue({ data: { count: 1, items: [{ person_id: 1, employee_no: "MCE0001", name: "张一", status: "ACTIVE" }] }, response: new Response() });
-  post.mockResolvedValue({
-    data: { state: "completed", total_people: 10, source_records: 12, synced: 9, unmatched: 1, ambiguous: 0, synced_at: "2026-12-02T09:00:00Z" },
-    response: new Response(),
-  });
-  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...legacyCapabilities, permissions_mode: "GRANULAR", operations: { "hr.view_people": true } }} /></AppProviders>);
-  fireEvent.click(await screen.findByRole("button", { name: "同步人员" }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith("/api/v1/hr/people/feishu-source/sync", {}));
-  expect(await screen.findByText(/飞书人员来源同步完成：已同步 9 人/)).toBeVisible();
+  render(<AppProviders><MasterDataPage kind="people" capabilities={{
+    ...legacyCapabilities,
+    permissions_mode: "GRANULAR",
+    operations: { "hr.view_people": true, "hr.edit_person": true, "hr.create_person": true, "integration.view_sync": true },
+  }} /></AppProviders>);
+  expect(await screen.findByText("张一")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /刷\s*新/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "同步人员" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /维护工具/ })).not.toBeInTheDocument();
 });
 
-it("persists people filters per account, supports explicit URL override, clears conditions and uses SPA sync link", async () => {
+it("persists people filters per account, supports explicit URL override, and clears conditions", async () => {
   const navigate = vi.fn();
   const caps = { ...legacyCapabilities, permissions_mode: "GRANULAR" as const, operations: { "hr.view_people": true } };
   get.mockResolvedValue({
@@ -609,15 +607,13 @@ it("persists people filters per account, supports explicit URL override, clears 
   const first = render(
     <AppProviders>
       <PilotNavigationProvider path="/people" userId={1}>
-        <MasterDataPage kind="people" capabilities={caps} manageDirectorySync navigate={navigate} />
+        <MasterDataPage kind="people" capabilities={caps} navigate={navigate} />
       </PilotNavigationProvider>
     </AppProviders>,
   );
   await screen.findByText("持久化员工");
-  fireEvent.click(screen.getByRole("button", { name: /维护工具/ }));
-  const syncLink = await screen.findByRole("link", { name: "飞书同步中心" });
-  fireEvent.click(syncLink);
-  expect(navigate).toHaveBeenCalledWith("/directory-sync");
+  expect(screen.queryByRole("button", { name: /维护工具/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "同步人员" })).not.toBeInTheDocument();
 
   const search = screen.getByRole("searchbox", { name: "搜索人员" });
   fireEvent.change(search, { target: { value: "E8" } });

@@ -13,7 +13,7 @@ type ApprovalSubjectFields = UnmatchedSubjectFields &
 export const UNMATCHED_REASON_LABELS: Record<string, string> = {
   subject_missing: '审批表单未填写申请人/人员控件，暂无法匹配人员主库',
   subject_ambiguous: '审批表单选择了多名人员，系统无法自动确定归属',
-  feishu_mapping_missing: '未同步到该员工的飞书账号映射，请在飞书同步中心同步通讯录并完成身份关联',
+  feishu_mapping_missing: '未同步到该员工的飞书账号映射，请联系管理员核对',
   person_not_internal: '该飞书账号映射到的员工属于外部人员库，不属于内部员工主库',
   company_mismatch: '该员工主库「所属公司」为空或与当前审批配置主体不一致，请在人员主库核对所属公司',
   employee_no_mismatch: '该员工的飞书映射工号与人员主库当前工号不一致，请核对工号并重新同步映射',

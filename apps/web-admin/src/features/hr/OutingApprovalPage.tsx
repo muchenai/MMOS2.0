@@ -100,7 +100,7 @@ function OutingDetail({ id, onClose, onChanged, onDenied }: { id: number; onClos
               ].filter(Boolean).join(" / ")}（仅作核对参考，未自动绑定人员主库）
             </div>
           )}
-          <div>系统不会按姓名自动绑定人员，请在人员主库或飞书同步中心核对后点击「重新匹配」。</div>
+          <div>系统不会按姓名自动绑定人员，请在人员主库核对或联系管理员核对后点击「重新匹配」。</div>
         </Space>}
         action={row.can_rematch && <Button size="small" type="primary" loading={action.pending} onClick={() => void rematch()}>重新匹配</Button>} />}
       {action.error && <Alert type="error" title={action.error.message} />}

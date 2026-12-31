@@ -1027,8 +1027,8 @@ export function LocalOnboardingPage({
                 {selected.account_request?.state === "unknown" ? "核对原创建请求" : selected.account.evidence_source ? "重新核对激活" : "办理企业账号"}
               </Button>}
               {(selected.account_request || accountNotice?.id === selected.id) && <Button disabled={disabled} onClick={() => refresh("账号结果已刷新")}>刷新账号结果</Button>}
-              {navigate && selected.account.status !== "activated" && (
-                <Button {...spaLinkProps("/directory-sync", navigate)}>前往飞书同步中心</Button>
+              {selected.account.status !== "activated" && (
+                <Typography.Text type="secondary">如账号状态异常，请联系管理员核对飞书账号映射</Typography.Text>
               )}
               {selected.can_simulate && canAdvance && step?.action === "simulate_account" && selected.account.status !== "activated" &&
                 <Button disabled={disabled} onClick={() => void simulate(selected)}>
@@ -1067,15 +1067,8 @@ export function LocalOnboardingPage({
                     办理/核对账号
                   </Button>
                 )}
-                {item.key === "account" && navigate && (
-                  <Button
-                    type="link"
-                    size="small"
-                    style={{ paddingInline: 4, height: "auto" }}
-                    {...spaLinkProps("/directory-sync", navigate)}
-                  >
-                    去飞书同步中心
-                  </Button>
+                {item.key === "account" && (
+                  <Typography.Text type="secondary">请联系管理员核对飞书账号映射</Typography.Text>
                 )}
                 {item.key === "contract" && canDispatchContracts && !selected.training_terminated_at && !selected.exit && !selected.account.abandoned_at && (
                   <Button

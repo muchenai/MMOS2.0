@@ -171,28 +171,13 @@ it('routes the legacy person mapping entry into verified preview without raw ide
   expect(screen.queryByRole('button', { name: '新建明确映射' })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('飞书 open_id')).not.toBeInTheDocument();
 });
-it('preserves the HR-only list and never requests integration data without permission', async () => {
+it('preserves the HR-only list and hides batch identity linking tools on MasterDataPage', async () => {
   get.mockResolvedValue(ok({ count: 1, items: [directory] }));
-  render(<AppProviders><MasterDataPage kind="people" capabilities={{ ...EMPTY_CAPABILITIES, operations: { 'hr.view_people': true } }} /></AppProviders>);
+  render(<AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders>);
   expect(await screen.findByRole('cell', { name: '合成员工' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /维护工具/ })).not.toBeInTheDocument();
   expect(screen.queryByText('身份批量关联')).not.toBeInTheDocument();
   expect(get.mock.calls.every(([path]) => path === '/api/v1/hr/people')).toBe(true);
-});
-it('switches explicitly to scoped link pagination, preserves HR columns and only selects the current page', async () => {
-  get.mockImplementation((path: string, options: { params?: { query?: { offset?: number } } }) => Promise.resolve(ok(path.includes('/person-links/') ? { count: 21, items: [{ ...person, person_id: options.params?.query?.offset ? 13 : 12, person: { ...directory, person_id: options.params?.query?.offset ? 13 : 12 } }] } : { count: 1, items: [directory] })));
-  render(<AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('button', { name: /维护工具/ }));
-  fireEvent.click(await screen.findByText('身份批量关联'));
-  expect(await screen.findByText(/仅显示同时具备人员、集成读取权限的人员/)).toBeInTheDocument();
-  expect(screen.getByRole('columnheader', { name: '公司职位' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('checkbox', { name: '选择人员 12' }));
-  expect(screen.getByRole('button', { name: '预检已选人员（1/100）' })).toBeEnabled();
-  fireEvent.click(screen.getByTitle('2'));
-  expect(await screen.findByRole('checkbox', { name: '选择人员 13' })).not.toBeChecked();
-  expect(screen.getByRole('button', { name: '预检已选人员（0/100）' })).toBeDisabled();
-  expect(get.mock.calls.filter(([path]) => path.includes('/person-links/')).length).toBe(2);
-  expect(get.mock.calls.some(([path]) => path.endsWith('/people/{person_id}'))).toBe(false);
 });
 it('refreshes approval display after applying and keeps batch results reviewable', async () => {
   const detail: Schema['PersonDetail'] = { can_edit_monthly_cost_label: false, ...directory, workExperienceSummary: null, employment_type: '', job_level: '', hire_date: null, created_at: '2026-10-19T00:00:00Z', benefits: null, projects: [] };
@@ -245,15 +230,12 @@ it('wraps plain Tab within the preview while skipping disabled controls and leav
   expect(document.activeElement).toBe(close);
 });
 
-it.each(['preview', 'confirm'] as const)('keeps replacement dialog and scoped selection when a closed %s POST is denied late', async phase => {
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/items') ? { count: 2, items: [item, blocked] } : path.includes('/person-links/') ? { count: 1, items: [person] } : { count: 1, items: [directory] })));
+it.each(['preview', 'confirm'] as const)('keeps replacement dialog when a closed %s POST is denied late from PersonIdentityPanel', async phase => {
+  get.mockImplementation((path: string) => Promise.resolve(ok(path.endsWith('/items') ? { count: 2, items: [item, blocked] } : person)));
   let denyOld: () => void = () => {};
   const oldResponse = new Promise(resolve => { denyOld = () => resolve({ error: { detail: 'old request denied' }, response: new Response('', { status: 404 }) }); });
-  render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders></ConfigProvider>);
-  fireEvent.click(await screen.findByRole('button', { name: /维护工具/ }));
-  fireEvent.click(await screen.findByText('身份批量关联'));
-  fireEvent.click(await screen.findByRole('checkbox', { name: '选择人员 12' }));
-  fireEvent.click(screen.getByRole('button', { name: '预检已选人员（1/100）' }));
+  render(<ConfigProvider theme={{ token: { motion: false } }}><AppProviders><PersonIdentityPanel personId={12} capabilities={caps} /></AppProviders></ConfigProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: '核验关联' }));
   if (phase === 'preview') post.mockReturnValueOnce(oldResponse);
   fireEvent.click(await screen.findByRole('button', { name: '生成预检' }));
   if (phase === 'confirm') {
@@ -264,7 +246,7 @@ it.each(['preview', 'confirm'] as const)('keeps replacement dialog and scoped se
   }
   fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button', { name: '预检已选人员（1/100）' }));
+  fireEvent.click(screen.getByRole('button', { name: '核验关联' }));
   fireEvent.click(await screen.findByRole('button', { name: '生成预检' }));
   const nextDialog = await screen.findByRole('dialog');
   fireEvent.click(await within(nextDialog).findByRole('checkbox', { name: '选择人员 12' }));
@@ -272,7 +254,6 @@ it.each(['preview', 'confirm'] as const)('keeps replacement dialog and scoped se
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   expect(within(nextDialog).getByText('飞书合成员工')).toBeInTheDocument();
   expect(within(nextDialog).getByRole('button', { name: '确认关联（1）' })).toBeEnabled();
-  expect(screen.getByRole('button', { name: '预检已选人员（1/100）' })).toBeInTheDocument();
 });
 
 it('ignores a late denied GET after switching to the current person', async () => {
@@ -309,49 +290,4 @@ it('translates person_identity_link actions and results to Chinese in link histo
   expect(screen.getAllByText('已关联').length).toBeGreaterThanOrEqual(2);
   expect(screen.getByText(/当前应用未找到该人员或不可见/)).toBeInTheDocument();
   expect(screen.queryByText(/person_identity_link\./)).not.toBeInTheDocument();
-});
-
-it('prioritizes link status columns on first screen with widened widths and non-overlapping scroll layout in batch link mode', async () => {
-  const fullPerson: Schema['PersonLinkPersonOut'] = {
-    ...person,
-    employee_no: 'MCE000000000069',
-    person: {
-      ...directory,
-      employee_no: 'MCE000000000069',
-      current_company: { id: 1, name: '重庆沐辰人工智能科技有限公司', code: 'MC' },
-      current_department: { id: 2, name: '数据标注交付中心', code: 'D2' },
-      current_position: { id: 3, name: '高级标注项目经理', code: 'P3' },
-      position_name: '高级标注项目经理',
-    },
-  };
-  get.mockImplementation((path: string) => Promise.resolve(ok(path.includes('/person-links/')
-    ? { count: 1, items: [fullPerson] }
-    : { count: 1, items: [fullPerson.person] })));
-  const { container } = render(<AppProviders><MasterDataPage kind="people" capabilities={caps} /></AppProviders>);
-  fireEvent.click(await screen.findByRole('button', { name: /维护工具/ }));
-  fireEvent.click(await screen.findByText('身份批量关联'));
-  expect(await screen.findByRole('columnheader', { name: '通讯录关联状态' })).toBeInTheDocument();
-
-  const headers = screen.getAllByRole('columnheader').map(node => node.textContent?.trim() ?? '');
-  const nonEmptyHeaders = headers.filter(Boolean);
-  expect(nonEmptyHeaders.slice(0, 5)).toEqual(['姓名', '工号', '通讯录关联状态', '审批关联状态', '登录访问']);
-  expect(nonEmptyHeaders.slice(-2)).toEqual(['档案状态', '操作']);
-  expect(screen.getByText('MCE000000000069')).toBeInTheDocument();
-  expect(screen.getByText('重庆沐辰人工智能科技有限公司')).toBeInTheDocument();
-  expect(screen.getByText('高级标注项目经理')).toBeInTheDocument();
-  expect(screen.getByText('未关联')).toBeInTheDocument();
-  expect(screen.getByText('已关联')).toBeInTheDocument();
-
-  const tableWrapper = container.querySelector('.master-people-identity-table');
-  expect(tableWrapper).not.toBeNull();
-  const tableEl = tableWrapper!.querySelector('table') as HTMLTableElement | null;
-  expect(tableEl).not.toBeNull();
-  const cols = Array.from(tableEl!.querySelectorAll('colgroup col')).map(col => Number.parseInt((col as HTMLElement).style.width || '0', 10));
-  expect(cols.every(width => width > 0)).toBe(true);
-  const totalColWidth = cols.reduce((sum, w) => sum + w, 0);
-  const tableWidth = Number.parseInt(tableEl!.style.width || '0', 10);
-  expect(tableWidth).toBeGreaterThanOrEqual(totalColWidth);
-  // checkbox(48) + 姓名(120) + 工号(200) + 通讯录关联状态(144) + 审批关联状态(140) = 652px, fits comfortably on first screen.
-  const firstScreenWidth = cols.slice(0, 5).reduce((sum, w) => sum + w, 0);
-  expect(firstScreenWidth).toBeLessThanOrEqual(700);
 });

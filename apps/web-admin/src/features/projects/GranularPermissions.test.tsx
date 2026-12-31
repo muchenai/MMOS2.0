@@ -86,16 +86,10 @@ it("keeps project detail readable when history is forbidden", async () => {
   expect(screen.queryByRole("button", { name: "改派 PM" })).not.toBeInTheDocument();
 });
 
-it('allows a configure-only operator to open the HR execution page by direct URL via AppRoutes', async () => {
-  mount(appRoute('/directory-sync', { 'integration.configure_hr_approvals': true }));
-  expect(await screen.findByLabelText('人事审批自动生效')).toBeInTheDocument();
-  expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-  expect(await screen.findByText('暂无可配置的 HR 审批公司')).toBeInTheDocument();
-  expect(get.mock.calls.some(([path]) => path.endsWith('/configs') || path.includes('/directory/'))).toBe(false);
-});
-it('blocks /directory-sync and /quotations in AppRoutes without their explicit permissions', async () => {
-  const view = mount(appRoute('/directory-sync', { 'annotation.view_project': true }));
+it('closes /directory-sync direct URL access in AppRoutes even with sync or HR approval configuration grants', async () => {
+  const view = mount(appRoute('/directory-sync', { 'integration.configure_hr_approvals': true, 'integration.view_sync': true }));
   expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
+  expect(get.mock.calls.some(([path]) => path.endsWith('/configs') || path.includes('/directory/'))).toBe(false);
   view.rerender(<AppProviders>{appRoute('/quotations', { 'annotation.view_project': true })}</AppProviders>);
   expect(await screen.findByText('对象不存在或当前账号无权访问')).toBeInTheDocument();
   view.rerender(<AppProviders>{appRoute('/quotations', { 'annotation.view_quotation': true })}</AppProviders>);

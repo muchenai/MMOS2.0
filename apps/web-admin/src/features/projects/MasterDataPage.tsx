@@ -2,8 +2,8 @@ import { canEditField, editablePayload, type FieldAccessMap } from "../../shared
 import dayjs from "dayjs";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DownOutlined, UpOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Checkbox, DatePicker, Dropdown, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, type MenuProps, type TableColumnsType } from "antd";
-import { EntityListPage, FilterPanel, ScrollableListPage, ValueTag, clickableRow, type ValueTone } from "@mmos/ui";
+import { Alert, App, Button, Checkbox, DatePicker, Form, Input, Modal, Pagination, Select, Space, Table, Tabs, type TableColumnsType } from "antd";
+import { EntityListPage, FilterPanel, ScrollableListPage, clickableRow } from "@mmos/ui";
 import { ledgerSlot, type ScrollListSlots } from "../../shared/finance/ledgerSlot";
 import { SlottedScrollList } from "../../shared/finance/scrollListSlots";
 import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
@@ -20,20 +20,12 @@ import { useMutation } from "./useResource";
 import { AssignmentButton } from "./AssignmentButton";
 import { OnboardingContractStatus, PersonnelStage } from "../hr/PersonnelStatus";
 import { MonthlyCostLabelValue } from "../hr/MonthlyCostLabel";
-import { HistoricalPersonCheck } from "../hr/HistoricalPersonCheck";
-import { PeopleMaintenanceModal } from "../hr/PeopleMaintenanceModal";
 import { employmentTypeLabel } from "../hr/employmentTypeLabels";
 import { formatOnDutyDays } from "../hr/onDutyDays";
-import { hrApi } from "../hr/api";
 import { canReadPersonDetail } from "../hr/permissions";
-import { canPreviewLinks, canReadLinks } from '../person-links/permissions';
-import { LINK_ACCESS_LOST, personLinksApi, type LinkPerson, type LinkSchema } from '../person-links/api';
-import { linkLabels, accessLabels } from '../person-links/presentation';
-import { PersonLinkPreview } from '../person-links/PersonLinkPreview';
 import { usePersonLinkResource } from '../person-links/hooks';
 import { financePageFromParams, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
-import { spaLinkProps } from "../../shared/navigation/spaLink";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
 import "./master-people.css";
 
@@ -79,28 +71,10 @@ type Row = {
   taxClassificationCode?: string | null;
   paymentTermsDays?: number | null;
   version?: number;
-  identity?: LinkPerson;
 };
 
 const employmentStatusLabel = (value: Row["employmentStatus"]) =>
   value ? enumLabel("employment", value) : "待确认";
-
-const IDENTITY_SELECTION_COLUMN_WIDTH = 48;
-
-const linkStateTone: Record<keyof typeof linkLabels, ValueTone> = {
-  LINKED: "success",
-  REVIEW_REQUIRED: "attention",
-  CONFIG_UNAVAILABLE: "error",
-  UNLINKED: "neutral",
-};
-
-const loginAccessTone: Record<keyof typeof accessLabels, ValueTone> = {
-  ENABLED: "success",
-  DISABLED: "attention",
-  CONFLICT: "error",
-  NOT_PROVISIONED: "neutral",
-  RESTRICTED: "neutral",
-};
 
 function MasterForm({
   kind,
@@ -269,12 +243,9 @@ function MasterForm({
   );
 }
 type PeopleFilters = Pick<PeopleQuery, "department_id" | "position_id" | "work_location_id" | "manager_id" | "employment_type" | "employment_status" | "personnel_stage" | "onboarding_contract_status" | "hire_from" | "hire_to" | "cost_label_pending" | "cost_month">;
-type LinkFilters = Pick<LinkSchema["PersonLinkPeopleQuery"], "login_state" | "hr_state">;
 type PeopleViewState = {
   search: string;
   page: number;
-  identityMode: boolean;
-  linkFilters: LinkFilters;
   peopleFilters: PeopleFilters;
 };
 type CustomerViewState = {
@@ -285,15 +256,13 @@ type CustomerViewState = {
 const DEFAULT_PEOPLE_STATE: PeopleViewState = {
   search: "",
   page: 1,
-  identityMode: false,
-  linkFilters: { login_state: "", hr_state: "" },
   peopleFilters: {},
 };
 const DEFAULT_CUSTOMER_STATE: CustomerViewState = {
   search: "",
   page: 1,
 };
-const PEOPLE_URL_PARAMS = ["search", "identity_links"] as const;
+const PEOPLE_URL_PARAMS = ["search"] as const;
 const CUSTOMER_URL_PARAMS = ["customer_search", "customer_page"] as const;
 
 function countAdvancedPeopleFilters(filters: PeopleFilters): number {
@@ -310,7 +279,6 @@ function normalizePeopleViewState(raw: unknown, fallback: PeopleViewState): Peop
   if (!raw || typeof raw !== "object") return fallback;
   const candidate = raw as Partial<PeopleViewState>;
   const page = typeof candidate.page === "number" && Number.isInteger(candidate.page) && candidate.page >= 1 ? candidate.page : 1;
-  const rawLinks = candidate.linkFilters && typeof candidate.linkFilters === "object" ? candidate.linkFilters : undefined;
   const rawPeople = candidate.peopleFilters && typeof candidate.peopleFilters === "object" ? candidate.peopleFilters : {};
   const peopleFilters: PeopleFilters = { ...rawPeople };
   if (peopleFilters.hire_from && peopleFilters.hire_to && peopleFilters.hire_from > peopleFilters.hire_to) {
@@ -320,11 +288,6 @@ function normalizePeopleViewState(raw: unknown, fallback: PeopleViewState): Peop
   return {
     search: typeof candidate.search === "string" ? candidate.search : "",
     page,
-    identityMode: typeof candidate.identityMode === "boolean" ? candidate.identityMode : false,
-    linkFilters: {
-      login_state: typeof rawLinks?.login_state === "string" ? rawLinks.login_state : "",
-      hr_state: typeof rawLinks?.hr_state === "string" ? rawLinks.hr_state : "",
-    },
     peopleFilters,
   };
 }
@@ -355,7 +318,7 @@ function stripQueryParams(keys: readonly string[]) {
   window.history.replaceState(window.history.state, "", nextUrl);
 }
 
-export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, manageDirectorySync = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; manageDirectorySync?: boolean; navigate?: (path: string) => void }) {
+export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manageAssignments = false, navigate }: { kind: "people" | "customers"; capabilities?: Capabilities; manageAssignments?: boolean; navigate?: (path: string) => void }) {
   const defaultPeopleFilters: PeopleFilters =
     kind === "people" && capabilities.permissions_mode === "GRANULAR"
       ? { employment_status: "EMPLOYED" }
@@ -364,9 +327,8 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     slotKey: "hr.people",
     defaultValue: { ...DEFAULT_PEOPLE_STATE, peopleFilters: defaultPeopleFilters },
     ownedParams: PEOPLE_URL_PARAMS,
-    hasExplicitUrl: (params) => params.has("search") || params.get("identity_links") === "1",
+    hasExplicitUrl: (params) => params.has("search"),
     readFromUrl: (params) => {
-      const isIdentityLinks = params.get("identity_links") === "1";
       const urlSearch = params.get("search") ?? "";
       const explicitStatus = params.get("employment_status");
       const validExplicitStatus =
@@ -379,14 +341,12 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       const hasSearch = Boolean(urlSearch.trim());
       const nextPeopleFilters: PeopleFilters = validExplicitStatus
         ? { employment_status: validExplicitStatus }
-        : !isIdentityLinks && !hasSearch && capabilities.permissions_mode === "GRANULAR"
+        : !hasSearch && capabilities.permissions_mode === "GRANULAR"
           ? { employment_status: "EMPLOYED" }
           : {};
       return {
         search: urlSearch,
         page: 1,
-        identityMode: isIdentityLinks,
-        linkFilters: { login_state: "", hr_state: "" },
         peopleFilters: nextPeopleFilters,
       };
     },
@@ -412,12 +372,9 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
   });
   const search = kind === "people" ? peopleState.search : customerState.search;
   const page = kind === "people" ? peopleState.page : customerState.page;
-  const identityMode = kind === "people" ? peopleState.identityMode : false;
-  const linkFilters = peopleState.linkFilters;
   const peopleFilters = peopleState.peopleFilters;
   const [advancedOpen, setAdvancedOpen] = useState(() => countAdvancedPeopleFilters(peopleFilters) > 0);
-  const scopedMode = kind === 'people' && canReadLinks(capabilities) && identityMode;
-  const showPeopleFilters = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !scopedMode;
+  const showPeopleFilters = kind === "people" && capabilities.permissions_mode === "GRANULAR";
   const canReadCustomers = hasBusinessAccess(capabilities, "annotation.view_customers");
   const metadataPermissions = JSON.stringify(capabilities);
   const filterMetadata = usePersonLinkResource(useCallback(async (signal: AbortSignal) => {
@@ -425,15 +382,14 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     const data = await api.people({ search: "", offset: 0, limit: 1, include_filter_options: true }, signal);
     return { permissions: metadataPermissions, options: data.filter_options };
   }, [showPeopleFilters, metadataPermissions]), { refreshOnPermissionsChanged: true, notifyDenied: false });
-  const surfaceKey = `${kind}:${scopedMode}`;
+  const surfaceKey = kind;
   const [settled, setSettled] = useState<{ surfaceKey: string; data: { basis: string; count: number; items: Row[] } } | null>(null);
-  const basis = `${kind}:${search}:${page}:${scopedMode}:${linkFilters.login_state}:${linkFilters.hr_state}:${showPeopleFilters}:${JSON.stringify(peopleFilters)}`;
+  const basis = `${kind}:${search}:${page}:${showPeopleFilters}:${JSON.stringify(peopleFilters)}`;
   const loader = useCallback(
     async (signal: AbortSignal) => {
       const query = { search, offset: (page - 1) * 20, limit: 20 };
       if (kind === "people") {
-        const identities = scopedMode ? await personLinksApi.people({ ...linkFilters, q: search, offset: query.offset, limit: 20 }, signal) : undefined;
-        const data = identities ? { count: identities.count, items: identities.items.map(row => row.person) } : await api.people(showPeopleFilters ? { ...query, ...peopleFilters } : query, signal);
+        const data = await api.people(showPeopleFilters ? { ...query, ...peopleFilters } : query, signal);
         const result = {
           basis,
           count: data.count,
@@ -461,7 +417,6 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
             onboardingContractStatus: row.onboarding_contract_status,
             conversionDate: row.conversion_date,
             onDutyDays: row.on_duty_days,
-            identity: identities?.items.find(identity => identity.person_id === row.person_id),
           })),
         };
         if (!signal.aborted) setSettled({ surfaceKey, data: result });
@@ -496,9 +451,9 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       if (!signal.aborted) setSettled({ surfaceKey, data: result });
       return result;
     },
-    [kind, search, page, scopedMode, linkFilters, peopleFilters, showPeopleFilters, basis, canReadCustomers, surfaceKey],
+    [kind, search, page, peopleFilters, showPeopleFilters, basis, canReadCustomers, surfaceKey],
   );
-  const state = usePersonLinkResource<{ basis: string; count: number; items: Row[]; filterOptions?: Schema["PeopleFilterOptions"] | null }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: scopedMode });
+  const state = usePersonLinkResource<{ basis: string; count: number; items: Row[]; filterOptions?: Schema["PeopleFilterOptions"] | null }>(loader, { refreshOnPermissionsChanged: true, preserveDataOnReload: true, notifyDenied: false });
   useEffect(() => {
     const clear = () => setSettled(null);
     window.addEventListener(PERMISSIONS_CHANGED_EVENT, clear);
@@ -513,16 +468,6 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
     }
   }, [kind, setPeopleState, setCustomerState]);
   useClampPage(state.data?.basis === basis ? state.data.count : undefined, page, 20, handleClampPage);
-  const deny = state.deny;
-  useEffect(() => {
-    if (!scopedMode) return;
-    const revoke = (event: Event) => {
-      setSettled(null);
-      deny((event as CustomEvent<Error>).detail);
-    };
-    window.addEventListener(LINK_ACCESS_LOST, revoke);
-    return () => window.removeEventListener(LINK_ACCESS_LOST, revoke);
-  }, [scopedMode, deny]);
   const currentData = state.data && state.data.basis === basis
     ? state.data
     : !state.error && settled && settled.surfaceKey === surfaceKey
@@ -543,9 +488,6 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
       capabilities={capabilities}
       navigate={navigate}
       manageAssignments={manageAssignments}
-      manageDirectorySync={manageDirectorySync}
-      identityMode={scopedMode}
-      linkFilters={linkFilters}
       peopleFilters={peopleFilters}
       advancedOpen={advancedOpen}
       onAdvancedOpen={setAdvancedOpen}
@@ -556,19 +498,13 @@ export function MasterDataPage({ kind, capabilities = EMPTY_CAPABILITIES, manage
         }
         setPeopleState(prev => ({ ...prev, peopleFilters: sanitized, page: 1 }));
       }}
-      onIdentityMode={value => {
-        if (!value) stripQueryParams(["identity_links"]);
-        setPeopleState(prev => ({ ...prev, identityMode: value, page: 1, linkFilters: { login_state: '', hr_state: '' } }));
-      }}
-      onLinkFilters={value => setPeopleState(prev => ({ ...prev, linkFilters: value, page: 1 }))}
       onClearFilters={() => {
         if (kind === "people") {
           stripQueryParams(["search"]);
-          setPeopleState(prev => ({
+          setPeopleState({
             ...DEFAULT_PEOPLE_STATE,
-            peopleFilters: !prev.identityMode && capabilities.permissions_mode === "GRANULAR" ? { employment_status: "EMPLOYED" } : {},
-            identityMode: prev.identityMode,
-          }));
+            peopleFilters: capabilities.permissions_mode === "GRANULAR" ? { employment_status: "EMPLOYED" } : {},
+          });
         } else {
           resetCustomerState();
         }
@@ -605,28 +541,22 @@ function LoadedMasterDataPage({
   capabilities,
   navigate,
   manageAssignments,
-  manageDirectorySync,
   search,
   page,
   tableLoading,
   state,
   onSearch,
   onPageChange,
-  identityMode,
-  linkFilters,
   peopleFilters,
   advancedOpen,
   onAdvancedOpen,
   onPeopleFilters,
-  onIdentityMode,
-  onLinkFilters,
   onClearFilters,
 }: {
   kind: "people" | "customers";
   capabilities: Capabilities;
   navigate?: (path: string) => void;
   manageAssignments: boolean;
-  manageDirectorySync: boolean;
   search: string;
   page: number;
   tableLoading: boolean;
@@ -637,78 +567,15 @@ function LoadedMasterDataPage({
   };
   onSearch: (value: string) => void;
   onPageChange: (value: number) => void;
-  identityMode: boolean;
   peopleFilters: PeopleFilters;
   advancedOpen: boolean;
   onAdvancedOpen: (open: boolean) => void;
   onPeopleFilters: (value: PeopleFilters) => void;
-  linkFilters: LinkFilters;
-  onIdentityMode: (value: boolean) => void;
-  onLinkFilters: (value: LinkFilters) => void;
   onClearFilters: () => void;
 }) {
-  const { message } = App.useApp();
   const [edit, setEdit] = useState<Row | null | undefined>();
   const [category, setCategory] = useState<"data" | "status">("data");
-  const selectionScope = `${kind}:${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`;
-  const [selection, setSelection] = useState<{ scope: string; ids: number[] }>({ scope: selectionScope, ids: [] });
-  const [preview, setPreview] = useState(false);
-  if (selection.scope !== selectionScope) {
-    setSelection({ scope: selectionScope, ids: [] });
-    if (preview) setPreview(false);
-  }
-  const selected = selection.scope === selectionScope ? selection.ids : [];
-  const setSelected = (ids: number[]) => setSelection({ scope: selectionScope, ids });
-  const [historicalCheck, setHistoricalCheck] = useState(false);
-  const [maintenanceOpen, setMaintenanceOpen] = useState(false);
-  const sourceSync = useMutation(state.deny);
-  const reloadRef = useRef(state.reload);
-  useEffect(() => {
-    reloadRef.current = state.reload;
-  }, [state.reload]);
-  const [sourceSyncResult, setSourceSyncResult] = useState<Schema["PersonnelSourceBatchSyncOut"]>();
-  const [sourceSyncJobId, setSourceSyncJobId] = useState<number | null>(null);
-  const [sourceSyncPollError, setSourceSyncPollError] = useState<string>();
-  useEffect(() => {
-    if (sourceSyncJobId === null) return;
-    let cancelled = false;
-    let attempts = 0;
-    const maxAttempts = 200;
-    const controller = new AbortController();
-    const poll = async () => {
-      attempts += 1;
-      if (attempts > maxAttempts) {
-        setSourceSyncJobId(null);
-        setSourceSyncPollError("人员同步等待超时，请稍后手动刷新列表确认结果");
-        return;
-      }
-      try {
-        const status = await hrApi.peopleFeishuSourceSyncStatus(sourceSyncJobId, controller.signal);
-        if (cancelled) return;
-        setSourceSyncResult(status);
-        if (status.state === "completed") {
-          setSourceSyncJobId(null);
-          void message.success?.(`已同步 ${status.synced} 名人员的飞书资料`);
-          reloadRef.current();
-        } else if (status.state === "failed" || status.state === "unconfigured") {
-          setSourceSyncJobId(null);
-          setSourceSyncPollError(status.error_message || "飞书人员来源同步失败，请稍后重试");
-        }
-      } catch (err) {
-        if (!cancelled && !(err instanceof DOMException && err.name === "AbortError")) {
-          setSourceSyncJobId(null);
-          setSourceSyncPollError(err instanceof Error ? err.message : "同步状态查询失败");
-        }
-      }
-    };
-    const timer = window.setInterval(() => { void poll(); }, 3000);
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [sourceSyncJobId, message]);
-  const standardPeople = kind === "people" && capabilities.permissions_mode === "GRANULAR" && !identityMode;
+  const standardPeople = kind === "people" && capabilities.permissions_mode === "GRANULAR";
   const title = kind === "people" ? "人员" : "客户";
   const can = (code: string) => hasBusinessAccess(capabilities, `hr.${code}`);
   const customerCan = (code: string) => hasBusinessAccess(capabilities, `annotation.${code}`);
@@ -718,46 +585,16 @@ function LoadedMasterDataPage({
     ? customerCan(edit === null ? "create_customer" : category === "status" ? "set_customer_status" : "edit_customer") && (edit === null || customerRead)
     : legacyPeopleWrite && can(edit === null ? "create_person" : category === "status" ? "set_person_status" : "edit_person"));
   if (edit !== undefined && !editorAllowed) setEdit(undefined);
-  const canCheckHistorical = standardPeople && can("view_people") && can("create_person");
-  if (historicalCheck && !canCheckHistorical) setHistoricalCheck(false);
   const canHistory = can("view_assignment_history");
   const canAssignment = can("change_primary_assignment") || (capabilities.permissions_mode === "LEGACY" && manageAssignments);
   // Customers use the viewport-locked frame; people keep the page-scrolling list.
   const framedCustomers = kind === "customers" && customerRead;
-  const peopleToolItems: MenuProps["items"] = kind === "people" ? [
-    ...(can("edit_person") ? [{ key: "maintenance", label: "数据维护同步", onClick: () => setMaintenanceOpen(true) }] : []),
-    ...(canCheckHistorical ? [{ key: "historical", label: "历史人员补录预检", onClick: () => setHistoricalCheck(true) }] : []),
-    ...(manageDirectorySync ? [{ key: "sync-center", label: <a {...spaLinkProps("/directory-sync", navigate)}>飞书同步中心</a> }] : []),
-    ...(canReadLinks(capabilities) && !identityMode ? [{ key: "identity-links", label: "身份批量关联", onClick: () => onIdentityMode(true) }] : []),
-  ] : [];
   const peopleActions = (
     <Space wrap>
       <Button loading={tableLoading} onClick={state.reload}>刷新</Button>
-      {can("view_people") && <Button loading={sourceSync.pending || sourceSyncJobId !== null} onClick={() => {
-        setSourceSyncPollError(undefined);
-        void sourceSync.run(
-          () => hrApi.syncPeopleFeishuSources(),
-          summary => {
-            setSourceSyncResult(summary);
-            if ((summary.state === "queued" || summary.state === "running") && summary.job_id) {
-              setSourceSyncJobId(summary.job_id);
-              void message.success?.("已提交飞书人员资料同步任务，后台正在异步拉取…");
-            } else {
-              void message.success?.(`已同步 ${summary.synced} 名人员的飞书资料`);
-              state.reload();
-            }
-          },
-        );
-      }}>同步人员</Button>}
       {legacyPeopleWrite && can("create_person") && <Button type="primary" onClick={() => { setCategory("data"); setEdit(null); }}>
         新建人员
       </Button>}
-      {canReadLinks(capabilities) && identityMode && <Button onClick={() => onIdentityMode(false)}>返回完整人员列表</Button>}
-      {peopleToolItems.length > 0 && (
-        <Dropdown menu={{ items: peopleToolItems }} trigger={["click"]}>
-          <Button>维护工具 <DownOutlined /></Button>
-        </Dropdown>
-      )}
     </Space>
   );
   const canCreateCustomer = customerCan("create_customer");
@@ -817,51 +654,6 @@ function LoadedMasterDataPage({
       {kind === "people" && (canHistory || canAssignment) && <AssignmentButton person={row} canHistory={canHistory} canChange={canAssignment} onChanged={state.reload} onDenied={state.deny} />}
     </Space>;
   };
-  const identityColumns: TableColumnsType<Row> = [
-    { title: "姓名", dataIndex: "name", fixed: "left", width: 120, render: renderRowName },
-    { title: "工号", dataIndex: "code", fixed: "left", width: 200, render: (value: string) => <CodeValue value={value} /> },
-    {
-      title: "通讯录关联状态",
-      key: "login_link_state",
-      width: 144,
-      render: (_: unknown, row: Row) => row.identity
-        ? <ValueTag label={linkLabels[row.identity.links.login.state]} tone={linkStateTone[row.identity.links.login.state]} detail={row.identity.links.login.reason || undefined} />
-        : "—",
-    },
-    {
-      title: "审批关联状态",
-      key: "hr_link_state",
-      width: 140,
-      render: (_: unknown, row: Row) => row.identity
-        ? <ValueTag label={linkLabels[row.identity.links.hr.state]} tone={linkStateTone[row.identity.links.hr.state]} detail={row.identity.links.hr.reason || undefined} />
-        : "—",
-    },
-    {
-      title: "登录访问",
-      key: "login_access",
-      width: 112,
-      render: (_: unknown, row: Row) => row.identity
-        ? <ValueTag label={accessLabels[row.identity.login_access]} tone={loginAccessTone[row.identity.login_access]} />
-        : "—",
-    },
-    { title: "公司", dataIndex: "companyName", width: 240, render: (value: string | null | undefined) => value ?? "未确认" },
-    { title: "所属部门", dataIndex: "departmentName", width: 168, render: (value: string | null | undefined) => value ?? "未分配" },
-    { title: "公司职位", dataIndex: "positionName", width: 190, render: (value: string | null | undefined) => value ?? "未分配" },
-    { title: "员工类型", dataIndex: "employmentType", width: 112, render: (value: string | null | undefined) => (value ? employmentTypeLabel(value) : null) ?? "—" },
-    { title: "工作地点", dataIndex: "workLocationName", width: 128, render: (value: string | null | undefined) => value ?? "未指定" },
-    { title: "直属经理", dataIndex: "managerName", width: 120, render: (value: string | null | undefined) => value ?? "—" },
-    { title: "在职状态", dataIndex: "employmentStatus", width: 110, render: (value: Row["employmentStatus"]) => value ? <EnumTag domain="employment" value={value} /> : "待确认" },
-    { title: "试用阶段", dataIndex: "probationStatus", width: 110, render: (value: Row["probationStatus"]) => <EnumTag domain="probation" value={value ?? "UNKNOWN"} /> },
-    { title: "转正日期", dataIndex: "conversionDate", width: 124, render: (value: string | null | undefined) => value ?? "—" },
-    { title: "入职日期", dataIndex: "hireDate", width: 124, render: (value: string | null | undefined) => value ?? "—" },
-    { title: "在岗时长", dataIndex: "onDutyDays", width: 116, onHeaderCell: () => ({ style: { whiteSpace: "nowrap" } }), onCell: () => ({ style: { whiteSpace: "nowrap" } }), render: (value: number | null | undefined, row: Row) => formatOnDutyDays(value, row.employmentStatus, row.hireDate) },
-    { title: "档案状态", dataIndex: "status", width: 112, render: (value: string) => <EnumTag domain="person" value={value} /> },
-    { title: "操作", fixed: "right", width: legacyPeopleWrite ? 320 : 132, render: renderRowActions },
-  ];
-  const identityScrollX = identityColumns.reduce(
-    (sum, column) => sum + (typeof column.width === "number" ? column.width : 120),
-    canPreviewLinks(capabilities) ? IDENTITY_SELECTION_COLUMN_WIDTH : 0,
-  );
   const standardColumns: TableColumnsType<Row> = [
     { title: kind === "people" ? (standardPeople ? "员工编号" : "工号") : "编号", dataIndex: "code",
       ...(standardPeople ? { fixed: "left" as const, width: 145 } : kind === "customers" ? { width: 160 } : { width: 145 }),
@@ -916,7 +708,6 @@ function LoadedMasterDataPage({
     (sum, column) => sum + (typeof column.width === "number" ? column.width : 120),
     0,
   );
-  const isIdentityTable = kind === "people" && identityMode;
   const renderList = (slots?: ScrollListSlots) => (
     <Shell
       title={kind === "people" ? "人员主库" : "客户管理"}
@@ -945,23 +736,6 @@ function LoadedMasterDataPage({
       ) : (
         kind === "people" && <div className="master-people-toolbar">{peopleActions}</div>
       )}
-      {(sourceSync.error || sourceSyncPollError) && <Alert type="error" showIcon title={sourceSync.error?.message || sourceSyncPollError} />}
-      {sourceSyncResult && (sourceSyncResult.state === "queued" || sourceSyncResult.state === "running") && (
-        <Alert type="info" showIcon title="正在后台同步飞书人员来源资料，完成后将自动刷新列表…" />
-      )}
-      {sourceSyncResult && sourceSyncResult.state === "completed" && <Alert type="success" showIcon closable onClose={() => setSourceSyncResult(undefined)}
-        title={`飞书人员来源同步完成：已同步 ${sourceSyncResult.synced} 人（飞书共 ${sourceSyncResult.source_records} 条，未匹配 ${sourceSyncResult.unmatched} 人${sourceSyncResult.ambiguous ? `，工号重复待核对 ${sourceSyncResult.ambiguous} 人` : ""}）`} />}
-      {canCheckHistorical && historicalCheck && <HistoricalPersonCheck onClose={() => setHistoricalCheck(false)} onImported={id => { setHistoricalCheck(false); state.reload(); if (navigate && canReadPersonDetail(capabilities)) navigate(`/people/${id}`); }} />}
-      {kind === "people" && can("edit_person") && maintenanceOpen && (
-        <PeopleMaintenanceModal
-          open
-          onClose={() => setMaintenanceOpen(false)}
-          onChanged={state.reload}
-          onDeny={state.deny}
-        />
-      )}
-      {identityMode && <><Alert type="info" title="仅显示同时具备人员、集成读取权限的人员。" />{canPreviewLinks(capabilities) && <Space wrap><span>仅选择当前页人员，每批最多 100 人</span><Button type="primary" disabled={!selected.length || selected.length > 100} onClick={() => setPreview(true)}>预检已选人员（{selected.length}/100）</Button><Button disabled={!selected.length} onClick={() => setSelected([])}>清空选择</Button></Space>}</>}
-      {identityMode && preview && <PersonLinkPreview personIds={selected} people={state.data.items.flatMap(row => row.identity && selected.includes(row.id) ? [row.identity] : [])} capabilities={capabilities} onClose={() => setPreview(false)} onApplied={state.reload} />}
       {renderEditor(state.reload)}
       {kind === "customers" && !customerRead ? <Alert type="info" title="可新增客户，当前未授权查看客户列表。" /> : <>
       {ledgerSlot(slots?.filters, standardPeople ? (
@@ -1100,13 +874,7 @@ function LoadedMasterDataPage({
           )}
         </div>
       ) : (
-        <FilterPanel onClear={
-          (kind === "people"
-            ? Boolean(search || linkFilters.login_state || linkFilters.hr_state)
-            : Boolean(search))
-            ? onClearFilters
-            : undefined
-        }>
+        <FilterPanel onClear={search ? onClearFilters : undefined}>
           <ControlledSearchInput
             aria-label={`搜索${title}`}
             placeholder={kind === "customers" ? "搜索客户编号、名称、全称或税号" : `搜索${title}编号或名称`}
@@ -1114,20 +882,17 @@ function LoadedMasterDataPage({
             submitOnEmptyChange
             onSearch={onSearch}
           />
-          {identityMode && (['login_state', 'hr_state'] as const).map(field => <Select key={field} aria-label={field === 'login_state' ? '通讯录关联状态' : '审批关联状态'} value={linkFilters[field]} onChange={value => onLinkFilters({ ...linkFilters, [field]: value })} style={{ minWidth: 160 }} options={[{ value: '', label: field === 'login_state' ? '全部通讯录关联状态' : '全部审批关联状态' }, ...Object.entries(linkLabels).map(([value, label]) => ({ value, label }))]} />)}
         </FilterPanel>
       ))}
       <Table<Row>
-        key={kind === "customers" ? "customers" : `${identityMode}:${search}:${page}:${linkFilters.login_state}:${linkFilters.hr_state}`}
-        className={isIdentityTable ? "master-people-identity-table" : undefined}
+        key={kind === "customers" ? "customers" : `${search}:${page}`}
         loading={tableLoading}
         sticky={!framedCustomers}
-        rowSelection={isIdentityTable && canPreviewLinks(capabilities) ? { selectedRowKeys: selected, hideSelectAll: true, fixed: true, columnWidth: IDENTITY_SELECTION_COLUMN_WIDTH, onChange: keys => setSelected(keys.map(Number)), getCheckboxProps: row => ({ disabled: !row.identity?.can_preview, 'aria-label': `选择人员 ${row.id}` }) } : undefined}
         bordered={kind !== "people"}
         onRow={navigate && (kind === 'customers' || canReadPersonDetail(capabilities)) ? row => clickableRow(() => navigate(kind === 'customers' ? withFinanceReturnTo(`/finance/customers/${row.id}`) : `/people/${row.id}`)) : undefined}
         rowKey="id"
         dataSource={state.data.items}
-        scroll={{ x: kind === "customers" ? 800 : isIdentityTable ? identityScrollX : Math.max(1820, standardScrollX) }}
+        scroll={{ x: kind === "customers" ? 800 : Math.max(1820, standardScrollX) }}
         locale={{ emptyText: `暂无${title}` }}
         pagination={framedCustomers ? false : {
           current: page,
@@ -1136,7 +901,7 @@ function LoadedMasterDataPage({
           showSizeChanger: false,
           onChange: onPageChange,
         }}
-        columns={isIdentityTable ? identityColumns : standardColumns}
+        columns={standardColumns}
       />
       {framedCustomers && ledgerSlot(slots?.pager, <>
         <Pagination size="small" current={page} pageSize={20} total={state.data.count} showSizeChanger={false} onChange={onPageChange} />

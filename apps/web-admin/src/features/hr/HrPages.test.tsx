@@ -335,7 +335,7 @@ it('provides scoped HR destinations and removes identity linking even when its o
   const hrItems = items.find(item => item.key === 'hr-management')?.children;
   expect(hrItems?.map(item => item.key)).toEqual([
     '/hr/candidates', 'hr-personnel-changes', '/hr/contracts',
-    '/people', '/external-people', '/hr-approvals', '/directory-sync',
+    '/people', '/external-people', '/hr-approvals',
   ]);
   expect(hrItems?.find(item => item.key === 'hr-personnel-changes')?.children?.map(item => item.key)).toEqual([
     '/hr/onboarding', '/hr/onboarding-materials', '/hr/renewals',
