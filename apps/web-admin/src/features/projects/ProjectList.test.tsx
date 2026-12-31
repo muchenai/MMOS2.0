@@ -102,7 +102,7 @@ it("shows the requested project master columns, current phase and sticky identif
         {
           ...projectFixture, can_view_trial: true,
           project_id: 1,
-          project_code: "PRJ-001",
+          project_code: "PRJ-001-0123456789",
           project_name: "语音项目",
           customer_name: "客户甲",
           pm_name: "张三",
@@ -147,6 +147,7 @@ it("shows the requested project master columns, current phase and sticky identif
   expect(screen.getByRole("columnheader", { name: "项目名称" })).toHaveClass("ant-table-cell-fix-start");
 
   const trialRow = screen.getByRole("row", { name: /PRJ-001/ });
+  expect(within(trialRow).getByText("PRJ-001-0123456789").closest("td")).toHaveStyle({ whiteSpace: "nowrap" });
   expect(within(trialRow).getByText("否")).toHaveClass("ant-tag-default");
   expect(within(trialRow).getByText("客户甲")).toBeVisible();
   fireEvent.click(within(trialRow).getByText("2026-09-01"));

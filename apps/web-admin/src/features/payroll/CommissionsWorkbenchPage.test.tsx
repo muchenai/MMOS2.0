@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Grid } from 'antd';
 import CommissionsWorkbenchPage from './CommissionsWorkbenchPage';
-import { commissionsApi, triggerCommissionCsvDownload } from './commissionsApi';
+import { commissionsApi, triggerCommissionCsvDownload, type CommissionResultsListOut } from './commissionsApi';
 
 vi.mock('./commissionsApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./commissionsApi')>();
@@ -60,7 +61,7 @@ function mockHappyResponses(canManage = true) {
     positive_manager_pool_count: 1,
   });
 
-  vi.mocked(commissionsApi.results).mockResolvedValue({
+  const results: CommissionResultsListOut = {
     month: '2026-11',
     batch_id: 11,
     has_final_results: true,
@@ -146,7 +147,8 @@ function mockHappyResponses(canManage = true) {
       },
     ],
     import_rows: [],
-  });
+  };
+  vi.mocked(commissionsApi.results).mockResolvedValue(results);
 
   vi.mocked(commissionsApi.pmLosses).mockResolvedValue({
     month: '2026-11',
@@ -197,6 +199,7 @@ function mockHappyResponses(canManage = true) {
       },
     ],
   });
+  return results;
 }
 
 describe('CommissionsWorkbenchPage', () => {
@@ -218,6 +221,49 @@ describe('CommissionsWorkbenchPage', () => {
     expect(screen.queryByText('导入财务提成表')).not.toBeInTheDocument();
     expect(screen.queryByText('执行保底就高核算')).not.toBeInTheDocument();
     expect(screen.getByText('导出最终项目提成表')).toBeInTheDocument();
+  });
+
+  it('keeps remarks beside actions on wide screens and marks generated guarantees read-only', async () => {
+    mockHappyResponses();
+    const screens = vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ md: true, lg: true, xxl: true });
+    try {
+      render(<CommissionsWorkbenchPage search="?month=2026-11" />);
+      const guarantee = within(await screen.findByRole('row', { name: /王保底/ }));
+      expect(guarantee.getAllByRole('cell').at(-1)).toHaveTextContent(/^—$/);
+      expect(guarantee.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: '调整/备注说明' })).toHaveClass('ant-table-cell-fix-end');
+      expect(screen.getByRole('columnheader', { name: '操作' })).toHaveClass('ant-table-cell-fix-end');
+      expect(screen.getAllByText('备注')).toHaveLength(2);
+      const note = screen.getByText('双PM按6:4拆分').parentElement!;
+      expect(note).toHaveAttribute('tabindex', '0');
+      fireEvent.focus(note);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('双PM按6:4拆分');
+    } finally {
+      screens.mockRestore();
+    }
+  });
+
+  it('pages results outside the scrolling table and resets to the first page after filtering', async () => {
+    const results = mockHappyResponses(false);
+    const items = Array.from({ length: 21 }, (_, i) => ({
+      ...results.items[0], id: i + 1, person_id: i + 1, person_name: `合成人员${i + 1}`,
+    }));
+    vi.mocked(commissionsApi.results).mockResolvedValue({ ...results, total: items.length, items });
+    render(<CommissionsWorkbenchPage search="?month=2026-11" />);
+    const total = await screen.findByText('共 21 条核算结果');
+    expect(total.closest('.erp-scroll-list-pager')).toBeInTheDocument();
+    expect(screen.queryByText('合成人员21')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('2'));
+    expect(screen.getByText('合成人员21')).toBeInTheDocument();
+    expect(screen.queryByText('合成人员1')).not.toBeInTheDocument();
+    expect(commissionsApi.results).toHaveBeenCalledTimes(1);
+    let finish!: (data: CommissionResultsListOut) => void;
+    vi.mocked(commissionsApi.results).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByTitle('2'));
+    await act(async () => finish({ ...results, total: items.length, items }));
+    expect(await screen.findByText('合成人员1')).toBeInTheDocument();
+    expect(screen.queryByText('合成人员21')).not.toBeInTheDocument();
   });
 
   it('triggers higher-of calculation and CSV exports for authorized manager', async () => {
@@ -398,6 +444,7 @@ describe('CommissionsWorkbenchPage', () => {
     // No internal phase jargon
     expect(screen.queryByText(/二期总监/)).not.toBeInTheDocument();
     // Active batch shows edit/ack buttons
+    expect(screen.getByText('共 1 条导入明细').closest('.erp-scroll-list-pager')).toBeInTheDocument();
     expect(screen.getByText('备注')).toBeInTheDocument();
     expect(screen.getByText('确认复核')).toBeInTheDocument();
 

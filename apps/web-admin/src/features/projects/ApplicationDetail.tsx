@@ -92,7 +92,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, mutation }: 
       title={String(snapshot.project_name ?? snapshot.name ?? "立项申请")}
       back={{ label: "返回立项申请", onClick: () => navigate("/applications") }}
       status={<EnumTag domain="application" value={application.status} />}
-      description={`申请 #${application.id} · 来源需求 #${application.requirement_id}`}
+      description={`申请 #${application.id} · 来源需求 ${application.requirement_code || "—"}`}
       actions={<Space wrap>
         {application.can_direct_initiate && <Popconfirm title="确认直接立项？" description="按当前申请资料创建项目，记录本次直接立项依据。" onConfirm={() => submit(true)} okText="确认立项" cancelText="取消"><Button type="primary" loading={mutation.pending}>确认立项</Button></Popconfirm>}
         {application.initiation_entry !== "PMO" && application.can_submit && <Button type={application.can_direct_initiate ? "default" : "primary"} loading={mutation.pending} onClick={() => submit()}>提交审核</Button>}
@@ -115,7 +115,7 @@ function OrdinaryApplicationDetail({ application, navigate, reload, mutation }: 
       <Descriptions className="application-summary" bordered size="small" column={{ xs: 1, sm: 2, lg: 3, xl: 4 }} items={[
         { key: "method", label: "立项方式", children: <EnumTag domain="initiationMethod" value={application.initiation_method} /> },
         { key: "application", label: "立项申请编号", children: application.id },
-        { key: "requirement", label: "来源需求编号", children: application.requirement_id },
+        { key: "requirement", label: "来源需求编号", children: <CodeValue value={application.requirement_code} /> },
         { key: "project", label: "项目编号", children: application.project_code ? <CodeValue value={application.project_code} /> : "立项后自动生成" },
         { key: "project-id", label: "项目 ID", children: application.project_id ?? "立项后自动生成" },
         { key: "pm", label: "PM", children: String(snapshot.pm_name ?? "姓名未维护") },

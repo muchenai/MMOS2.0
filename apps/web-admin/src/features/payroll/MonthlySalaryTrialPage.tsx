@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PageState, ScrollableListPage } from '@mmos/ui';
-import { Alert, Button, DatePicker, Descriptions, Input, Space, Table, Typography } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Grid, Input, Space, Table, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { AUTH_EXPIRED_EVENT } from '../../shared/api/client';
 import { formatDateTime } from '../../shared/presentation/dateTime';
@@ -88,6 +88,7 @@ function TrialRows({ month, employeeNo, page, onPage, canAdjust, onDenied }: {
   }, signal), [month, employeeNo, page]), onDenied);
   const [editing, setEditing] = useState<number>();
   const [approvingRate, setApprovingRate] = useState<number>();
+  const fixedRight = Grid.useBreakpoint().lg ? 'right' as const : undefined;
   const data = state.data;
   if (state.error || !data) return <ResourceState error={state.error} reload={state.reload} />;
   if (data.state === 'NOT_SEALED') return <div className="erp-scroll-list-scroll-body">
@@ -100,18 +101,27 @@ function TrialRows({ month, employeeNo, page, onPage, canAdjust, onDenied }: {
       <div>考勤锁定时间：{formatDateTime(data.sealed_at)}。横线（—）表示待补或不适用。</div>
       {data.missing_sources.map(text => <div key={text}>{salaryIssueLabel(text)}</div>)}
     </>} />
-    <Table<TrialRow> size="small" rowKey="person_id" dataSource={data.items} scroll={{ x: 1400 }}
+    <Table<TrialRow> size="small" rowKey="person_id" dataSource={data.items} scroll={{ x: 1780 }}
       locale={{ emptyText: '未找到匹配人员' }}
       pagination={{ current: page, pageSize, total: data.total, showSizeChanger: false, onChange: onPage }}
       columns={[
-        { title: '员工编号', dataIndex: 'employee_no', width: 130, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
+        { title: '员工编号', dataIndex: 'employee_no', width: 160, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
         { title: '姓名', dataIndex: 'name', width: 96 },
-        ...['L', 'M', 'O', 'P', 'AA', 'AD', 'AF', 'AG', 'AU', 'AV', 'BA', 'BB'].map(code => ({
+        ...['L', 'M', 'O', 'P', 'AA', 'AD', 'AF', 'AG', 'AU', 'AV', 'BA'].map(code => ({
           title: trialColumns[code], key: code, align: 'right' as const,
           render: (_: unknown, row: TrialRow) => <Cell row={row} code={code} />,
         })),
-        { title: '核对提示', width: 92, render: (_: unknown, row: TrialRow) => `${row.issues.length} 项` },
-        ...(canAdjust ? [{ title: '操作', key: 'adjust', width: 132, render: (_: unknown, row: TrialRow) => <Space wrap><Button size="small" onClick={() => setEditing(row.person_id)}>调整薪资</Button>{(row.rate_segments?.length ?? 0) > 1 && <Button size="small" onClick={() => setApprovingRate(row.person_id)}>分段计薪核定</Button>}</Space> }] : []),
+        { title: trialColumns.BB, key: 'BB', width: 136, align: 'right', fixed: fixedRight, render: (_, row) => <Cell row={row} code="BB" /> },
+        { title: '核对提示', width: 92, fixed: fixedRight, render: (_, row) => `${row.issues.length} 项` },
+        ...(canAdjust ? [{
+          title: '操作', key: 'adjust', width: 132, fixed: fixedRight,
+          render: (_: unknown, row: TrialRow) => (
+            <Space wrap>
+              <Button size="small" onClick={() => setEditing(row.person_id)}>调整薪资</Button>
+              {(row.rate_segments?.length ?? 0) > 1 && <Button size="small" onClick={() => setApprovingRate(row.person_id)}>分段计薪核定</Button>}
+            </Space>
+          ),
+        }] : []),
       ]} expandable={{ expandedRowRender: row => <RowDetails row={row} /> }} />
     {canAdjust && selected && <MonthlyAdjustmentModal key={`${selected.person_id}/${selected.adjustment_version}`} row={selected} month={month}
       onClose={() => setEditing(undefined)} onReload={() => { setEditing(undefined); state.reload(); }} onDenied={onDenied} />}

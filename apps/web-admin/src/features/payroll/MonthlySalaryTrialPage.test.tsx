@@ -1,5 +1,5 @@
 import { Suspense, type ReactElement } from 'react';
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, Grid } from 'antd';
 import { act, fireEvent, render as renderUi, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../app/AppRoutes';
@@ -61,6 +61,27 @@ describe('月薪试算', () => {
     expect(screen.getByText('个税待回填').closest('tr')).toHaveTextContent('SYN2');
     expect(screen.getByText('0.00').closest('tr')).toHaveTextContent('SYN3');
     expect(screen.getByText('已豁免').closest('tr')).toHaveTextContent('SYN4');
+  });
+
+  it('桌面端固定实发、核对及操作列，窄屏只保留表内横滚', async () => {
+    get.mockResolvedValue(reply(trial));
+    const screens = vi.spyOn(Grid, 'useBreakpoint').mockReturnValue({ lg: true });
+    try {
+      const view = render(<MonthlySalaryTrialPage capabilities={caps(true, adjustments)} />);
+      await screen.findByRole('button', { name: '调整薪资' });
+      const titles = ['实发工资', '核对提示', '操作'];
+      for (const name of titles) {
+        expect(screen.getByRole('columnheader', { name })).toHaveClass('ant-table-cell-fix-end');
+      }
+      screens.mockReturnValue({ xs: true });
+      view.rerender(<MonthlySalaryTrialPage capabilities={caps(true, adjustments)} />);
+      for (const name of titles) {
+        expect(screen.getByRole('columnheader', { name })).not.toHaveClass('ant-table-cell-fix-end');
+      }
+      expect(screen.getByRole('button', { name: '调整薪资' })).toBeInTheDocument();
+    } finally {
+      screens.mockRestore();
+    }
   });
 
   it('未锁定不显示工资或正式动作', async () => {

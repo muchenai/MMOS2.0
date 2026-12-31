@@ -9,6 +9,7 @@ import { startupApi } from "../projects/startupApi";
 import { useResource } from "../projects/useResource";
 import { ResourceState } from "../projects/ResourceState";
 import { formatDateTime } from "../../shared/presentation/dateTime";
+import { formatAmount } from "../../shared/presentation/formatAmount";
 import { ControlledSearchInput } from "../../shared/navigation/ControlledSearchInput";
 import { financePageFromParams, updateFinanceQuery, withFinanceReturnTo } from "../../shared/navigation/financeNavigation";
 import { useClampPage, useUrlSyncedPersistedState } from "../../shared/navigation/usePersistedState";
@@ -108,7 +109,7 @@ export function InvoiceTodos({ navigate, canProcess = false, canSearch = false, 
           const count = new Set(members.map((member, index) => memberProjectKey(member, index))).size;
           return <Tag>{count > 1 ? "跨项目合票" : members.length > 1 ? "同项目合票" : "单条验收"}</Tag>;
         } },
-        { title: "待开票金额（元）", dataIndex: "current_target_total_amount", align: "right", render: value => <span className="invoice-todo-amount">{value ?? "待补充"}</span> },
+        { title: "待开票金额（元）", dataIndex: "current_target_total_amount", align: "right", render: value => <span className="invoice-todo-amount">{formatAmount(value, "待补充")}</span> },
         { title: "生成时间", dataIndex: "created_at", render: formatDateTime },
         { title: "操作", width: 105, render: (_, row) => <Button type="link" onClick={event => { event.stopPropagation(); open(row); }}>{canProcess ? "去处理" : "查看详情"}</Button> },
       ]}

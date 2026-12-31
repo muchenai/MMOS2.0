@@ -64384,6 +64384,18 @@
             "default": null,
             "title": "Quotation Policy Mode"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requirement Code"
+          },
           "requirement_id": {
             "anyOf": [
               {
@@ -69846,6 +69858,18 @@
             ],
             "default": null,
             "title": "Quotation Policy Mode"
+          },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requirement Code"
           },
           "requirement_id": {
             "anyOf": [
@@ -88799,6 +88823,18 @@
             "default": null,
             "title": "Quotation Policy Mode"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requirement Code"
+          },
           "requirement_id": {
             "anyOf": [
               {
@@ -89911,6 +89947,18 @@
             "default": null,
             "title": "Quotation Policy Mode"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requirement Code"
+          },
           "requirement_id": {
             "anyOf": [
               {
@@ -90675,6 +90723,18 @@
             "default": null,
             "title": "Quotation Policy Mode"
           },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requirement Code"
+          },
           "requirement_id": {
             "anyOf": [
               {
@@ -91438,6 +91498,18 @@
             ],
             "default": null,
             "title": "Quotation Policy Mode"
+          },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requirement Code"
           },
           "requirement_id": {
             "anyOf": [
@@ -92209,6 +92281,18 @@
             ],
             "default": null,
             "title": "Quotation Policy Mode"
+          },
+          "requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Requirement Code"
           },
           "requirement_id": {
             "anyOf": [

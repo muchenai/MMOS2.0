@@ -8,6 +8,7 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import {
   attendanceFields,
   displayValue,
+  employeeNoColumn,
   monthReason,
   normalizeAttendanceValues,
   validateAttendanceRow,
@@ -161,13 +162,13 @@ function RosterEntries({
         <Table
           size="small"
           rowKey="person_id"
-          scroll={{ x: 960 }}
+          scroll={{ x: 980 }}
           dataSource={people.filter(
             (person) => person.person_id && selected.includes(person.person_id),
           )}
           pagination={{ pageSize: 10, showSizeChanger: false }}
           columns={[
-            { title: "工号", dataIndex: "employee_no", width: 96 },
+            employeeNoColumn,
             { title: "姓名", dataIndex: "name", width: 96 },
             ...attendanceFields.map(([field, label]) => ({
               title: label,
@@ -233,7 +234,7 @@ function RosterEntries({
             person.employee_no.includes(search) ||
             person.name.includes(search),
         )}
-        scroll={{ x: 1020 }}
+        scroll={{ x: 1100 }}
         pagination={{ pageSize: 20, showSizeChanger: false }}
         rowSelection={{
           selectedRowKeys: selected,
@@ -254,7 +255,7 @@ function RosterEntries({
           }),
         }}
         columns={[
-          { title: "工号", dataIndex: "employee_no", width: 88 },
+          employeeNoColumn,
           { title: "姓名", dataIndex: "name", width: 88 },
           ...attendanceFields.map(([field, label]) => ({
             title: label,

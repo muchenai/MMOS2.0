@@ -18,7 +18,7 @@ import { createIdempotencyKey } from "../../shared/api/idempotencyKey";
 import { formatDateTime } from "../../shared/presentation/dateTime";
 import { monthApi } from "./api";
 import { MonthRowEditor, type MonthEditableRow } from "./MonthRowEditor";
-import { attendanceFields, displayValue, monthReason } from "./presentation";
+import { attendanceFields, displayValue, employeeNoColumn, monthReason } from "./presentation";
 export function MonthEffectiveTable({
   monthId,
   ownerName,
@@ -159,7 +159,7 @@ export function MonthEffectiveTable({
           size="small"
           rowKey="id"
           dataSource={state.data.items}
-          scroll={{ x: 1550, y: 480 }}
+          scroll={{ x: 1625, y: 480 }}
           locale={{
             emptyText:
               search || targetType
@@ -182,7 +182,7 @@ export function MonthEffectiveTable({
                 value === "PROJECT" ? "项目" : "部门/交付线",
             },
             { title: "归集对象", dataIndex: "target_name", width: 180 },
-            { title: "工号", dataIndex: "employee_no", width: 100 },
+            employeeNoColumn,
             { title: "姓名", dataIndex: "name", width: 100 },
             ...attendanceFields.map(([field, label]) => ({
               title: label,

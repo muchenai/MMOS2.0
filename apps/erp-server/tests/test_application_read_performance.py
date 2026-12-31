@@ -180,6 +180,33 @@ def test_application_detail_rechecks_login_revocation_with_same_actor(ctx):
         application_detail(ctx.actor, ctx.application.pk)
 
 
+def test_application_detail_only_returns_a_visible_source_code(ctx, client, settings):
+    from modules.iam.models import FeishuIdentity
+
+    settings.FEISHU_SSO_ENABLED = True
+    settings.SESSION_COOKIE_SECURE = False
+    configure(ctx, "GRANULAR")
+    ctx.requirement.requirement_code = "REQ-2026-ALPHA"
+    ctx.requirement.status = "CLAIMING"
+    ctx.requirement.save(update_fields=["requirement_code", "status"])
+    client.force_login(ctx.actor)
+    session = client.session
+    session["iam_identity_id"] = FeishuIdentity.objects.get(user=ctx.actor).pk
+    session["iam_auth_version"] = ctx.actor.auth_version
+    session.save()
+    url = f"/api/v1/annotation-projects/applications/{ctx.application.pk}"
+    assert client.get(url).json()["requirement_code"] is None
+
+    grant_operation(ctx.person, "annotation.view_available_requirements")
+    detail = client.get(url).json()
+    assert detail["requirement_id"] == ctx.requirement.pk
+    assert detail["requirement_code"] == "REQ-2026-ALPHA"
+
+    ctx.requirement.status = "DRAFT"
+    ctx.requirement.save(update_fields=["status"])
+    assert client.get(url).json()["requirement_code"] is None
+
+
 def test_complete_application_page_reuses_eligible_approvers_and_keeps_view_dependency(ctx):
     configure(ctx, "GRANULAR")
     grant_operation(ctx.person, "annotation.submit_application", "self")

@@ -466,6 +466,8 @@ def cash_entries(
         if inclusion_state not in {"PENDING_REVIEW", "POSTED", "EXCLUDED"}:
             raise HttpError(422, "资金计入状态无效")
         fields.append("inclusion_state")
+        if inclusion_state == "POSTED":
+            fields.append("status")
     if date_from or date_to:
         fields.append("business_date")
     if payer is not None:
@@ -498,6 +500,9 @@ def cash_entries(
         rows = rows.filter(bank_account_id=bank_account_id)
     if inclusion_state is not None:
         rows = rows.filter(inclusion_state=inclusion_state)
+        # Corrections preserve the original posting for history, even after it is voided.
+        if inclusion_state == "POSTED":
+            rows = rows.filter(status="ACTIVE")
     from modules.iam.services import finance_field_access
 
     if finance_field_access(actor, "cash")["business_date"]["read"] != "full":

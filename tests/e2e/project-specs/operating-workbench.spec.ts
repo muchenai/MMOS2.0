@@ -61,6 +61,11 @@ async function fixture(page: Page, finance = false, dataHints = false, summaryOv
     if (path === `${base}operations/explanations`) return respond({ period: range, total: 0, items: [], matching_project_count: 0, checked_at: "2026-11-04T00:00:00Z" });
     if (path === `${base}operations/reports`) return respond({ items: [{ ...report, can_edit: !finance }], total: 1 });
     if (path === `${base}operations/unsubmitted`) return respond({ items: [], total: 0 });
+    if (path === `${base}operations/projects/1/weeks/${range.start}`) return respond({
+      ...report, id: null, first_submitted_at: null, confirmation_status: "UNSUBMITTED",
+      calculation_status: "PREVIEW", can_create: !finance, checked_quantity: null,
+      quantity_unit: "小时", reference_unit: "小时", lookups: { pricing_method: "包天" },
+    });
     if (path === `${base}operations/reports/11`) return respond({ ...report, can_edit: !finance });
     if (path === `${base}cash-overview`) return respond({ field_access: fullFinanceAccess("cash_overview"), income: "1000.00", expense: "200.00", net: "800.00", count: 2, coverage: "recorded", trend: [{ period: "2026-10-01", income: "1000.00", expense: "200.00", net: "800.00" }], composition: [{ category: "合成服务", amount: "100.00" }, { category: "未关联支出", amount: "100.00" }], payers: [{ payer: "合成付款人", label: "合成付款人", amount: "1000.00" }], exclusions: [], computed_at: "2026-10-26T08:00:00Z", source_note: "独立浏览器测试数据，不自动导入旧回款记录" });
     if (path === `${base}cash-journal`) return respond({ items: [cashEntry], total: 1 });
@@ -262,10 +267,11 @@ test("operating roles retain independent chart selections and create a versioned
   await page.locator(".ant-select-dropdown:visible").getByText("TEST-1 · 合成项目1", { exact: true }).click();
   await page.getByRole("button", { name: "填写本周周报", exact: true }).click();
   const form = page.getByRole("dialog");
+  await expect(form.locator(".ant-input-suffix")).toHaveText("小时");
   for (const [label, value] of [["核对有效量（选填）", "10.25"], ["项目补贴（元）", "0"], ["额外成本（元）", "0"], ["关键偏差", "无偏差"], ["应对措施", "持续核对"]]) await form.getByLabel(label, { exact: true }).fill(value);
   await form.getByRole("button", { name: "提交周报", exact: true }).click();
   await expect(page.getByRole("heading", { name: "合成项目1", exact: true })).toBeVisible();
-  expect(state.writes.find(row => row.path.endsWith("operations/reports"))?.body).toMatchObject({ project_id: 1, checked_quantity: "10.25", subsidy: "0", extra_cost: "0" });
+  expect(state.writes.find(row => row.path.endsWith("operations/reports"))?.body).toMatchObject({ project_id: 1, week_start: range.start, checked_quantity: "10.25", subsidy: "0", extra_cost: "0" });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("weekly-detail-mobile.png"), fullPage: true });

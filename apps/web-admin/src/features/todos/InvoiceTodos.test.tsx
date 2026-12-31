@@ -11,6 +11,15 @@ const ok = (data: unknown) => ({ data, response: new Response() });
 beforeEach(() => { get.mockReset(); sessionStorage.clear(); window.history.replaceState(null, "", "/todos"); get.mockResolvedValue(ok({ count: 1, items: [row] })); });
 afterEach(() => window.history.replaceState(null, "", "/"));
 
+it("groups pending amounts and keeps missing amounts distinct from zero", async () => {
+  const items = ["17280.00", "0.00", null].map((amount, id) => ({ ...row, id, current_target_total_amount: amount }));
+  get.mockResolvedValue(ok({ count: items.length, items }));
+  render(<AppProviders><InvoiceTodos canSearch navigate={vi.fn()} /></AppProviders>);
+  expect(await screen.findByText("17,280.00")).toBeVisible();
+  expect(screen.getByText("0.00")).toBeVisible();
+  expect(screen.getByText("待补充")).toBeVisible();
+});
+
 it("shows a concise row and opens the historical request without inline invoice fields", async () => {
   const navigate = vi.fn();
   render(<AppProviders><InvoiceTodos canSearch canProcess navigate={navigate} /></AppProviders>);

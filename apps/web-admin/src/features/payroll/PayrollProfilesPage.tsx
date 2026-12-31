@@ -6,6 +6,7 @@ import {
   Col,
   DatePicker,
   Form,
+  Grid,
   Input,
   InputNumber,
   Modal,
@@ -42,6 +43,7 @@ function readInitialSearchFromUrl(): string {
 }
 
 export function PayrollProfilesPage() {
+  const screens = Grid.useBreakpoint();
   const [tab, setTab] = useState<ProfileTab>('all');
   const [searchInput, setSearchInput] = useState<string>(readInitialSearchFromUrl);
   const [appliedSearch, setAppliedSearch] = useState<string>(readInitialSearchFromUrl);
@@ -351,17 +353,17 @@ export function PayrollProfilesPage() {
             loading={state.loading}
             dataSource={state.data.items}
             pagination={false}
-            scroll={{ x: 1600 }}
+            scroll={{ x: 1660 }}
             locale={{ emptyText: '暂无个人薪资档案' }}
             columns={[
-              { title: '工号', dataIndex: 'employee_no', width: 125, fixed: 'left' },
+              { title: '工号', dataIndex: 'employee_no', width: 168, fixed: screens.lg ? 'left' : undefined, onCell: () => ({ style: { whiteSpace: 'nowrap' } }) },
               {
                 title: '姓名',
                 dataIndex: 'person_name',
                 width: 120,
-                fixed: 'left',
+                fixed: screens.lg ? 'left' : undefined,
                 render: (value: string, row) => (
-                  <Space size={4}>
+                  <Space size={4} wrap>
                     <Typography.Link onClick={() => setSelectedPersonId(row.person_id)}>{value}</Typography.Link>
                     {row.has_conflict && <Tag color="red">冲突</Tag>}
                   </Space>

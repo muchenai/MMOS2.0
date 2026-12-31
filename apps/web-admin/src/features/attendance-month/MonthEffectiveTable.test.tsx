@@ -7,9 +7,10 @@ beforeEach(() => window.history.replaceState({}, "", "/attendance"));
 const effective = vi.hoisted(() => vi.fn());
 vi.mock("./api", () => ({ monthApi: { effective, effectiveTargets: async () => ({items: [], total: 0}) } }));
 it("closes an open editor when the selected month is no longer writable", async () => {
-  effective.mockResolvedValue({ total: 1, items: [{ id: 1, version: 1, name: "员工甲", employee_no: "E1", can_edit: true, values: {} }] });
+  effective.mockResolvedValue({ total: 1, items: [{ id: 1, version: 1, name: "员工甲", employee_no: "00123456789", can_edit: true, values: {} }] });
   const page = (writable: boolean) => <AppProviders><MonthEffectiveTable monthId={11} ownerName="王PM" month="2026-11" writable={writable} changed={() => {}} /></AppProviders>;
   const view = render(page(true));
+  expect(await screen.findByText("00123456789")).toHaveStyle({ whiteSpace: "nowrap" });
   fireEvent.click(await screen.findByRole("button", { name: /修\s*改/ }));
   expect(await screen.findByRole("dialog", { name: "修改本月有效出勤" })).toBeInTheDocument();
   view.rerender(page(false));

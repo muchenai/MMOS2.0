@@ -77,8 +77,9 @@
 .operating-kpi .ant-btn-link { height: auto; padding-block: 6px; font-size: 13px; }
 .operating-kpi > .ant-card-body > .ant-typography:last-child { display: block; font-size: 12px; }
 .operating-quick { border: 1px solid var(--wb-border); background: var(--wb-surface); border-radius: 10px; overflow: auto; }
-.operating-quick table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
-.operating-quick th, .operating-quick td { padding: 11px 22px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid #edf1f6; overflow-wrap: anywhere; }
+.operating-quick table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.operating-quick th, .operating-quick td { padding: 11px 22px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid #edf1f6; white-space: nowrap; }
+.operating-dashboard .ant-table-thead > tr > th { white-space: nowrap; }
 .operating-quick th:first-child { text-align: left; width: 20%; }
 .operating-quick thead { color: var(--wb-muted); background: #f8fafc; }
 .operating-quick thead th { font-size: 12px; font-weight: 500; }
